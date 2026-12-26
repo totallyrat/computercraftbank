@@ -389,22 +389,23 @@ local function dashboardLoop()
         version = config.version,
         target = target, title = "Cloud Server", subtitle = "v" .. config.version,
         cards = function()
-            return { { "PIECES", held.count, ui.theme.accent },
-                { "USED", util.sizeText(held.bytes), colors.magenta },
-                { "FREE", util.sizeText(math.max(0, freeSpace() - updateRoom())),
+            return { { "Pieces", held.count, ui.theme.accent },
+                { "Used", util.sizeText(held.bytes), colors.magenta },
+                { "Free", util.sizeText(math.max(0, freeSpace() - updateRoom())),
                     ui.theme.success } }
         end,
         lines = function()
             return {
-                { "SERVER  " .. tostring(state.server_id or "Not registered")
-                    .. (state.name and ("  " .. state.name) or "") },
-                { "BANK  " .. status.beat, status.beat_color },
-                { "STORED " .. status.stored .. "  SERVED " .. status.served
-                    .. "  THROWN " .. status.dropped, ui.theme.muted },
+                { "Server", (state.name and (state.name .. ", ") or "")
+                    .. tostring(state.server_id or "not registered") },
+                { "Bank", status.beat, status.beat_color },
+                { "Stored since start", tostring(status.stored) },
+                { "Served", tostring(status.served) },
+                { "Thrown away", tostring(status.dropped) },
             }
         end,
         activity = activity, root = ROOT, colorTitle = "Server colour",
-        actions = { { id = "stop", label = "STOP",
+        actions = { { id = "stop", label = "Stop the server",
             hint = "Files with pieces here cannot be opened",
             color = ui.theme.danger, run = function(terminated)
                 if terminated or ui.confirm(target, "Stop Cloud Server",
@@ -455,7 +456,6 @@ if rawget(_G, "PUMPE_TEST_MODE") == "cloud_server" then
 end
 
 if type(ui.useMainColor) == "function" then ui.useMainColor(ROOT) end
-ui.usePhoneStyle(false)
 ui.boot(target, "Cloud Server", (ui.osLabel and ui.osLabel(config) or "FoxyOS"))
 net.autoUpdate(config, "cloud", ROOT, nil,
     { force = true, programVersion = PROGRAM_VERSION })

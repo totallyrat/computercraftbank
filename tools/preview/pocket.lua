@@ -127,7 +127,15 @@ end
 
 -- Music -----------------------------------------------------------------------------------------
 
+-- The server's own screen is made before the Pocket's: calls go on to it.
+local serverScreen = setmetatable({}, { __index = function(_, method)
+    return function(...) return term.current()[method](...) end
+end })
+local oldCurrent, oldUi, ui = term.current, package.loaded["lib.ui"], nil
+term.current = function() return serverScreen end
+package.loaded["lib.ui"] = setmetatable({}, { __index = function(_, key) return ui[key] end })
 local server = world.attach(MUSIC_ID, "music_server.lua", config.music_protocol, "music_server")
+term.current, package.loaded["lib.ui"] = oldCurrent, oldUi
 local registered = bank.core.actions.MUSIC_SERVER_REGISTER({ code = "4040" }, MUSIC_ID)
 server.state.server_token, server.state.server_id = registered.server_token,
     registered.server_id
@@ -190,7 +198,7 @@ term = { current = function() return current end,
 shell = { getRunningProgram = function() return "/pumpe/pumpe.lua" end }
 http = nil
 
-local ui = dofile("../lib/ui.lua")
+ui = dofile("../lib/ui.lua")
 package.loaded["lib.ui"] = ui
 local latest
 local Scene = getmetatable(ui.scene(display)).__index
@@ -335,6 +343,12 @@ function p.open(id, action)
     ready()
     start(function() pocket.openApp(id, action) end)
 end
+-- A screen of another device that is already up: p.screen(id, function).
+function p.screen(id, fn)
+    RUNNING = id
+    start(fn)
+end
+p.MUSIC = MUSIC_ID
 -- The Pocket Desktop: run it at 51 19, then tap and type on the whole screen.
 function p.desktop()
     window = window or dofile("window_stub.lua")
@@ -373,6 +387,7 @@ function p.program(file, options)
         end
     end }
     parallel.waitForAll = parallel.waitForAny
+    redstone = { setOutput = function() end, getInput = function() return false end }
     local attached = options.attached or {}
     peripheral = {
         getNames = function()

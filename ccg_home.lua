@@ -344,7 +344,6 @@ local device = util.loadTable(devicePath, {
 device.home_best = type(device.home_best) == "table" and device.home_best or {}
 local running = true
 
-ui.usePhoneStyle(false)
 -- 12.0: the owner's main colour, orange unless they chose one.
 if type(ui.useMainColor) == "function" then ui.useMainColor(ROOT) end
 

@@ -273,15 +273,16 @@ local function dashboardLoop()
         target = target, title = "Internet Server",
         subtitle = "#" .. os.getComputerID() .. "  v" .. config.version,
         cards = function()
-            return { { "SITES", #state.order, ui.theme.accent },
+            return { { "Sites", #state.order, ui.theme.accent },
                 { "Pages read", state.visits, ui.theme.success } }
         end,
         lines = function()
-            local lines = { { "HOSTED", ui.theme.muted } }
+            local lines = {}
             for _, key in ipairs(state.order) do
                 local site = state.sites[key]
                 if site then
-                    lines[#lines + 1] = { site.domain .. "  by " .. tostring(site.owner_name) }
+                    lines[#lines + 1] = { site.domain, "by " .. tostring(site.owner_name),
+                        ui.theme.muted }
                 end
             end
             if #state.order == 0 then
@@ -292,7 +293,7 @@ local function dashboardLoop()
             return lines
         end,
         activity = activity, root = ROOT, colorTitle = "Server colour",
-        actions = { { id = "stop", label = "STOP", hint = "Every site here goes off the web",
+        actions = { { id = "stop", label = "Stop the server", hint = "Every site here goes off the web",
             color = ui.theme.danger, run = function()
                 if ui.confirm(target, "Stop Internet Server",
                     "Every website on this machine goes off the web.", "Stop", "Back") then

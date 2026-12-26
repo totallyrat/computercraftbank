@@ -78,20 +78,11 @@ local function withdraw(balance)
     end
     local deadline = util.nowMs() + (tonumber(config.payment_code_ttl_ms) or 300000)
     while true do
-        local width, height = target.getSize()
         local seconds = math.max(0, math.floor((deadline - util.nowMs()) / 1000))
-        ui.clear(target)
-        ui.header(target, "Withdraw " .. money(created.amount), "Type it into Foxy",
-            util.formatClock())
-        ui.fill(target, 3, 6, width - 4, 5, colors.white)
-        ui.center(target, 7, "Foxy > code", colors.gray, colors.white)
-        ui.center(target, 9, created.code:sub(1, 3) .. " " .. created.code:sub(4, 6),
-            colors.black, colors.white)
-        ui.center(target, 12, string.format("%d:%02d left", math.floor(seconds / 60),
-            seconds % 60), ui.theme.muted)
-        local scene = ui.scene(target)
-        scene:button("cancel", 2, height - 1, width - 2, 1, "Cancel",
-            { background = ui.theme.danger })
+        local scene = ui.callout(target, { color = ui.theme.accent, big = created.code:sub(1, 3)
+            .. " " .. created.code:sub(4, 6), kicker = "Withdraw " .. money(created.amount),
+            title = "Type it into Foxy, under Code", body = string.format("%d:%02d left",
+                math.floor(seconds / 60), seconds % 60), no = { "cancel", "Cancel" } })
         local action = scene:wait({ tickRate = 0.8 })
         if action == "cancel" or action == "__terminate" then
             client:request("CANCEL_CODE", asKiosk({ code = created.code }))
@@ -155,24 +146,11 @@ client:discover()
 local held = strandedBalance()
 
 while true do
-    local width, height = target.getSize()
-    ui.clear(target)
-    ui.header(target, "Service Kiosk", ui.osLabel and ui.osLabel(config) or "FoxyOS",
-        util.formatClock())
-    ui.wrappedText(target, 3, 5, MERGED, width - 4, 3, ui.theme.ink)
-    ui.wrappedText(target, 3, 8, "Sell from Company, then Sell, on any Pocket. A"
-        .. " computer like this one runs the Pocket too, and keeps its customer"
-        .. " screen.", width - 4, 4, ui.theme.muted)
-    local scene = ui.scene(target)
-    local buttonY = height - 4
-    if held > 0 then
-        scene:button("withdraw", 2, buttonY - 2, width - 2, 1, "Withdraw "
-            .. money(held) .. " first", { background = ui.theme.warning,
-                foreground = colors.black })
-    end
-    scene:button("pocket", 2, buttonY, width - 2, 3, "Download Pocket",
-        { background = ui.theme.success, foreground = colors.black, shadow = true })
-    scene:button("exit", 1, height, 9, 1, "Close", { background = ui.theme.panel })
+    local scene = ui.callout(target, { color = ui.theme.accent, big = "Moved",
+        kicker = "Service Kiosk", title = MERGED, body = "This computer can be a Pocket too, and"
+            .. " keeps its customer screen.",
+        yes = held > 0 and { "withdraw", "Withdraw " .. money(held) .. " first", ui.theme.warning }
+            or { "pocket", "Download Pocket", ui.theme.success }, no = { "exit", "Close" } })
     local action = scene:wait({ tickRate = 30 })
     if action == "exit" or action == "__terminate" then break end
     if action == "__tick" then

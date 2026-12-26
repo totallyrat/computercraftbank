@@ -2596,17 +2596,17 @@ local function dashboardLoop()
                 tables = tables + 1
                 players = players + #(t.order or {})
             end
-            return { { "TABLES", tables, colors.cyan }, { "LOBBIES", open + running_count,
-                colors.lime }, { "PLAYERS", players, colors.magenta } }
+            return { { "Tables", tables, colors.cyan }, { "Lobbies", open + running_count,
+                colors.lime }, { "Players", players, colors.magenta } }
         end,
         lines = function()
-            return { { "BANK  " .. (bank:isOnline() and "CONNECTED" or "SEARCHING"),
+            return { { "Bank", bank:isOnline() and "Connected" or "Looking for it",
                 bank:isOnline() and colors.lime or colors.orange },
-                { "TRIVIA  " .. string.upper(casino.trivia.lib and casino.trivia.status
-                    or "needs lib/trivia.lua"), colors.lightGray } }
+                { "Trivia", casino.trivia.lib and tostring(casino.trivia.status)
+                    or "Needs lib/trivia.lua" } }
         end,
         activity = activity, root = ROOT, colorTitle = "Server colour",
-        actions = { { id = "stop", label = "STOP", hint = "Open lobbies are refunded",
+        actions = { { id = "stop", label = "Stop the server", hint = "Open lobbies are refunded",
             color = colors.red, run = function(terminated)
                 if terminated or ui.confirm(target, "Stop CCG Server",
                     "Open lobbies will be refunded.", "Stop", "Back") then
@@ -2632,7 +2632,6 @@ if TEST_MODE then
     }
 end
 
-ui.usePhoneStyle(false)
 ui.boot(target, "CCG Server", (ui.osLabel and ui.osLabel(config) or "FoxyOS"))
 net.openModems()
 

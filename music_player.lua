@@ -1182,7 +1182,6 @@ if rawget(_G, "PUMPE_TEST_MODE") == "music_player" then
 end
 
 if type(ui.useMainColor) == "function" then ui.useMainColor(ROOT) end
-ui.usePhoneStyle(false)
 ui.boot(target, "Music Player", (ui.osLabel and ui.osLabel(config) or "FoxyOS"))
 net.autoUpdate(config, "musicplayer", ROOT, nil,
     { force = true, programVersion = PROGRAM_VERSION })

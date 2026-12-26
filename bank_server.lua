@@ -8128,18 +8128,18 @@ local dash = {
     update_status = "URL not configured",
     update_color = colors.lightGray,
     last_error = nil,
-    deploy_status = "STARTING",
+    deploy_status = "Starting",
     deploy_color = colors.orange,
 }
 if tostring(config.update_manifest_url or "") ~= "" then
-    dash.update_status, dash.update_color = "CHECKING", colors.orange
+    dash.update_status, dash.update_color = "Checking", colors.orange
 end
 
 -- The Bank updates itself through the same shared engine every other role
 -- uses, so it downloads only the files it runs rather than the whole release.
 local function checkForOnlineUpdate()
     if config.auto_update == false then
-        dash.update_status, dash.update_color = "DISABLED", colors.lightGray
+        dash.update_status, dash.update_color = "Turned off", colors.lightGray
         return false
     end
     if tostring(config.update_manifest_url or "") == "" then
@@ -8180,7 +8180,7 @@ local function checkForOnlineUpdate()
         local found = updated
         local function download(progress)
             options.onProgress = function(_, index, total)
-                dash.update_status = "DOWNLOADING " .. index .. "/" .. total
+                dash.update_status = "Downloading " .. index .. "/" .. total
                 dash.update_color = colors.cyan
                 if progress then progress((index - 1) / math.max(1, total)) end
             end
@@ -8200,7 +8200,7 @@ local function checkForOnlineUpdate()
         ensureBankStartup()
         util.writeFile(DEPLOY.restart_marker, tostring(detail))
         pcall(save)
-        dash.update_status, dash.update_color = "RESTARTING v" .. tostring(detail),
+        dash.update_status, dash.update_color = "Restarting into v" .. tostring(detail),
             colors.lime
         logActivity("Online update installed; restarting", colors.lime)
         sleep(0.1)
@@ -8209,13 +8209,13 @@ local function checkForOnlineUpdate()
     end
 
     if detail == "current" then
-        dash.update_status = "CURRENT v" .. config.version
+        dash.update_status = "Up to date, v" .. config.version
         dash.update_color = colors.lime
         dash.last_error = nil
         return false
     end
     if detail == "disabled" or detail == "no manifest url" then
-        dash.update_status, dash.update_color = "DISABLED", colors.lightGray
+        dash.update_status, dash.update_color = "Turned off", colors.lightGray
         return false
     end
 
@@ -8330,24 +8330,23 @@ local function dashboardLoop()
             .. " a beta here is a beta for everybody.",
         target = target, title = "Bank Server", subtitle = "v" .. config.version,
         cards = function()
-            return { { "ACCOUNTS", count(state.accounts), colors.cyan },
-                { "PAYMENTS", state.tx_count or 0, colors.magenta },
-                { "CCG escrow", count(state.ccg_escrow), colors.lime } }
+            return { { "Accounts", count(state.accounts), colors.cyan },
+                { "Payments", state.tx_count or 0, colors.magenta },
+                { "In games", count(state.ccg_escrow), colors.lime } }
         end,
         lines = function()
             -- History and notifications still waiting to go down the cable.
             local waiting = #state.outbox
             local lines = {
-                { "INTERNET  " .. dash.update_status, dash.update_color },
-                { "DEPLOYMENT  " .. dash.deploy_status, dash.deploy_color },
-                { "VAULT  " .. pair.status() .. (pair.vault.version
-                    and ("  v" .. pair.vault.version) or "") .. (waiting > 0
-                    and ("  " .. waiting .. " records waiting") or ""), pair.statusColor() },
+                { "Updates", dash.update_status, dash.update_color },
+                { "Deployment", dash.deploy_status, dash.deploy_color },
+                { "Vault", pair.status() .. (pair.vault.version and (", v" .. pair.vault.version)
+                    or "") .. (waiting > 0 and (", " .. waiting .. " records waiting") or ""),
+                    pair.statusColor() },
             }
             if pair.vaultBehind() then
-                lines[#lines + 1] = { "Vault update  " .. (pair.vault.why
-                    and string.upper(pair.vault.why) or ("v" .. config.version
-                    .. " ready to send")), colors.orange }
+                lines[#lines + 1] = { "Vault update", pair.vault.why or ("v" .. config.version
+                    .. " ready to send"), colors.orange }
             end
             return lines
         end,
@@ -8356,20 +8355,20 @@ local function dashboardLoop()
             -- A Vault that has been destroyed, or a cable that has been cut,
             -- must not leave the Bank with no way back: the same button that
             -- pairs the first one pairs a replacement.
-            local list = { { id = "vault", label = pair.paired() and "RE-PAIR" or "PAIR",
-                hint = "Pair a Vault over the cable", color = colors.lime,
+            local list = { { id = "vault", label = pair.paired() and "Pair again" or "Pair a Vault",
+                hint = "Over the cable", color = colors.lime,
                 run = function() pair.repairScreen(target) end } }
             if pair.vaultBehind() then
                 list[#list + 1] = { id = "update", label = "Update vault",
                     hint = "Send it v" .. config.version, color = colors.orange,
                     run = function() pair.updateScreen(target) end }
             end
-            list[#list + 1] = { id = "save", label = "SAVE", hint = "Write everything to disk",
+            list[#list + 1] = { id = "save", label = "Save now", hint = "Write everything to disk",
                 color = colors.blue, run = function()
                     save()
                     logActivity("Manual save complete", colors.lime)
                 end }
-            list[#list + 1] = { id = "stop", label = "STOP", hint = "Save and shut down",
+            list[#list + 1] = { id = "stop", label = "Stop the server", hint = "Save and shut down",
                 color = colors.red, run = function(terminated)
                     if terminated or ui.confirm(target, "Stop server",
                         "Save and shut down?", "Stop", "Back") then
@@ -9168,15 +9167,15 @@ function pair.status()
     end
     if not pair.paired() then
         if pair.wireAttached() then
-            return "None paired - press pair"
+            return "None yet: Server, Pair a Vault"
         end
-        return "None paired - no wired modem"
+        return "None, and no wired modem"
     end
     if pair.online == false then
         return "#" .. tostring(pair.partner) .. " not answering"
     end
     if not pair.wireAttached() then
-        return "#" .. tostring(pair.partner) .. " - Wired modem gone"
+        return "#" .. tostring(pair.partner) .. ", the cable is gone"
     end
     return "#" .. tostring(pair.partner) .. " linked over cable"
 end
@@ -9427,7 +9426,7 @@ else
         "LEDGER_" .. ledger.bankCode())
 end
 logActivity("Server online on computer #" .. os.getComputerID(), colors.lime)
-dash.deploy_status, dash.deploy_color = "READY", colors.lime
+dash.deploy_status, dash.deploy_color = "Ready", colors.lime
 save()
 
 if pair.isVault() then

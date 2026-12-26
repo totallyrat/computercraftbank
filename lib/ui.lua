@@ -719,7 +719,8 @@ end
 -- payment, a gate. FoxyOS 19: one look for all of them. The top is spec.color
 -- with spec.big (an amount) or spec.name (a person) on it, and rings going
 -- out from it while spec.frame counts; under it spec.kicker, spec.title and
--- spec.body; at the bottom spec.yes and spec.no, each { id, label, color }.
+-- spec.body; at the bottom spec.yes and spec.no, each { id, label, color },
+-- and with spec.back a mark at the top left that leaves without either.
 -- Returns the scene to wait on.
 function ui.callout(target, spec)
     target = surface(target)
@@ -746,11 +747,11 @@ function ui.callout(target, spec)
     if spec.frame then
         local faint = ui.lipOf(color)
         local out = half + 1 + spec.frame % 3
-        local centre = math.floor(width / 2)
         for ring = out, out + 3, 3 do
-            if centre - ring >= 1 then
-                ui.text(target, centre - ring, middle, "(", ring == out and ink or faint)
-                ui.text(target, centre + ring + 1, middle, ")", ring == out and ink or faint)
+            local left = math.floor((width + 1) / 2) - ring
+            if left >= 1 then
+                ui.text(target, left, middle, "(", ring == out and ink or faint)
+                ui.text(target, width + 1 - left, middle, ")", ring == out and ink or faint)
             end
         end
     end
@@ -774,6 +775,10 @@ function ui.callout(target, spec)
         ui.center(target, y + index - 1, line, ui.theme.muted)
     end
     local scene = ui.scene(target)
+    if spec.back then
+        ui.text(target, 2, 1, "\17", ink, color)
+        scene:hotspot("back", 1, 1, 6, 2)
+    end
     local wide = math.min(width - 2, 40)
     local x = math.floor((width - wide) / 2) + 1
     if spec.yes then
@@ -1544,8 +1549,15 @@ end
 ui.TAB_COUNT = 4
 
 -- How many tabs the bar shows, and whether More is needed for the rest.
-local function tabsShown(tabs)
+local function tabsShown(tabs, wide)
     if #tabs <= ui.TAB_COUNT then return #tabs, false end
+    -- FoxyOS 19: a console has the room for five or six, and nothing in More
+    -- that is not a tab.
+    if wide then
+        local room = 0
+        for _, tab in ipairs(tabs) do room = room + #tostring(tab.label or tab.id) + 2 end
+        if room <= wide then return #tabs, false end
+    end
     return ui.TAB_COUNT - 1, true
 end
 
@@ -1562,8 +1574,8 @@ function ui.contentBottom(target)
 end
 
 -- Which tab lights up: the page's own, or More for anything behind it.
-local function litTab(tabs, active)
-    for index = 1, (tabsShown(tabs)) do
+local function litTab(tabs, active, wide)
+    for index = 1, (tabsShown(tabs, wide)) do
         if tabs[index].id == active then return active end
     end
     return "more"
@@ -1653,10 +1665,11 @@ function ui.tabBar(scene, target, tabs, active, accent, options)
     local width, height = target.getSize()
     local y = height - 1
     local shown = {}
-    local count, more = tabsShown(tabs)
+    local wide = options and options.all and width or nil
+    local count, more = tabsShown(tabs, wide)
     for index = 1, count do shown[index] = tabs[index] end
     if more then shown[#shown + 1] = { id = "more", label = "More", short = "..." } end
-    local lit = litTab(tabs, active)
+    local lit = litTab(tabs, active, wide)
     local shade, ink = ui.theme.accent, ui.theme.accentInk or ui.inkOn(ui.theme.accent)
     -- Every screen in ComputerCraft can paint; a test's stand-in for one
     -- may only know its size, and then only the tap areas matter.
@@ -1947,6 +1960,29 @@ end
 -- tick() on every tick, tickRate, running(). FoxyOS 15.1: betaRoot (where
 -- this server keeps its Beta Updates sign-up; root when not given), version
 -- and betaWarning, or beta = false for a server that follows another.
+-- Figures side by side in boxes, the numbers big. cards: { label, value,
+-- colour }. Returns the row under them, with a blank one between.
+function ui.stats(target, y, cards)
+    target = surface(target)
+    if #cards == 0 then return y end
+    local width = target.getSize()
+    local each = math.floor((width - 1 - #cards) / #cards)
+    for index, card in ipairs(cards) do
+        local x = 2 + (index - 1) * (each + 1)
+        local wide = index == #cards and width - x or each
+        local value, color = tostring(card[2]), card[3] or ui.theme.accent
+        ui.box(target, x, y, wide, 4, ui.theme.panel)
+        ui.text(target, x + 1, y, ui.truncate(tostring(card[1]), wide - 2), ui.theme.muted,
+            ui.theme.panel)
+        if ui.bigWidth(value) <= wide - 2 then
+            ui.big(target, x + 1, y + 2, value, color)
+        else
+            ui.text(target, x + 1, y + 2, ui.truncate(value, wide - 2), color, ui.theme.panel)
+        end
+    end
+    return y + 5
+end
+
 function ui.serverTabs(spec)
     local target = surface(spec.target)
     local blink = true
@@ -1982,7 +2018,7 @@ function ui.serverTabs(spec)
     -- The end of every page: the bar, then the wait. Nil means redraw. A
     -- page of the server's own (spec.pages) answers its own buttons first.
     local function finish(scene, tabSpec, act)
-        ui.tabBar(scene, target, tabSpec.list, tabSpec.active, nil, { home = false })
+        ui.tabBar(scene, target, tabSpec.list, tabSpec.active, nil, { home = false, all = true })
         local action = scene:wait({ tickRate = spec.tickRate or 0.5, flash = false,
             files = spec.files })
         blink = not blink
@@ -2016,31 +2052,21 @@ function ui.serverTabs(spec)
     -- what the server can do as rows that say what they do.
     local statusList, logList, doList = { offset = 0 }, { offset = 0 }, { offset = 0 }
     local status = page(function(scene)
-        local width = target.getSize()
         local bottom = ui.contentBottom(target)
         local y = 5
-        local cards = spec.cards and spec.cards() or {}
-        if #cards > 0 then
-            local cardWidth = math.floor((width - 1 - #cards) / #cards)
-            for index, card in ipairs(cards) do
-                local x = 2 + (index - 1) * (cardWidth + 1)
-                local wide = index == #cards and width - x or cardWidth
-                local value, color = tostring(card[2]), card[3] or ui.theme.accent
-                ui.box(target, x, 5, wide, 4, ui.theme.panel)
-                ui.text(target, x + 1, 5, ui.truncate(tostring(card[1]), wide - 2), ui.theme.muted,
-                    ui.theme.panel)
-                if ui.bigWidth(value) <= wide - 2 and #value <= 9 then
-                    ui.big(target, x + 1, 7, value, color)
-                else
-                    ui.text(target, x + 1, 7, ui.truncate(value, wide - 2), color, ui.theme.panel)
-                end
-            end
-            y = 10
-        end
+        y = ui.stats(target, y, spec.cards and spec.cards() or {})
         scene:list({ items = spec.lines and spec.lines() or {}, top = y, bottom = bottom,
             pitch = 1, state = statusList, draw = function(line, _, at, room)
-                ui.text(target, 2, at, ui.truncate(tostring(line[1]), room - 2),
-                    line[2] or ui.theme.ink)
+                -- { "Bank", "Connected", colour }, or one line of words and its colour.
+                if type(line[2]) == "string" then
+                    local label = tostring(line[1])
+                    ui.text(target, 2, at, label, ui.theme.muted)
+                    local value = ui.truncate(line[2], room - #label - 3)
+                    ui.text(target, room - #value, at, value, line[3] or ui.theme.ink)
+                else
+                    ui.text(target, 2, at, ui.truncate(tostring(line[1]), room - 2),
+                        line[2] or ui.theme.ink)
+                end
             end })
     end)
 
@@ -3225,14 +3251,29 @@ function ui.input(target, title, options)
     end
 end
 
--- A form, FoxyOS 19: everything a screen needs to know, on one page, instead
--- of a text box after a text box. Each of spec.fields is { id, label, kind,
--- ... }: "text" (the default), "number", "integer", "code" -- with value,
--- maxLength, minLength, placeholder, optional, lines -- "choice" with options
--- ({ id, label }) and value, or "switch" with value. A field with
--- `when(values)` shows only while that is true. spec.check(values) may refuse
--- with words. Tab, Enter and the arrows move through it. Returns the values
--- by id, or nil.
+-- What a page can do, as rows: { id, title, detail, right, mark, ... } each,
+-- two high when any of them has a detail. options: top, bottom, state.
+function Scene:rows(rows, options)
+    local slim = options.slim
+    if slim == nil then
+        slim = true
+        for _, row in ipairs(rows) do if row.detail or row.avatar then slim = false end end
+    end
+    return self:list({ items = rows, top = options.top or 5, bottom = options.bottom
+        or ui.contentBottom(self.target), pitch = slim and 2 or 3, gap = 1, state = options.state,
+        draw = function(row, _, y, room)
+            local shown = {}
+            for key, value in pairs(row) do shown[key] = value end
+            shown.slim = slim
+            if not shown.avatar and not shown.icon then shown.mark = shown.mark or ui.theme.accent end
+            if shown.danger then shown.mark, shown.ink = ui.theme.danger, ui.theme.danger end
+            if row.id and not shown.right and shown.on == nil and not shown.danger then
+                shown.right = "\16"
+            end
+            self:row(row.id, 2, y, room - 2, shown)
+        end })
+end
+
 -- FoxyOS 19: choosing one of a list, on a page of its own. spec: title, hint,
 -- items, row(item, index) -> what Scene:row shows for it (or a string), about
 -- (words over the list), empty ({ title, body }), more ({ id, label }: a
@@ -3280,6 +3321,14 @@ function ui.choose(target, spec)
     end
 end
 
+-- A form, FoxyOS 19: everything a screen needs to know, on one page, instead
+-- of a text box after a text box. Each of spec.fields is { id, label, kind,
+-- ... }: "text" (the default), "number", "integer", "code" -- with value,
+-- maxLength, minLength, placeholder, optional, lines -- "choice" with options
+-- ({ id, label }) and value, or "switch" with value. A field with
+-- `when(values)` shows only while that is true. spec.check(values) may refuse
+-- with words. Tab, Enter and the arrows move through it. Returns the values
+-- by id, or nil.
 function ui.form(target, spec)
     target = surface(target)
     local entries, values = {}, {}

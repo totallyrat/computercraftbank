@@ -44,7 +44,6 @@ local function screen()
     return term.current()
 end
 local target = screen()
-ui.usePhoneStyle(false)
 
 -- Fetching the chosen program from the release this computer runs: the
 -- beta's manifest on a beta, the release's otherwise.

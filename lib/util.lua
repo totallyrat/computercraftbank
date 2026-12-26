@@ -92,6 +92,14 @@ function util.formatClock(blink)
     return string.format("%02d%s%02d", hour, blink == false and " " or ":", minute)
 end
 
+-- A time as people type it -- 1830, 18:30, 18.30, 830 -- as "18:30", or nil.
+function util.clockTime(text)
+    local hours, minutes = tostring(text or ""):match("^%s*(%d%d?)[:%.]?(%d%d)%s*$")
+    hours, minutes = tonumber(hours), tonumber(minutes)
+    if not hours or hours > 23 or minutes > 59 then return nil end
+    return string.format("%02d:%02d", hours, minutes)
+end
+
 function util.parseEventTime(value)
     if type(value) == "number" then
         return math.max(0, math.min(1439, math.floor(value)))

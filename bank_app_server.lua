@@ -968,11 +968,11 @@ local function dashboardLoop()
                 count = count + 1
                 held = held + (account.balance or 0)
             end
-            return { { "ACCOUNTS", count, colors.cyan },
-                { "HELD", util.money(held, config.currency), colors.lime } }
+            return { { "Accounts", count, colors.cyan },
+                { "Held", util.money(held, config.currency), colors.lime } }
         end,
         activity = activity, root = ROOT, colorTitle = "Bank colour",
-        actions = { { id = "stop", label = "STOP", hint = "Save and shut down",
+        actions = { { id = "stop", label = "Stop the bank", hint = "Save and shut down",
             color = colors.red, run = function(terminated)
                 if terminated or ui.confirm(target, "Stop bank", "Save and shut down?",
                     "Stop", "Back") then
@@ -993,7 +993,6 @@ if TEST_MODE then
     }
 end
 
-ui.usePhoneStyle(false)
 -- 12.0: this bank's main colour, orange unless its owner chose one.
 if type(ui.useMainColor) == "function" then ui.useMainColor(ROOT) end
 ui.boot(target, "3rd party bank", (ui.osLabel and ui.osLabel(config) or "FoxyOS"))

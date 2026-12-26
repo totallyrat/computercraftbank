@@ -24,7 +24,6 @@ local device = util.loadTable(devicePath, { x = nil, y = nil, z = nil })
 local running = true
 local served = 0
 
-ui.usePhoneStyle(false)
 
 local function saveDevice()
     util.saveTable(devicePath, device)
@@ -84,8 +83,8 @@ local function screenLoop()
         version = config.version,
         target = target, title = "GPS Anchor", subtitle = "v" .. config.version,
         cards = function()
-            return { { "POSITION", device.x .. ", " .. device.y .. ", " .. device.z,
-                ui.theme.success }, { "ANSWERED", served, ui.theme.accent } }
+            return { { "Position", device.x .. ", " .. device.y .. ", " .. device.z,
+                ui.theme.success }, { "Answered", served, ui.theme.accent } }
         end,
         lines = function()
             return { { "Four anchors in range, spread apart and not all at", ui.theme.muted },

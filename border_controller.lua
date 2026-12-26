@@ -36,120 +36,54 @@ local function controllerPayload()
     }
 end
 
-local function chooseTerritory(territories)
-    local page = 1
-    while true do
-        local width, height = target.getSize()
-        local visible, current, pages = util.page(territories, page, 3)
-        page = current
-        ui.clear(target)
-        ui.header(target, "Border setup", "Choose the country")
-        local scene = ui.scene(target)
-        for index, territory in ipairs(visible) do
-            local y = 5 + (index - 1) * 4
-            scene:button("territory:" .. territory.territory_id,
-                2, y, width - 2, 3,
-                territory.name .. "\n"
-                    .. territory.citizen_count .. " citizen(s)", {
-                    background = index == 1
-                        and ui.theme.accentDark or ui.theme.panel,
-                    shadow = true,
-                })
-        end
-        if pages > 1 then
-            ui.center(target, height - 2, page .. " / " .. pages,
-                ui.theme.muted)
-            scene:button("prev", 1, height, 7, 1, "< Prev", {
-                background = ui.theme.panel,
-                disabled = page == 1,
-            })
-            scene:button("next", width - 6, height, 7, 1, "Next >", {
-                background = ui.theme.panel,
-                disabled = page == pages,
-            })
-        else
-            scene:button("back", 1, height, 8, 1, "< Back", {
-                background = ui.theme.panel,
-            })
-        end
-        local action = scene:wait()
-        local territoryId = action
-            and action:match("^territory:(.+)$")
-        if territoryId then
-            for _, territory in ipairs(territories) do
-                if territory.territory_id == territoryId then
-                    return territory
-                end
-            end
-        elseif action == "prev" then
-            page = math.max(1, page - 1)
-        elseif action == "next" then
-            page = math.min(pages, page + 1)
-        elseif action == "back" or action == "__terminate" then
-            return nil
-        end
-    end
-end
-
 local function setupController()
-    while running do
-        local ownerName = ui.input(target, "Border setup", {
-            hint = "Country owner Foxy Account",
-            maxLength = 20,
-            minLength = 2,
-            allowSpace = true,
-        })
-        if not ownerName then return false end
-        local pin = ui.pin(target, "Owner PIN", true)
-        if not pin then return false end
-        local login, loginError = request("LOGIN", {
-            name = ownerName,
-            pin = pin,
-        }, true)
-        if not login then
-            ui.message(target, "error", "Sign in failed",
-                loginError or "Check the account and PIN", 1.2)
-        else
-            local overview, overviewError = request("CUSTOMS_OVERVIEW", {
-                session_token = login.session_token,
-            }, true)
-            if not overview then
-                ui.message(target, "error", "Countries unavailable",
-                    overviewError or "Try again", 1.2)
-            elseif #overview.territories == 0 then
-                ui.message(target, "warning", "No country",
-                    "Create one in MyID on a Pocket first", 1.8)
-                return false
-            else
-                local territory = chooseTerritory(overview.territories)
-                if not territory then return false end
-                local registered, registerError = request("BORDER_REGISTER", {
-                    session_token = login.session_token,
-                    territory_id = territory.territory_id,
-                    label = "Border #" .. os.getComputerID(),
-                }, true)
-                if registered then
-                    device = {
-                        controller_id = registered.controller_id,
-                        controller_token = registered.controller_token,
-                        territory_id = registered.territory_id,
-                        territory_name = registered.territory_name,
-                        label = registered.label,
-                    }
-                    saveDevice()
-                    ui.message(target, "success", "Border ready",
-                        registered.territory_name, 1.2)
-                    if type(ui.hasMainColor) == "function" and not ui.hasMainColor(ROOT) then
-                        ui.pickMainColor(target, ROOT, "Border colour")
-                    end
-                    return true
-                end
-                ui.message(target, "error", "Setup failed",
-                    registerError or "Try again", 1.2)
+    local login, overview
+    local filled = ui.form(target, { title = "Set up the border", hint = "Whoever owns the country",
+        submit = "Next", fields = {
+            { id = "name", label = "Foxy Account", mode = "text", maxLength = 20, minLength = 2 },
+            { id = "pin", label = "PIN", kind = "integer", mask = true, minLength = 4,
+                maxLength = 4 },
+        }, check = function(values)
+            local why
+            login, why = request("LOGIN", { name = values.name, pin = values.pin }, true)
+            if not login then return why or "Check the account and PIN", "pin" end
+            overview, why = request("CUSTOMS_OVERVIEW", { session_token = login.session_token },
+                true)
+            if not overview then return why or "The Bank is not answering" end
+            if #overview.territories == 0 then
+                return "No country yet: create one in MyID on a Pocket"
             end
-        end
+        end })
+    if not filled or not overview then return false end
+    local territory = ui.choose(target, { title = "Which country?", hint = "This gate guards it",
+        items = overview.territories, row = function(territory)
+            return { title = territory.name, avatar = territory.name,
+                detail = territory.citizen_count .. (territory.citizen_count == 1 and " citizen"
+                    or " citizens"), right = "\16" }
+        end })
+    if not territory then return false end
+    local registered, registerError = request("BORDER_REGISTER", {
+        session_token = login.session_token,
+        territory_id = territory.territory_id,
+        label = "Border #" .. os.getComputerID(),
+    }, true)
+    if not registered then
+        ui.message(target, "error", "Setup failed", registerError or "Try again", 1.2)
+        return false
     end
-    return false
+    device = {
+        controller_id = registered.controller_id,
+        controller_token = registered.controller_token,
+        territory_id = registered.territory_id,
+        territory_name = registered.territory_name,
+        label = registered.label,
+    }
+    saveDevice()
+    ui.message(target, "success", "Border ready", registered.territory_name, 1.2)
+    if type(ui.hasMainColor) == "function" and not ui.hasMainColor(ROOT) then
+        ui.pickMainColor(target, ROOT, "Border colour")
+    end
+    return true
 end
 
 local function refreshStatus(silent)
@@ -172,66 +106,31 @@ local function refreshStatus(silent)
     return nil
 end
 
-local function checkingAnimation(direction)
-    local width, height = target.getSize()
-    for frame = 1, 4 do
-        ui.clear(target)
-        ui.header(target, direction == "exit" and "Checking exit"
-            or "Checking entry", device.territory_name)
-        ui.center(target, math.floor(height / 2) - 1,
-            "Contacting the border system", ui.theme.ink)
-        ui.center(target, math.floor(height / 2) + 1,
-            string.rep(".", frame), ui.theme.accent)
-        ui.progress(target, 4, math.floor(height / 2) + 4, width - 7,
-            frame, 4, ui.theme.accent, ui.theme.panel)
-        sleep(0.08)
-    end
-end
-
 local function authorizationLabel(kind)
-    if kind == "citizenship" then return "CITIZENSHIP" end
+    if kind == "citizenship" then return "Citizen" end
     if kind == "free_roam" then return "Free roam" end
     return "Temporary visa"
 end
 
 local function approvedScreen(result)
-    local width, height = target.getSize()
-    local function render(signalSeconds)
-        ui.clear(target)
-        local leaving = result.direction == "exit"
-        ui.header(target, leaving and "Exit approved" or "Entry approved",
-            result.territory_name,
-            util.formatClock())
-        ui.card(target, 2, 5, width - 2, height - 8, ui.theme.success)
-        ui.text(target, 4, 6, ui.truncate(result.traveler_name, width - 7),
-            ui.theme.ink, ui.theme.panel)
-        ui.text(target, 4, 8, authorizationLabel(result.authorization),
-            ui.theme.success, ui.theme.panel)
-        if leaving then
-            ui.text(target, 4, 10, "Visit closed",
-                ui.theme.ink, ui.theme.panel)
-            ui.text(target, 4, 11, result.permanent
-                and "Permanent code cooldown active"
-                or "Temporary visa now locked",
-                ui.theme.muted, ui.theme.panel)
-        elseif result.permanent then
-            ui.text(target, 4, 10, "STAY  Permanent",
-                ui.theme.ink, ui.theme.panel)
-            ui.text(target, 4, 11, "No departure date",
-                ui.theme.muted, ui.theme.panel)
-        else
-            ui.text(target, 4, 10,
-                "Stay  " .. result.stay_days .. " day(s)",
-                ui.theme.ink, ui.theme.panel)
-            ui.text(target, 4, 11,
-                "Leave by day  " .. result.due_day,
-                ui.theme.warning, ui.theme.panel)
-        end
-        if signalSeconds then
-            ui.text(target, 4, height - 4,
-                "Gate open  " .. signalSeconds .. "s",
-                colors.black, ui.theme.success)
-        end
+    local leaving = result.direction == "exit"
+    local body
+    if leaving then
+        body = result.permanent and "Visit closed. The code rests a while before it works again."
+            or "Visit closed. The temporary visa is used up."
+    elseif result.permanent then
+        body = "May stay for good."
+    else
+        body = "May stay " .. result.stay_days .. (result.stay_days == 1 and " day" or " days")
+            .. ". Leave by day " .. result.due_day .. "."
+    end
+    -- One colour from across the road, and who it is.
+    local function render(seconds)
+        return ui.callout(target, { color = ui.theme.success, big = seconds and tostring(seconds)
+            or (leaving and "Bye" or "Hello"), kicker = leaving and "Exit approved"
+                or "Entry approved", title = result.traveler_name,
+            body = authorizationLabel(result.authorization) .. ". " .. body,
+            no = not seconds and { "done", "Done" } or nil })
     end
 
     local signalOk, signalError = pcall(function()
@@ -248,35 +147,23 @@ local function approvedScreen(result)
             "Back redstone failed: " .. tostring(signalError), 1.6)
     end
 
-    while true do
-        render()
-        local scene = ui.scene(target)
-        scene:button("done", width - 12, height - 1, 11, 1,
-            "Done", { background = ui.theme.accentDark })
-        local action = scene:wait()
-        if action == "done" or action == "__terminate" then return end
-    end
+    -- And back to the gate by itself: the next traveller is waiting.
+    local action = render():wait({ tickRate = 8 })
+    return action
 end
 
-local function checkVisa(direction)
+local function checkVisa(direction, code)
     local entering = direction == "enter"
-    local code = ui.input(target, entering and "Enter country"
-        or "Exit country", {
-        hint = "Eight characters",
-        mode = "code",
-        maxLength = 8,
-        minLength = 8,
-    })
-    if not code then return end
-    checkingAnimation(direction)
     local payload = controllerPayload()
     payload.code = code
     payload.direction = direction
     local result, err = request("BORDER_CHECK", payload, true)
     if not result then
         pcall(redstone.setOutput, "back", false)
-        ui.message(target, "error", entering and "Entry denied" or "Exit denied",
-            err or "Travel document was rejected", 1.8)
+        ui.callout(target, { color = ui.theme.danger, big = "No",
+            kicker = entering and "Entry denied" or "Exit denied",
+            title = err or "Travel document was rejected",
+            no = { "done", "Back" } }):wait({ tickRate = 8 })
         return
     end
     approvedScreen(result)
@@ -295,8 +182,8 @@ local function openGate(seconds)
 end
 
 local function proximityVisaLoop()
-    local requestId, status, detail, blink = nil, "SEARCHING", "", true
-    local crossed = {}
+    local requestId, status, detail, frame = nil, "Looking", "", 0
+    local crossed, count = {}, 0
 
     local function stop()
         if requestId then
@@ -317,34 +204,20 @@ local function proximityVisaLoop()
             return
         end
         requestId = started.scan.request_id
-        status = started.scan.status == "offered" and "ASKING" or "SEARCHING"
+        status = started.scan.status == "offered" and "Asking" or "Looking"
         detail = started.scan.target_name or "Nobody nearby with a visa up"
     end
 
     beginScan()
     while running and device.controller_id do
-        local width, height = target.getSize()
-        ui.clear(target)
-        ui.header(target, "Proximity Visa",
-            device.territory_name or "Country", util.formatClock(blink))
-        local accent = status == "CROSSED" and ui.theme.success
-            or status == "REFUSED" and ui.theme.danger
-            or status == "ASKING" and ui.theme.accent
-            or ui.theme.panel
-        ui.card(target, 2, 5, width - 2, 5, accent)
-        ui.text(target, 4, 6, status, accent, ui.theme.panel, width - 6)
-        ui.wrappedText(target, 4, 7, detail, width - 6, 2,
-            ui.theme.ink, ui.theme.panel)
-        ui.text(target, 2, 11, "Crossings  " .. #crossed, ui.theme.muted)
-        for index = 1, math.min(#crossed, height - 15) do
-            ui.text(target, 2, 11 + index,
-                ui.truncate(crossed[index], width - 3), ui.theme.ink)
-        end
-        local scene = ui.scene(target)
-        scene:button("stop", 2, height - 2, width - 2, 2, "Turn off",
-            { background = ui.theme.danger })
+        local tint = status == "Come through" and ui.theme.success or status == "Refused"
+            and ui.theme.danger or status == "Asking" and ui.theme.accent or colors.gray
+        local scene = ui.callout(target, { color = tint, frame = frame, big = tostring(count),
+            kicker = tostring(device.territory_name or "Country") .. ", through so far",
+            title = status, body = detail .. (#crossed > 0 and ("\nLast: " .. table.concat(crossed,
+                ", ", 1, math.min(3, #crossed))) or ""), no = { "stop", "Turn off" } })
+        frame = frame + 1
         local action = scene:wait({ tickRate = 1 })
-        blink = not blink
         if action == "stop" or action == "__terminate" then
             stop()
             return
@@ -361,21 +234,22 @@ local function proximityVisaLoop()
                 if not scan then
                     requestId = nil
                 elseif scan.status == "accepted" then
-                    status, detail = "CROSSED", scan.result or "Traveller through"
+                    status, detail, count = "Come through", scan.result or "Traveller through",
+                        count + 1
                     table.insert(crossed, 1, scan.result or "Traveller")
                     while #crossed > 6 do table.remove(crossed) end
                     requestId = nil
                     -- Two seconds of gate, as the PUMPE told them to expect.
                     openGate(2)
                 elseif scan.status == "rejected" then
-                    status, detail = "REFUSED", scan.result or "Document refused"
+                    status, detail = "Refused", scan.result or "Document refused"
                     requestId = nil
                 elseif scan.status == "nobody_nearby" then
-                    status, detail = "SEARCHING",
+                    status, detail = "Looking",
                         "Nobody nearby has a visa up"
                     requestId = nil
                 else
-                    status = "ASKING"
+                    status = "Asking"
                     detail = (scan.target_name or "Someone")
                         .. (scan.distance and ("  " .. scan.distance
                             .. " blocks") or "")
@@ -435,63 +309,69 @@ local function dashboard()
         if ownerUnlock("Owner PIN to close") then running = false end
     end
 
+    -- FoxyOS 19: the code is typed on the page itself, then which way they
+    -- are going. The scan is a switch away.
+    local code = ui.field({ mode = "code", maxLength = 8, placeholder = "ABCD2345" })
+    code.auto = true
     local function gatePage(spec)
-        local blink, tick = true, 0
+        local ticks = 0
         while running and device.controller_id do
             local width = target.getSize()
+            local bottom = ui.contentBottom(target)
             ui.clear(target)
-            ui.header(target, "Border Controller",
-                device.territory_name or "Country", util.formatClock(blink))
-            ui.center(target, 4, "Day " .. util.ingameDay(), ui.theme.muted)
-            local tall = math.max(2, math.min(4,
-                math.floor((ui.contentBottom(target) - 5) / 2)))
+            ui.header(target, device.territory_name or "Country", "Border, day "
+                .. util.ingameDay(), util.formatClock())
             local scene = ui.scene(target)
-            scene:button("enter", 3, 6, width - 5, tall,
-                "ENTER COUNTRY\nScan VISA or Citizenship Code", {
-                    background = ui.theme.accent, foreground = ui.theme.accentInk,
-                    shadow = true,
-                })
-            scene:button("exit", 3, 7 + tall, width - 5, tall,
-                "EXIT COUNTRY\nClose the active visit", {
-                    background = ui.theme.success, foreground = colors.black,
-                    shadow = true,
-                })
+            ui.text(target, 2, 5, "Visa or citizenship code", ui.theme.accent)
+            scene:field("code", code, 2, 7, width - 2, 1, true)
+            local ready = #code.value == 8
+            local half = math.floor((width - 3) / 2)
+            local tall = math.max(2, math.min(3, bottom - 10))
+            scene:button("enter", 2, 10, half, tall, "Come in", { background = ui.theme.success,
+                foreground = colors.black, disabled = not ready })
+            scene:button("exit", 3 + half, 10, width - 3 - half, tall, "Leave",
+                { background = ui.theme.accent, foreground = ui.theme.accentInk,
+                  disabled = not ready })
+            if bottom >= 14 + tall - 2 then
+                ui.wrappedText(target, 2, 11 + tall, "The traveller finds it in MyID on their"
+                    .. " Pocket. Come in opens the gate for five seconds.", width - 2,
+                    bottom - 10 - tall, ui.theme.muted)
+            end
             bar(scene, spec)
             local action = scene:wait({ tickRate = 1 })
             local passed = passOn(action)
             if passed and passed ~= "stay" then return passed end
             if action == "__tick" or action == "__idle" then
-                blink = not blink
-                tick = tick + 1
+                ticks = ticks + 1
                 net.autoUpdate(config, "border", ROOT, client)
-                -- The clock blinks every second; the Bank is asked every five.
-                if tick % 5 == 0 then refreshStatus(true) end
-            elseif action == "enter" then
-                checkVisa("enter")
-            elseif action == "exit" then
-                checkVisa("exit")
+                -- The clock moves every second; the Bank is asked every five.
+                if ticks % 5 == 0 then refreshStatus(true) end
+            elseif (action == "enter" or action == "exit" or action == "submit:code") and ready then
+                local typed = code.value
+                code.value, code.cursor = "", 0
+                checkVisa(action == "exit" and "exit" or "enter", typed)
             end
         end
     end
 
     local function scanPage(spec)
         while running and device.controller_id do
+            local bottom = ui.contentBottom(target)
             local width = target.getSize()
             ui.clear(target)
-            ui.header(target, "Proximity Visa", device.territory_name or "Country",
-                util.formatClock())
-            ui.wrappedText(target, 2, 5, "The gate asks whoever walks up with a"
-                .. " visa or citizenship on their Pocket, and opens for two"
-                .. " seconds once they confirm.", width - 2, 4, ui.theme.muted)
+            ui.header(target, "Scan", device.territory_name or "Country", util.formatClock())
+            ui.empty(target, 4, bottom - 3, "Nobody types anything", "The gate asks whoever walks up"
+                .. " with a visa or citizenship on their Pocket, and opens for two seconds when"
+                .. " they say yes.")
             local scene = ui.scene(target)
-            scene:button("proximity", 2, 10, width - 2, 3, "Turn on",
-                { background = colors.purple, shadow = true })
+            scene:button("proximity", 2, bottom - 2, width - 2, 2, "Turn on",
+                { background = ui.theme.accent, foreground = ui.theme.accentInk })
             bar(scene, spec)
             local action = scene:wait({ tickRate = 2 })
             local passed = passOn(action)
             if passed and passed ~= "stay" then return passed end
             if action == "proximity" then
-                ui.wipe(target, "Proximity Visa")
+                ui.wipe(target, "Scan")
                 proximityVisaLoop()
             elseif action == "__tick" then
                 net.autoUpdate(config, "border", ROOT, client)
@@ -500,27 +380,22 @@ local function dashboard()
     end
 
     local function ownerPage(spec)
+        local seen = { offset = 0 }
         while running and device.controller_id do
-            local width = target.getSize()
+            local betaOn = util.betaJoined(ROOT)
             ui.clear(target)
             ui.header(target, "Owner", device.label or "Border", util.formatClock())
-            ui.text(target, 2, 4, ui.truncate("Country  " .. tostring(device.territory_name),
-                width - 2), ui.theme.muted)
             local scene = ui.scene(target)
-            local entries = {
-                { "setup", "Change country", ui.theme.panel },
-                { "color", "Main colour", ui.theme.accent },
-                { "beta", util.betaJoined(ROOT) and "Beta Updates: on" or "Beta Updates",
-                  util.betaJoined(ROOT) and ui.theme.success or ui.theme.panel },
-                { "stop", "CLOSE", ui.theme.danger },
-            }
-            for index, entry in ipairs(entries) do
-                local y = 4 + index * 3
-                if y + 1 <= ui.contentBottom(target) then
-                    scene:button(entry[1], 2, y, width - 2, 2, entry[2], {
-                        background = entry[3], foreground = ui.inkOn(entry[3]) })
-                end
-            end
+            scene:rows({
+                { id = "setup", title = "Change country", detail = "Now "
+                    .. tostring(device.territory_name) },
+                { id = "color", title = "Main colour", detail = "How this gate looks" },
+                { id = "beta", title = "Beta Updates", detail = "Get what is next first",
+                    right = betaOn and "On" or "Off", mark = ui.theme.muted,
+                    rightInk = betaOn and ui.theme.success or nil },
+                { id = "stop", title = "Close", detail = "Stop guarding the border",
+                    danger = true },
+            }, { state = seen })
             bar(scene, spec)
             local action = scene:wait({ tickRate = 2 })
             local passed = passOn(action)
@@ -557,17 +432,10 @@ client:discover()
 while running do
     if not refreshStatus(true) then
         if not setupController() then
-            local width, height = target.getSize()
-            ui.clear(target)
-            ui.header(target, "Border Controller", "Setup required")
-            local scene = ui.scene(target)
-            scene:button("retry", 3, 7, width - 5, 4,
-                "Set up border", {
-                    background = ui.theme.accentDark,
-                    shadow = true,
-                })
-            scene:button("stop", 3, 13, width - 5, 2,
-                "Close", { background = ui.theme.danger })
+            local scene = ui.callout(target, { color = ui.theme.accent, big = "Border",
+                kicker = "Border Controller", title = "Not set up yet",
+                body = "The owner of a country signs in once, and this computer guards it.",
+                yes = { "retry", "Set up", ui.theme.accent }, no = { "stop", "Close" } })
             local action = scene:wait({ tickRate = 2 })
             if action == "retry" then
                 setupController()
