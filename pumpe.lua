@@ -8978,11 +8978,16 @@ function desk.home(d)
         local width, height = target.getSize()
         desk.unread = poll.unread_notifications or 0
         ui.clear(target)
-        ui.text(target, 2, 1, ui.truncate(account.name .. "  " .. (offline() and "Offline"
-            or money(account.balance)), width - 9), ui.theme.muted, ui.theme.background)
+        local who = ui.truncate(account.name, width - 20)
+        ui.text(target, 2, 1, who, ui.theme.ink, ui.theme.background)
+        ui.text(target, 4 + #who, 1, offline() and "Offline" or money(account.balance),
+            offline() and ui.theme.warning or ui.theme.accent, ui.theme.background)
         local scene = ui.scene(target)
         local rows = math.max(1, math.floor((height - 2) / 3))
-        local per = rows * math.max(1, math.floor((width - 2) / 10))
+        -- As many columns as names of eight letters fit in, spread over the screen.
+        local columns = math.max(1, math.floor((width - 2) / 9))
+        local cell = math.min(12, math.floor((width - 2) / columns))
+        local per = rows * columns
         local pages = math.max(1, math.ceil(#APP_ORDER / per))
         for index, id in ipairs(APP_ORDER) do
             if id == opening.pop then page = math.ceil(index / per) end
@@ -8991,18 +8996,22 @@ function desk.home(d)
         for slot = 1, per do
             local id = APP_ORDER[(page - 1) * per + slot]
             if id and APPS[id] then
-                local x, y = 2 + math.floor((slot - 1) / rows) * 10, 3 + ((slot - 1) % rows) * 3
+                local x, y = 2 + math.floor((slot - 1) / rows) * cell, 3 + ((slot - 1) % rows) * 3
                 if id == opening.pop then
                     opening.popIn(APPS[id], x, y, { iconWidth = 8 })
                 end
-                drawIcon(scene, "open:" .. id, APPS[id], x, y, { iconWidth = 8, cell = 10 },
+                drawIcon(scene, "open:" .. id, APPS[id], x, y, { iconWidth = 8, cell = cell },
                     appBadge(id, poll))
             end
         end
         opening.pop = nil
         if pages > 1 then
-            scene:button("page", width - 6, 1, 6, 1, page .. "/" .. pages,
-                { background = ui.theme.panel })
+            local dots = 2 * pages - 1
+            for index = 1, pages do
+                ui.text(target, width - dots + (index - 1) * 2, 1, "\7", index == page
+                    and ui.theme.ink or ui.theme.panel)
+            end
+            scene:hotspot("page", width - dots - 1, 1, dots + 2, 2)
         end
         local action = scene:wait({ tickRate = 5 })
         local id = action and action:match("^open:(.+)$")

@@ -88,6 +88,7 @@ if companyId then
 end
 
 -- Kit's store, with a till and a pickup point.
+local kitStore = { items = {} }
 do
     local function terminal(name)
         local made = try("KIOSK_REGISTER", { name = name })
@@ -110,6 +111,7 @@ do
         local added = try("ADD_PRODUCT", till({ name = item[1], price = item[2],
             kind = "one_time" }))
         if added then
+            kitStore.items[#kitStore.items + 1] = added.item.item_id
             try("SHOP_PRODUCT", till({ item_id = added.item.item_id, online = true,
                 blurb = item[3] }))
         end
@@ -119,6 +121,8 @@ do
     local depot, depotSession = terminal("Warehouse")
     try("LINK_TERMINAL", depot({ owner_session = depotSession, company_id = id }))
     try("PICKUP_REGISTER", depot({ name = "Spawn Lockers", x = 10, y = 64, z = -20 }))
+    kitStore.id, kitStore.till, kitStore.depot = id, till(), depot()
+    kitStore.till.name, kitStore.depot.name = "Wolf Goods Till", "Warehouse"
 end
 
 -- Music -----------------------------------------------------------------------------------------
@@ -270,7 +274,17 @@ world.beatAll()
 as(MUSIC_ID, server.background.step)
 local p = { bank = bank, world = world, server = server, pocket = pocket, ui = ui,
     ana = ana, kit = kit, noa = noa, pia = pia, lee = lee, display = display,
-    company_id = companyId, kit_chat = kitChat }
+    company_id = companyId, kit_chat = kitChat, store = kitStore, try = try }
+-- Somebody orders from Kit's store: which items, and "home" or "pickup".
+function p.order(who, pin, items, kind)
+    local lines = {}
+    for _, index in ipairs(items) do
+        lines[#lines + 1] = { item_id = kitStore.items[index], quantity = 1 }
+    end
+    return try("SHOP_CHECKOUT", bank.as(who, { company_id = kitStore.id, items = lines, pin = pin,
+        delivery = kind == "pickup" and { kind = "pickup", point_id = kitStore.depot.terminal_id }
+            or { kind = "home", label = "Home", x = 120, y = 70, z = -340 } }))
+end
 -- A Music Player of Ana's; p.player("play", track number) and the rest.
 local PLAYER_ID = 41
 function p.player(command, extra)
@@ -293,11 +307,12 @@ function p.music(fn, ...) return as(MUSIC_ID, fn, ...) end
 local driver, dead
 local out = assert(realOpen(outPath, "w"))
 
+local RUNNING = POCKET
 local function send(...)
     local event = table.pack(...)
     while event do
         assert(not dead, "the Pocket has stopped")
-        local ok, why = as(POCKET, coroutine.resume, driver, table.unpack(event, 1, event.n))
+        local ok, why = as(RUNNING, coroutine.resume, driver, table.unpack(event, 1, event.n))
         if not ok then error(debug.traceback(driver, tostring(why)), 0) end
         if coroutine.status(driver) == "dead" then dead = true return end
         event = table.remove(queued, 1)
@@ -319,6 +334,94 @@ end
 function p.open(id, action)
     ready()
     start(function() pocket.openApp(id, action) end)
+end
+-- The Pocket Desktop: run it at 51 19, then tap and type on the whole screen.
+function p.desktop()
+    window = window or dofile("window_stub.lua")
+    pocket.device.desktop = true
+    start(function() pocket.desk.run() end)
+end
+-- Another device: its whole program, on a computer of its own. options: id,
+-- device (what it has saved), files, attached ({ name = { type, object } }),
+-- term (its own screen, if not the preview's), before(). A monitor is made
+-- with p.monitor(width, height), and p.shot takes one to draw instead.
+function p.monitor(width, height)
+    local monitor = screen.terminal(width, height)
+    return monitor
+end
+function p.program(file, options)
+    options = options or {}
+    local id, name = options.id or 60, file:gsub("%.lua$", "")
+    local root = "/" .. name
+    RUNNING = id
+    shell = { getRunningProgram = function() return root .. "/" .. file end,
+        run = function() end }
+    parallel = { waitForAny = function(...)
+        local loops = { ... }
+        local waiting = {}
+        for index, loop in ipairs(loops) do waiting[index] = coroutine.create(loop) end
+        local event = { n = 0 }
+        while true do
+            for _, loop in ipairs(waiting) do
+                if coroutine.status(loop) == "suspended" then
+                    local ok, why = coroutine.resume(loop, table.unpack(event, 1, event.n))
+                    if not ok then error(debug.traceback(loop, tostring(why)), 0) end
+                    if coroutine.status(loop) == "dead" then return end
+                end
+            end
+            event = table.pack(coroutine.yield())
+        end
+    end }
+    parallel.waitForAll = parallel.waitForAny
+    local attached = options.attached or {}
+    peripheral = {
+        getNames = function()
+            local names = { "back" }
+            for side in pairs(attached) do names[#names + 1] = side end
+            table.sort(names)
+            return names
+        end,
+        getType = function(side)
+            return side == "back" and "modem" or attached[side] and attached[side][1]
+        end,
+        wrap = function(side) return attached[side] and attached[side][2] end,
+        isPresent = function(side) return side == "back" or attached[side] ~= nil end,
+        getMethods = function(side)
+            local names = {}
+            for method in pairs(attached[side] and attached[side][2] or {}) do
+                names[#names + 1] = method
+            end
+            return names
+        end,
+        call = function(side, method, ...) return attached[side][2][method](...) end,
+        find = function(kind)
+            for _, given in pairs(attached) do if given[1] == kind then return given[2] end end
+        end,
+    }
+    -- What it has saved: the harness keeps tables nowhere, so they are kept here.
+    local saved, loadTable, saveTable = {}, util.loadTable, util.saveTable
+    util.loadTable = function(path, fallback)
+        if saved[path] ~= nil then return util.copy(saved[path]) end
+        return loadTable(path, fallback)
+    end
+    util.saveTable = function(path, value)
+        saved[path] = util.copy(value)
+        return saveTable(path, value)
+    end
+    if options.device then
+        util.saveTable(root .. "/" .. name .. "_device.dat", options.device)
+    end
+    for path, value in pairs(options.files or {}) do util.saveTable(root .. "/" .. path, value) end
+    os.getComputerID = function() return id end
+    current = display
+    -- Animations pass at once; a loop that sleeps between rounds waits its turn.
+    sleep = function(seconds)
+        if (tonumber(seconds) or 0) < 5 then return end
+        local timer = os.startTimer(seconds)
+        repeat local event, which = os.pullEvent("timer") until which == timer
+    end
+    if options.before then options.before() end
+    start(function() assert(realLoadfile("../" .. file))() end)
 end
 function p.stopped() return dead end
 function p.run(fn) start(fn) end
@@ -369,7 +472,9 @@ local function hex(color)
 end
 -- One screen, written down: its name, its size, then for each row the
 -- characters as hex and the two colours of every cell.
-function p.shot(name)
+function p.shot(name, onto)
+    local display = onto or display
+    local WIDTH, HEIGHT = display.getSize()
     local palette = {}
     for index = 0, 15 do
         palette[index + 1] = string.format("%06x", display.palette[2 ^ index] or 0)

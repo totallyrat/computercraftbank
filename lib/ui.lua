@@ -2,7 +2,10 @@ local util = require("lib.util")
 
 local ui = {}
 
-local phoneStyle = false
+-- FoxyOS 19: every device, not only the Pocket, draws its pages this way: a
+-- plain header with the way back in front of the title, and messages that go
+-- along the top instead of stopping everything.
+local phoneStyle = true
 local idleTimeoutMs
 local idleHandler
 local lastActivityMs = util.nowMs()
@@ -490,8 +493,11 @@ function ui.header(target, title, subtitle, clockText)
         ui.fill(target, 1, 1, width, 3, ui.theme.background)
         -- A steady clock: one whose colon blinks is the busiest thing on a page.
         local clock = tostring(clockText or util.formatClock()):gsub("^(%d+) (%d+)$", "%1:%2")
-        ui.text(target, math.max(1, width - #clock), 1, clock, ui.theme.muted,
-            ui.theme.background)
+        -- In a window of the desktop, the taskbar has the clock.
+        if not sidebars[target] then
+            ui.text(target, math.max(1, width - #clock), 1, clock, ui.theme.muted,
+                ui.theme.background)
+        end
         ui.text(target, 2, 2, ui.truncate(title, width - 3),
             ui.theme.ink, ui.theme.background)
         if subtitle then
@@ -2006,7 +2012,10 @@ function ui.serverTabs(spec)
         end
     end
 
-    local status = page(function()
+    -- FoxyOS 19: the numbers big, the rest as pairs of words and figures, and
+    -- what the server can do as rows that say what they do.
+    local statusList, logList, doList = { offset = 0 }, { offset = 0 }, { offset = 0 }
+    local status = page(function(scene)
         local width = target.getSize()
         local bottom = ui.contentBottom(target)
         local y = 5
@@ -2015,48 +2024,49 @@ function ui.serverTabs(spec)
             local cardWidth = math.floor((width - 1 - #cards) / #cards)
             for index, card in ipairs(cards) do
                 local x = 2 + (index - 1) * (cardWidth + 1)
-                local panelWidth = index == #cards and width - x or cardWidth
-                ui.card(target, x, 5, panelWidth, 4, card[3] or ui.theme.accent)
-                ui.text(target, x + 2, 6, tostring(card[1]), ui.theme.muted, ui.theme.panel)
-                ui.text(target, x + 2, 7, tostring(card[2]), ui.theme.ink, ui.theme.panel,
-                    panelWidth - 3)
+                local wide = index == #cards and width - x or cardWidth
+                local value, color = tostring(card[2]), card[3] or ui.theme.accent
+                ui.box(target, x, 5, wide, 4, ui.theme.panel)
+                ui.text(target, x + 1, 5, ui.truncate(tostring(card[1]), wide - 2), ui.theme.muted,
+                    ui.theme.panel)
+                if ui.bigWidth(value) <= wide - 2 and #value <= 9 then
+                    ui.big(target, x + 1, 7, value, color)
+                else
+                    ui.text(target, x + 1, 7, ui.truncate(value, wide - 2), color, ui.theme.panel)
+                end
             end
             y = 10
         end
-        for _, line in ipairs(spec.lines and spec.lines() or {}) do
-            if y > bottom then break end
-            ui.text(target, 2, y, ui.truncate(tostring(line[1]), width - 2),
-                line[2] or ui.theme.ink)
-            y = y + 1
-        end
+        scene:list({ items = spec.lines and spec.lines() or {}, top = y, bottom = bottom,
+            pitch = 1, state = statusList, draw = function(line, _, at, room)
+                ui.text(target, 2, at, ui.truncate(tostring(line[1]), room - 2),
+                    line[2] or ui.theme.ink)
+            end })
     end)
 
-    local activity = page(function()
-        local width = target.getSize()
+    local activity = page(function(scene)
+        local bottom = ui.contentBottom(target)
         local list = spec.activity or {}
-        ui.text(target, 2, 4, "Activity  " .. #list, ui.theme.muted)
-        for index = 1, math.min(#list, ui.contentBottom(target) - 4) do
-            local item = list[index]
-            ui.text(target, 2, 4 + index, ui.truncate(tostring(item.time) .. "  "
-                .. tostring(item.text), width - 2), item.color or ui.theme.ink)
+        scene:list({ items = list, top = 5, bottom = bottom, pitch = 1, state = logList,
+            draw = function(item, _, y, room)
+                local time = tostring(item.time or "")
+                ui.text(target, 2, y, time, ui.theme.muted)
+                ui.text(target, 3 + #time, y, ui.truncate(tostring(item.text), room - #time - 3),
+                    item.color or ui.theme.ink)
+            end })
+        if #list == 0 then
+            ui.empty(target, 5, bottom, "Nothing yet", "What this server does is written down here.")
         end
-        if #list == 0 then ui.text(target, 2, 6, "Nothing yet", ui.theme.muted) end
     end)
 
     local server = page(function(scene)
-        local width = target.getSize()
-        local half = math.floor((width - 3) / 2)
-        for index, entry in ipairs(actionList()) do
-            local column = (index - 1) % 2
-            local row = math.floor((index - 1) / 2)
-            local y = 5 + row * 3
-            if y + 1 <= ui.contentBottom(target) then
-                local background = entry.color or ui.theme.panel
-                scene:button(entry.id, 2 + column * (half + 1), y,
-                    column == 0 and half or width - 3 - half, 2, entry.label,
-                    { background = background, foreground = ui.inkOn(background) })
-            end
-        end
+        scene:list({ items = actionList(), top = 5, bottom = ui.contentBottom(target), pitch = 3,
+            gap = 1, state = doList, draw = function(entry, _, y, room)
+                local danger = entry.color == ui.theme.danger
+                scene:row(entry.id, 2, y, room - 2, { title = entry.label, detail = entry.hint or "",
+                    mark = entry.color ~= ui.theme.panel and entry.color or ui.theme.muted,
+                    ink = danger and ui.theme.danger or nil, right = not danger and "\16" or nil })
+            end })
     end)
 
     -- FoxyOS 17: a server's own tabs, between Status and the Log. Each is
@@ -3223,6 +3233,53 @@ end
 -- `when(values)` shows only while that is true. spec.check(values) may refuse
 -- with words. Tab, Enter and the arrows move through it. Returns the values
 -- by id, or nil.
+-- FoxyOS 19: choosing one of a list, on a page of its own. spec: title, hint,
+-- items, row(item, index) -> what Scene:row shows for it (or a string), about
+-- (words over the list), empty ({ title, body }), more ({ id, label }: a
+-- button beside the title), current (the item chosen now), tick and refresh()
+-- -> new items. Returns the item and its number, the more button's id, or nil.
+function ui.choose(target, spec)
+    target = surface(target)
+    local state, items = { offset = 0 }, spec.items or {}
+    while true do
+        local width, height = target.getSize()
+        ui.clear(target)
+        ui.header(target, spec.title, spec.hint)
+        local scene, top = ui.scene(target), 5
+        if spec.more then scene:action(spec.more.id, spec.more.label) end
+        if spec.about then
+            top = top + ui.wrappedText(target, 2, 5, spec.about, width - 2, 4, ui.theme.muted) + 1
+        end
+        local rows, slim = {}, true
+        for index, item in ipairs(items) do
+            local row = spec.row and spec.row(item, index) or item
+            if type(row) ~= "table" then row = { title = tostring(row) } end
+            if not row.icon and not row.avatar and not row.mark then row.mark = ui.theme.accent end
+            if spec.current ~= nil and item == spec.current then
+                row.ink, row.right = ui.theme.accent, row.right or "\7"
+            end
+            if row.detail or row.icon or row.avatar then slim = false end
+            rows[index] = row
+        end
+        scene:list({ items = rows, top = top, bottom = height - 1, pitch = slim and 2 or 3, gap = 1,
+            state = state, draw = function(row, index, y, room)
+                row.slim = slim
+                scene:row("pick:" .. index, 2, y, room - 2, row)
+            end })
+        if #items == 0 then
+            local none = spec.empty or {}
+            ui.empty(target, top, height - 1, none.title or "Nothing here yet", none.body)
+        end
+        scene:button("back", 1, height, 8, 1, "< Back", { background = ui.theme.background })
+        local action = scene:wait({ tickRate = spec.tick })
+        if action == "back" or action == "__terminate" then return nil end
+        if spec.more and action == spec.more.id then return action end
+        if action == "__tick" and spec.refresh then items = spec.refresh() or items end
+        local index = tonumber(action and action:match("^pick:(%d+)$"))
+        if index and items[index] ~= nil then return items[index], index end
+    end
+end
+
 function ui.form(target, spec)
     target = surface(target)
     local entries, values = {}, {}
@@ -3312,8 +3369,13 @@ function ui.form(target, spec)
             local at = top + starts[index] - 1 - offset
             local lit = index == current
             if at >= top and at <= floor then
-                ui.text(target, 2, at, ui.truncate(entry.spec.label .. (entry.spec.optional
-                    and " (optional)" or ""), width - 2), lit and ui.theme.accent or ui.theme.muted)
+                -- "optional", at the end of the line, when there is room for it.
+                local label = entry.spec.label
+                ui.text(target, 2, at, ui.truncate(label, width - 2), lit and ui.theme.accent
+                    or ui.theme.muted)
+                if entry.spec.optional and #label + 12 <= width then
+                    ui.text(target, width - 8, at, "optional", ui.theme.muted)
+                end
             end
             local boxY = at + 1
             if boxY >= top and boxY + tall[index] - 1 <= floor then
