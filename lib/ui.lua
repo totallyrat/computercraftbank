@@ -727,9 +727,13 @@ function ui.callout(target, spec)
         y = y + 1
     end
     local buttons = (spec.yes and 3 or 0) + (spec.no and 2 or 0)
-    for index, line in ipairs(ui.wrap(tostring(spec.body or ""), math.min(width - 4, 44))) do
-        if y + index > height - buttons then break end
-        ui.center(target, y + index, line, ui.theme.muted)
+    -- A blank row before the words and after them, as long as there is room.
+    local words = ui.wrap(tostring(spec.body or ""), math.min(width - 4, 44))
+    local last = height - buttons - 1
+    if y + #words <= last then y = y + 1 end
+    for index, line in ipairs(words) do
+        if y + index - 1 > last then break end
+        ui.center(target, y + index - 1, line, ui.theme.muted)
     end
     local scene = ui.scene(target)
     local wide = math.min(width - 2, 40)

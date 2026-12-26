@@ -4924,8 +4924,8 @@ local function proximityOfferScreen(offer)
         local width, height = target.getSize()
         local scene = ui.callout(target, { big = ui.amount(offer.amount, config.currency),
             frame = frame, kicker = "Foxy Pay to", title = offer.merchant,
-            body = (offer.description or "") .. (offer.distance and (" " .. offer.distance
-                .. " blocks away.") or ""),
+            body = offer.description or offer.distance and (offer.distance .. " blocks away")
+                or "",
             yes = { "pay", "Pay " .. money(offer.amount) }, no = { "no", "Not mine" } })
         local action = scene:wait({ tickRate = 0.5 })
         frame = frame + 1
@@ -5030,7 +5030,7 @@ local function announcementScreen(item)
             ui.text(target, 3, y, line, colors.white, ui.theme.danger)
             y = y + 1
         end
-        ui.fill(target, 3, y, 4, 1, colors.white)
+        ui.text(target, 3, y, string.rep("\140", 4), colors.white, ui.theme.danger)
         ui.wrappedText(target, 3, y + 2, item.body or "", width - 4, height - y - 5,
             colors.white, ui.theme.danger)
         local scene = ui.scene(target)
@@ -5840,13 +5840,13 @@ do
     local function showCode(id)
         while running do
             local width, height = target.getSize()
-            local middle = math.floor(height / 2)
-            ui.clear(target)
-            ui.fill(target, 1, middle - 3, width, 7, ID_BLUE)
-            ui.center(target, middle - 2, "MyID code", colors.black, ID_BLUE)
-            ui.center(target, middle, id.code, colors.black, ID_BLUE)
-            ui.center(target, middle + 2, ui.truncate(id.name, width - 2),
-                colors.black, ID_BLUE)
+            ui.fill(target, 1, 1, width, height, ID_BLUE)
+            local middle = math.floor(height / 2) - 2
+            ui.portrait(target, math.floor((width - 8) / 2) + 1, middle - 5, id.name, colors.white)
+            ui.center(target, middle, ui.truncate(id.name, width - 2), colors.black, ID_BLUE)
+            ui.fill(target, 1, middle + 2, width, 3, colors.white)
+            ui.center(target, middle + 3, id.code, colors.black, colors.white)
+            ui.center(target, middle + 6, "MyID code", colors.blue, ID_BLUE)
             local scene = ui.scene(target)
             scene:button("done", 2, height - 2, width - 2, 2, "Done",
                 { background = ui.theme.panel })
@@ -5861,6 +5861,7 @@ do
             local id = status and status.myid
             local width = target.getSize()
             ui.clear(target)
+            local bottom = ui.contentBottom(target)
             ui.header(target, "Digital ID", account and account.name or "",
                 util.formatClock())
             local scene = ui.scene(target)
@@ -5868,39 +5869,33 @@ do
                 ui.wrappedText(target, 2, 5, tostring(err or "The Bank is not answering"),
                     width - 2, 3, ui.theme.muted)
             elseif not id then
-                ui.card(target, 2, 5, width - 2, 6, ID_BLUE)
-                ui.text(target, 4, 5, "No digital ID yet", ui.theme.muted,
-                    ui.theme.panel)
-                ui.wrappedText(target, 4, 6, "It proves who you are, at a till"
-                    .. " or a door. Visas need one.", width - 6, 4, ui.theme.ink,
-                    ui.theme.panel)
-                scene:button("signup", 2, 12, width - 2, 3, "Get a Digital ID",
-                    { background = ID_BLUE, foreground = colors.black, shadow = true })
+                ui.empty(target, 5, bottom - 3, "No Digital ID yet", "It proves who you are, at a"
+                    .. " till or a door. Visas need one.")
+                scene:button("signup", 2, bottom - 2, width - 2, 2, "Get a Digital ID",
+                    { background = ID_BLUE, foreground = colors.black })
             else
                 local active = id.status == "active"
                 local color = active and ui.theme.success
                     or id.status == "pending" and ui.theme.warning or ui.theme.danger
-                ui.card(target, 2, 5, width - 2, 7, color)
-                ui.text(target, 4, 5, "Digital ID", ui.theme.muted, ui.theme.panel)
-                ui.text(target, 4, 6, ui.truncate(id.name, width - 6), ui.theme.ink,
-                    ui.theme.panel)
-                ui.text(target, 4, 8, "MyID code", ui.theme.muted, ui.theme.panel)
-                ui.text(target, 4, 9, id.code, ui.theme.ink, ui.theme.panel)
-                ui.text(target, 4, 10, ui.truncate(active
-                    and ("Confirmed, day " .. tostring(id.confirmed_day))
-                    or id.status == "pending" and "Waiting for the government"
-                    or ("Refused: " .. tostring(id.reason or "")), width - 6),
-                    color, ui.theme.panel)
+                -- The card: a face, a name, the code, and whether it counts.
+                ui.box(target, 2, 5, width - 2, 8, ID_BLUE)
+                ui.portrait(target, 4, 6, id.name, colors.white)
+                ui.wrappedText(target, 13, 6, id.name, width - 15, 2, colors.black, ID_BLUE)
+                ui.text(target, 13, 8, "MyID code", colors.blue, ID_BLUE)
+                ui.text(target, 13, 9, id.code, colors.black, ID_BLUE)
+                ui.fill(target, 2, 11, width - 2, 1, color)
+                ui.center(target, 11, active and "Confirmed"
+                    or id.status == "pending" and "Not confirmed yet" or "Refused",
+                    ui.inkOn(color), color)
+                ui.wrappedText(target, 2, 14, active and ("Since day "
+                        .. tostring(id.confirmed_day))
+                    or id.status == "pending" and "The government looks at it and tells you."
+                    or tostring(id.reason or ""), width - 2, 2, ui.theme.muted)
                 if active then
-                    scene:button("show", 2, 13, width - 2, 3, "Show my MyID Code",
-                        { background = ID_BLUE, foreground = colors.black,
-                          shadow = true })
-                elseif id.status == "pending" then
-                    ui.wrappedText(target, 2, 13, "The government confirms it at"
-                        .. " an Admin Terminal. You are told when it is.",
-                        width - 2, 3, ui.theme.muted)
-                else
-                    scene:button("signup", 2, 13, width - 2, 3, "Ask again",
+                    scene:button("show", 2, bottom - 2, width - 2, 2, "Show my code",
+                        { background = ID_BLUE, foreground = colors.black })
+                elseif id.status ~= "pending" then
+                    scene:button("signup", 2, bottom - 2, width - 2, 2, "Ask again",
                         { background = ID_BLUE, foreground = colors.black })
                 end
             end
@@ -5933,12 +5928,10 @@ do
             local scene = ui.scene(target)
             local y = 5
             if demand then
-                ui.card(target, 2, y, width - 2, 4, ui.theme.warning)
-                ui.text(target, 4, y, "Tax demand", ui.theme.muted, ui.theme.panel)
-                ui.text(target, 4, y + 1, money(demand.amount), ui.theme.ink,
-                    ui.theme.panel)
-                ui.text(target, 4, y + 2, ui.truncate(tostring(demand.reason or ""),
-                    width - 6), ui.theme.muted, ui.theme.panel)
+                ui.text(target, 2, y, "Tax demand", ui.theme.warning)
+                ui.big(target, 2, y + 1, ui.amount(demand.amount, config.currency), ui.theme.ink)
+                ui.text(target, 2, y + 3, ui.truncate(tostring(demand.reason or ""),
+                    width - 2), ui.theme.muted)
                 scene:button("demand", 2, y + 5, width - 2, 2, "Pay "
                     .. money(demand.amount), { background = ui.theme.success,
                         foreground = colors.black })
@@ -5947,15 +5940,13 @@ do
             local period = filing and filing.period
             local filed = filing and filing.declaration
                 and filing.declaration.status == "submitted"
-            ui.card(target, 2, y, width - 2, 3, ID_BLUE)
-            ui.text(target, 4, y, "This period", ui.theme.muted, ui.theme.panel)
-            ui.text(target, 4, y + 1, ui.truncate(not period and "Nothing to file"
-                or filed and "Filed" or ("Due by day " .. tostring(period.end_day)),
-                width - 6), ui.theme.ink, ui.theme.panel)
-            if period then
-                scene:button("file", 2, y + 4, width - 2, 2,
-                    filed and "My declaration" or "File my tax",
-                    { background = ui.theme.accentDark })
+            if not period and not demand then
+                ui.empty(target, y, ui.contentBottom(target), "Nothing to file",
+                    "You are told when a tax period opens.")
+            elseif period then
+                scene:row("file", 2, y, width - 2, { title = "This period",
+                    mark = filed and ui.theme.success or ui.theme.warning, right = "\16",
+                    detail = filed and "Filed" or ("File by day " .. tostring(period.end_day)) })
             end
             ui.tabBar(scene, target, spec.list, spec.active, spec.color)
             local action = scene:wait({ tickRate = 10 })
@@ -6060,28 +6051,28 @@ local function loginConsent(appName, scopes)
         sleep(0.012)
     end
     while running and sessionToken do
-        ui.clear(target)
-        ui.header(target, "Sign in", "with Foxy", util.formatClock())
-        ui.fill(target, 1, 4, width, height - 3, colors.brown)
-        ui.text(target, 2, 5, "Foxy", colors.orange, colors.brown)
-        ui.wrappedText(target, 2, 7, appName .. " wants to use your Foxy"
-            .. " Account.", width - 2, 3, colors.white, colors.brown)
-        ui.text(target, 2, 11, "It will see", colors.lightGray, colors.brown)
-        local row = 12
+        ui.fill(target, 1, 1, width, height, colors.brown)
+        local fox = finder.icon("ext:FOXY")
+        if fox then ui.icon(target, math.floor((width - 4) / 2) + 1, 3, fox) end
+        ui.center(target, 6, "Sign in with Foxy", colors.white, colors.brown)
+        ui.center(target, 7, ui.truncate("to " .. appName, width - 2), colors.orange, colors.brown)
+        ui.text(target, 3, 9, "It will see", colors.lightGray, colors.brown)
+        local row = 10
         for _, scope in ipairs(scopes) do
             if row <= height - 6 then
-                ui.text(target, 2, row,
-                    ui.truncate("- " .. (SCOPE_LABELS[scope] or scope),
-                        width - 3), colors.white, colors.brown)
+                ui.text(target, 3, row, "\7", colors.orange, colors.brown)
+                ui.text(target, 5, row,
+                    ui.truncate(SCOPE_LABELS[scope] or scope,
+                        width - 6), colors.white, colors.brown)
                 row = row + 1
             end
         end
         local scene = ui.scene(target)
-        scene:button("yes", 2, height - 4, width - 2, 2, "Continue as "
-            .. ui.truncate(account.name, width - 16),
+        scene:button("yes", 2, height - 4, width - 2, 2, ui.truncate("Go on as "
+            .. account.name, width - 4),
             { background = colors.orange, foreground = colors.black })
         scene:button("no", 2, height - 1, width - 2, 1, "Not now",
-            { background = ui.theme.panel })
+            { background = colors.brown, foreground = colors.lightGray })
         local action = scene:wait({ tickRate = 5 })
         if action == "yes" then return true end
         if action == "no" or action == "__terminate" then return false end
@@ -6124,6 +6115,7 @@ end
 
 -- What you have signed into, and how to take it back.
 connectedApps = function()
+    local state = { offset = 0 }
     while running and sessionToken do
         local width, height = target.getSize()
         local listed = request("FOXY_LOGIN_LIST", {}, true)
@@ -6133,21 +6125,18 @@ connectedApps = function()
             util.formatClock())
         local scene = ui.scene(target)
         if #apps == 0 then
-            ui.center(target, 9, "Nothing signed in", ui.theme.ink)
-            ui.wrappedText(target, 2, 11,
-                "Apps you sign into with Foxy appear here, with what they"
-                    .. " can see.", width - 2, 4, ui.theme.muted)
+            ui.empty(target, 5, height - 2, "Nothing signed in",
+                "Apps you sign into with Foxy show up here, with what they"
+                    .. " can see.")
         end
-        for index, app in ipairs(apps) do
-            if index <= 4 then
-                scene:button("revoke:" .. app.app_id, 2, 4 + (index - 1) * 3,
-                    width - 2, 2,
-                    app.app_name .. "\n" .. #app.scopes .. " things shared",
-                    { background = ui.theme.panel })
-            end
-        end
+        scene:list({ items = apps, top = 5, bottom = height - 2, pitch = 3, gap = 1,
+            state = state, draw = function(app, _, y, room)
+                scene:row("revoke:" .. app.app_id, 2, y, room - 2, { avatar = app.app_name,
+                    title = app.app_name, detail = "Sees " .. #app.scopes
+                        .. (#app.scopes == 1 and " thing" or " things") })
+            end })
         scene:button("back", 1, height, 8, 1, "< Back",
-            { background = ui.theme.panel })
+            { background = ui.theme.background })
         local action = scene:wait({ tickRate = 5 })
         if action == "back" or action == "__terminate" then return end
         local appId = action and action:match("^revoke:(.+)$")
@@ -6187,20 +6176,10 @@ local function notificationConsent(appName)
     appName = ui.truncate(tostring(appName or "That app"), 18)
     while running and sessionToken do
         local width, height = target.getSize()
-        ui.clear(target)
-        ui.header(target, "Notifications", appName, util.formatClock())
-        ui.card(target, 2, 5, width - 2, 9, ui.theme.accent)
-        ui.wrappedText(target, 4, 6, appName
-            .. " wants to send you notifications.", width - 6, 3,
-            ui.theme.ink, ui.theme.panel)
-        ui.wrappedText(target, 4, 10, "Banners only. Fullscreen is off"
-            .. " until you turn it on in App Settings.", width - 6, 4,
-            ui.theme.muted, ui.theme.panel)
-        local scene = ui.scene(target)
-        scene:button("yes", 2, height - 5, width - 2, 2, "Allow",
-            { background = ui.theme.success, foreground = colors.black })
-        scene:button("no", 2, height - 2, width - 2, 2, "Not now",
-            { background = ui.theme.panel })
+        local scene = ui.callout(target, { name = appName, title = appName
+            .. " wants to send you notifications", body = "Banners at the top of the screen. You"
+            .. " can change it in App Settings.", yes = { "yes", "Allow" },
+            no = { "no", "Not now" } })
         local action = scene:wait({ tickRate = 5 })
         if action == "yes" then return true end
         if action == "no" or action == "__terminate" then return false end
@@ -6252,31 +6231,21 @@ local function appPermissionScreen(app)
         local width, height = target.getSize()
         local allowed = current.notifications == "granted"
         ui.clear(target)
-        ui.header(target, current.app_name, "Permissions", util.formatClock())
-        ui.card(target, 2, 5, width - 2, 4, allowed and ui.theme.success
-            or ui.theme.panel)
-        ui.text(target, 4, 5, "Notifications", ui.theme.muted, ui.theme.panel)
-        ui.text(target, 4, 6, allowed and "Allowed" or "Blocked",
-            ui.theme.ink, ui.theme.panel)
-        ui.wrappedText(target, 4, 7, allowed
-            and (current.fullscreen and "Banners and fullscreen"
-                or "Banners only")
-            or "This app cannot interrupt you", width - 6, 2,
-            ui.theme.muted, ui.theme.panel)
+        ui.header(target, current.app_name, "What it may do", util.formatClock())
         local scene = ui.scene(target)
-        scene:button("notify", 2, 10, width - 2, 2,
-            allowed and "Block notifications" or "Allow notifications",
-            { background = allowed and ui.theme.danger or ui.theme.success,
-              foreground = allowed and colors.white or colors.black })
-        scene:button("full", 2, 13, width - 2, 2,
-            current.fullscreen and "Fullscreen: on" or "Fullscreen: off",
-            { background = current.fullscreen and ui.theme.accentDark
-                or ui.theme.panel, disabled = not allowed })
-        if not allowed then
-            ui.text(target, 2, 15, "Allow notifications first", ui.theme.muted)
+        local function switch(id, y, title, detail, on, off)
+            scene:row(not off and id or nil, 2, y, width - 2, { title = title, detail = detail,
+                ink = off and ui.theme.muted or nil })
+            ui.fill(target, width - 5, y, 4, 1, on and ui.theme.success or ui.theme.panel)
+            ui.fill(target, on and width - 3 or width - 5, y, 2, 1, off and ui.theme.muted
+                or ui.theme.ink)
         end
-        scene:button("forget", 2, height - 2, width - 2, 2, "Forget this app",
-            { background = ui.theme.panel })
+        switch("notify", 5, "Notifications", allowed and "Banners at the top"
+            or "It cannot interrupt you", allowed)
+        switch("full", 8, "Fullscreen", not allowed and "Notifications first"
+            or "Takes over the screen", current.fullscreen, not allowed)
+        scene:button("forget", 2, height - 2, width - 2, 1, "Forget this app",
+            { background = ui.theme.background, foreground = ui.theme.danger })
         scene:button("back", 1, height, 8, 1, "< Apps",
             { background = ui.theme.panel })
         local action = scene:wait({ tickRate = 5 })
@@ -6303,53 +6272,35 @@ local function appPermissionScreen(app)
 end
 
 appSettingsScreen = function()
-    local page = 1
+    local state = { offset = 0 }
     while running and sessionToken do
         local width, height = target.getSize()
         local listed = request("APP_PERMISSION_LIST", {}, true)
         local apps = listed and listed.apps or {}
-        local perPage = 4
-        local pages = math.max(1, math.ceil(#apps / perPage))
-        page = math.max(1, math.min(page, pages))
         ui.clear(target)
         ui.header(target, "App Settings",
-            #apps == 0 and "Nothing yet" or (#apps .. " apps"),
+            #apps == 0 and "Nothing yet" or (#apps .. (#apps == 1 and " app" or " apps")),
             util.formatClock())
         local scene = ui.scene(target)
         if #apps == 0 then
-            ui.center(target, 9, "No app has asked", ui.theme.ink)
-            ui.wrappedText(target, 2, 11,
-                "When an app asks to send you notifications it appears here,"
-                    .. " and you can change your mind at any time.",
-                width - 2, 5, ui.theme.muted)
+            ui.empty(target, 5, height - 2, "No app has asked",
+                "When one wants to send you notifications it shows up here, and you can change"
+                    .. " your mind at any time.")
         end
-        for slot = 1, perPage do
-            local app = apps[(page - 1) * perPage + slot]
-            if not app then break end
-            local allowed = app.notifications == "granted"
-            scene:button("open:" .. app.app_id, 2, 4 + (slot - 1) * 3,
-                width - 2, 2, app.app_name .. "\n" .. (allowed
-                    and (app.fullscreen and "Banners + fullscreen"
-                        or "Banners only")
-                    or (app.notifications == "denied" and "Blocked"
-                        or "Not answered")),
-                { background = allowed and ui.theme.accentDark
-                    or ui.theme.panel })
-        end
-        if pages > 1 then
-            scene:button("prev", 2, height - 2, 8, 2, "<",
-                { background = ui.theme.panel, disabled = page <= 1 })
-            ui.center(target, height - 1, page .. "/" .. pages, ui.theme.muted)
-            scene:button("next", width - 7, height - 2, 8, 2, ">",
-                { background = ui.theme.panel, disabled = page >= pages })
-        end
+        scene:list({ items = apps, top = 5, bottom = height - 2, pitch = 3, gap = 1,
+            state = state, draw = function(app, _, y, room)
+                local allowed = app.notifications == "granted"
+                scene:row("open:" .. app.app_id, 2, y, room - 2, { avatar = app.app_name,
+                    title = app.app_name, detail = allowed and (app.fullscreen
+                        and "Banners and fullscreen" or "Banners") or app.notifications
+                        == "denied" and "Blocked" or "Not answered",
+                    right = allowed and "\7" or "", rightInk = ui.theme.success })
+            end })
         scene:button("back", 1, height, 8, 1, "< Back",
-            { background = ui.theme.panel })
+            { background = ui.theme.background })
         local action = scene:wait({ tickRate = 5 })
         if action == "back" or action == "__terminate" then return end
-        if action == "prev" then page = page - 1
-        elseif action == "next" then page = page + 1
-        else
+        do
             local appId = action and action:match("^open:(.+)$")
             for _, app in ipairs(apps) do
                 if app.app_id == appId then appPermissionScreen(app) end
@@ -6368,31 +6319,13 @@ local function purchaseSheet(quote, appName)
     while running and sessionToken do
         local width, height = target.getSize()
         ui.clear(target)
-        ui.header(target, quote.period and "Subscribe" or "Buy", appName,
-            util.formatClock())
-        ui.card(target, 2, 5, width - 2, 7, ui.theme.accent)
-        ui.wrappedText(target, 4, 6, quote.name, width - 6, 2,
-            ui.theme.ink, ui.theme.panel)
         -- FoxyOS 16.3: every 1, 2, 5, 10 or 15 days, not only daily.
         local every = quote.period and (quote.every_days or 1) or nil
-        ui.text(target, 4, 9, money(quote.amount)
-            .. (every and (" " .. util.everyText(every)) or ""),
-            ui.theme.ink, ui.theme.panel, width - 6)
-        ui.text(target, 4, 10, ui.truncate("To " .. quote.seller, width - 6),
-            ui.theme.muted, ui.theme.panel)
-        ui.text(target, 4, 11, ui.truncate("Tax " .. money(quote.tax),
-            width - 6), ui.theme.muted, ui.theme.panel)
-        ui.wrappedText(target, 2, 13, every
-            and ("Charged " .. (every == 1 and "every in-game day"
-                or ("every " .. every .. " in-game days"))
-                .. " until you cancel it in Settings.")
-            or "A one-off purchase.", width - 2, 3, ui.theme.muted)
-        local scene = ui.scene(target)
-        scene:button("buy", 2, height - 5, width - 2, 2,
-            quote.period and "Subscribe" or "Buy",
-            { background = ui.theme.success, foreground = colors.black })
-        scene:button("no", 2, height - 2, width - 2, 2, "Not now",
-            { background = ui.theme.panel })
+        local scene = ui.callout(target, { big = ui.amount(quote.amount, config.currency),
+            kicker = every and util.everyText(every):gsub("^%l", string.upper) or "In " .. appName,
+            title = quote.name, body = "To " .. quote.seller .. ", tax " .. money(quote.tax)
+                .. (every and ". Until you cancel it." or "."),
+            yes = { "buy", quote.period and "Subscribe" or "Buy" }, no = { "no", "Not now" } })
         local action = scene:wait({ tickRate = 5 })
         if action == "buy" then return true end
         if action == "no" or action == "__terminate" then return false end
@@ -6532,24 +6465,11 @@ local function fastTransfer(spec)
         { bank_account_id = wanted }, true)
     if not quote then return nil, quoteError end
 
-    local width, height = target.getSize()
-    ui.clear(target)
-    ui.header(target, "Move your money", quote.bank_name, util.formatClock())
-    ui.card(target, 2, 5, width - 2, 7, ui.theme.warning)
-    ui.text(target, 4, 5, "From", ui.theme.muted, ui.theme.panel)
-    ui.text(target, 4, 6, ui.truncate(account.bank_name
-        or config.bank_name or "Foxy", width - 6), ui.theme.ink, ui.theme.panel)
-    ui.text(target, 4, 8, "To", ui.theme.muted, ui.theme.panel)
-    ui.text(target, 4, 9, ui.truncate(quote.name .. " at " .. quote.bank_name,
-        width - 6), ui.theme.ink, ui.theme.panel)
-    ui.text(target, 4, 10, money(quote.amount), ui.theme.ink, ui.theme.panel)
-    ui.wrappedText(target, 2, 13, "All of it goes, and your Foxy bank closes"
-        .. " until you move money back.", width - 2, 3, ui.theme.muted)
-    local scene = ui.scene(target)
-    scene:button("go", 2, height - 4, width - 2, 2, "Move it all",
-        { background = ui.theme.danger })
-    scene:button("no", 2, height - 1, width - 2, 2, "Not now",
-        { background = ui.theme.panel })
+    local scene = ui.callout(target, { big = ui.amount(quote.amount, config.currency),
+        color = ui.theme.warning, kicker = "From " .. (account.bank_name or config.bank_name
+            or "Foxy") .. " to", title = quote.name .. " at " .. quote.bank_name,
+        body = "All of it goes, and your Foxy bank closes until you move money back.",
+        yes = { "go", "Move it all", ui.theme.danger }, no = { "no", "Not now" } })
     if scene:wait({ tickRate = 5 }) ~= "go" then return nil, "Cancelled" end
 
     local pin = ui.pin(target, "Confirm with PIN", true)
@@ -6770,12 +6690,8 @@ function webpage.browse(domain)
         ui.clear(target)
         ui.header(target, ui.truncate(domain, 14), "Preparing",
             util.formatClock())
-        ui.card(target, 2, 6, width - 2, 6, ui.theme.warning)
-        ui.wrappedText(target, 4, 7, "We're still preparing. Come back soon.",
-            width - 6, 3, ui.theme.ink, ui.theme.panel)
-        ui.text(target, 4, 10, ui.truncate(tostring(found.owner_name
-            or "Somebody") .. " is building it", width - 6),
-            ui.theme.muted, ui.theme.panel)
+        ui.empty(target, 5, height - 2, "Not open yet", tostring(found.owner_name
+            or "Somebody") .. " is still building it. Come back soon.")
         local scene = ui.scene(target)
         scene:button("back", 1, height, 8, 1, "< Back",
             { background = ui.theme.panel })
@@ -7113,6 +7029,7 @@ end
 -- is an update to it rather than a second copy.
 function developerScreen()
     local devDir = "/apps"
+    local state = { offset = 0 }
     if type(device.published) ~= "table" then
         device.published = {}
         -- A Service Kiosk that turned itself into a Pocket brings its list.
@@ -7139,31 +7056,28 @@ function developerScreen()
         end
         if not mine or not mine.developer_id then
             ui.header(target, "Dev Mode", "Apps and games", util.formatClock())
-            ui.card(target, 2, 5, width - 2, 6, colors.purple)
-            ui.wrappedText(target, 4, 5, "Publish your own apps to the App"
-                .. " Browser, and games to a CCG. The developer account is"
-                .. " your Foxy Account's.", width - 6, 6, ui.theme.ink,
-                ui.theme.panel)
-            scene:button("register", 2, 12, width - 2, 3, "Become a developer",
-                { background = colors.purple, shadow = true })
+            ui.empty(target, 5, height - 5, "Make your own", "Publish apps to the App Browser and"
+                .. " games to a CCG, as your Foxy Account.")
+            scene:button("register", 2, height - 3, width - 2, 2, "Become a developer",
+                { background = colors.purple, foreground = colors.white })
         else
-            ui.header(target, "Dev Mode", #files .. " in " .. devDir, util.formatClock())
+            ui.header(target, "Dev Mode", #files .. (#files == 1 and " file in " or " files in ")
+                .. devDir, util.formatClock())
             if #files == 0 then
-                ui.wrappedText(target, 2, 5, "Put a .lua file in " .. devDir
-                    .. " on this computer. An app returns a function the"
-                    .. " Pocket calls with its api; a game returns a table.",
-                    width - 2, 6, ui.theme.muted)
+                ui.empty(target, 5, height - 2, "No files yet", "Put a .lua file in " .. devDir
+                    .. ". An app returns a function, a game returns a table.")
             end
-            for index, name in ipairs(files) do
-                if index > 4 then break end
-                local out = device.published[name]
-                scene:button("file:" .. index, 2, 2 + index * 3, width - 2, 2,
-                    ui.truncate(name, width - 4) .. "\n" .. (out and ("Update the "
-                        .. (out.kind == "game" and "game" or "app")) or "Publish it"),
-                    { background = ui.theme.panel })
-            end
+            scene:list({ items = files, top = 5, bottom = height - 2, pitch = 3, gap = 1,
+                state = state, draw = function(name, index, y, room)
+                    local out = device.published[name]
+                    scene:row("file:" .. index, 2, y, room - 2, { title = name, icon = out
+                        and out.icon, mark = not (out and out.icon) and colors.purple or nil,
+                        detail = out and ((out.kind == "game" and "Game" or "App")
+                            .. ", published") or "Not published",
+                        right = out and "Update" or "Publish", rightInk = ui.theme.accent })
+                end })
         end
-        scene:button("back", 1, height, 8, 1, "< Back", { background = ui.theme.panel })
+        scene:button("back", 1, height, 8, 1, "< Back", { background = ui.theme.background })
         local action = scene:wait({ tickRate = 3 })
         if action == "back" or action == "__terminate" then return end
         if action == "register" then
@@ -7183,17 +7097,21 @@ function developerScreen()
         if name then
             local out = device.published[name]
             local kind = out and out.kind
+            out = out or {}
+            local fields = {
+                { id = "title", label = "Name", value = out.title, maxLength = 18, minLength = 2 },
+                { id = "about", label = "One line about it", value = out.about, maxLength = 80,
+                    optional = true },
+            }
             if not kind then
-                kind = ui.confirm(target, "What is it?", "An app for the Pocket,"
-                    .. " or a game for a CCG in Home Mode?", "App", "Game")
-                    and "app" or "game"
+                table.insert(fields, 1, { id = "kind", label = "It is", kind = "choice",
+                    options = { { id = "app", label = "An app" }, { id = "game",
+                        label = "A CCG game" } } })
             end
-            local title = ui.input(target, kind == "game" and "Game name" or "App name",
-                { hint = kind == "game" and "In the Game Browser" or "In the App Browser",
-                  maxLength = 18, allowSpace = true, minLength = 2 })
-            local about = title and ui.input(target, "Description",
-                { hint = "One line about it", maxLength = 80, allowSpace = true,
-                  minLength = 0 })
+            local filled = ui.form(target, { title = out.id and "Update it" or "Publish it",
+                hint = name, submit = "Next", fields = fields })
+            kind = kind or filled and filled.kind
+            local title, about = filled and filled.title, filled and (filled.about or "")
             local body = about and util.readFile(fs.combine(devDir, name))
             if about and not body then
                 ui.message(target, "error", "Cannot read it", name, 1.6)
@@ -7217,7 +7135,8 @@ function developerScreen()
                 }, true)
                 if published then
                     device.published[name] = { id = published.app.app_id,
-                        kind = published.app.kind or kind, icon = icon }
+                        kind = published.app.kind or kind, icon = icon, title = title,
+                        about = about }
                     saveDevice()
                     ui.message(target, "success", kind == "game"
                         and "In the Game Browser" or "In the App Browser",
@@ -7447,35 +7366,35 @@ local function appDetail(app, mine)
         local width, height = target.getSize()
         local here = installedApp(app.app_id)
         ui.clear(target)
-        ui.header(target, app.name, "by " .. (app.author or "Unknown"),
+        ui.header(target, app.name, "By " .. (app.author or "Unknown"),
             util.formatClock())
-        ui.card(target, 2, 5, width - 2, 8, ui.theme.accent)
-        -- FoxyOS 17: its icon, beside what it says about itself.
         local icon = app.icon or (here and here.icon) or nil
-        if icon and ui.icon then ui.icon(target, width - 6, 6, icon) end
-        ui.wrappedText(target, 4, 6, app.description or "No description",
-            icon and ui.icon and width - 12 or width - 6, 4, ui.theme.muted, ui.theme.panel)
-        ui.text(target, 4, 11, "v" .. tostring(app.version) .. "  "
-            .. math.ceil((app.size or 0) / 1024) .. " KiB",
-            ui.theme.muted, ui.theme.panel, width - 6)
+        if icon and ui.icon then ui.icon(target, 2, 5, icon) end
+        local left = icon and ui.icon and 8 or 2
+        ui.text(target, left, 5, "Version " .. tostring(app.version), ui.theme.ink)
+        ui.text(target, left, 6, math.ceil((app.size or 0) / 1024) .. " KiB"
+            .. (here and here.version == app.version and ", installed" or here
+                and ", update ready" or ""), ui.theme.muted)
+        ui.wrappedText(target, 2, 8, app.description or "No description", width - 2,
+            height - 14, ui.theme.ink)
         local scene = ui.scene(target)
         if here and here.version == app.version then
-            scene:button("open", 2, 14, width - 2, 2, "Open",
-                { background = ui.theme.success,
-                    foreground = colors.black })
-            scene:button("remove", 2, 16, width - 2, 2, "Remove from Pocket",
-                { background = ui.theme.panel })
+            scene:button("open", 2, height - 4, width - 2, 2, "Open",
+                { background = ui.theme.success, foreground = colors.black })
+            scene:button("remove", 2, height - (mine and 2 or 1), width - 2, 1,
+                "Remove from this Pocket",
+                { background = ui.theme.background, foreground = ui.theme.muted })
         else
-            scene:button("get", 2, 14, width - 2, 3,
-                here and "Update" or "Get", { background = ui.theme.accentDark,
-                    shadow = true })
+            scene:button("get", 2, height - (mine and 4 or 2), width - 2, 2,
+                here and "Update" or "Get", { background = ui.theme.accent,
+                    foreground = ui.theme.accentInk or colors.black })
         end
         if mine then
-            scene:button("unpublish", 2, height - 2, width - 2, 2,
-                "Delete from the store", { background = ui.theme.danger })
+            scene:button("unpublish", 2, height - 1, width - 2, 1, "Delete from the store",
+                { background = ui.theme.background, foreground = ui.theme.danger })
         end
         scene:button("back", 1, height, 8, 1, "< Apps",
-            { background = ui.theme.panel })
+            { background = ui.theme.background })
         local action = scene:wait({ tickRate = 5 })
         if action == "back" or action == "__terminate" then return end
         if action == "get" then
@@ -7707,14 +7626,16 @@ appBrowser = function(wanted)
 
     -- Every app, in a list. What the App Browser was before 15.
     local function explore(filter)
-        local page = 1
+        local field = ui.field({ value = filter or "", maxLength = 20,
+            placeholder = "Search apps", focused = true })
+        local state = { offset = 0 }
         while running do
             if opening.pop then return "home" end
             if reload then fetchList() end
             local apps = {}
-            local needle = filter and string.lower(filter) or nil
+            local needle = string.lower(util.trim(field.value))
             for _, app in ipairs(everything) do
-                if not needle
+                if needle == ""
                     or string.lower(tostring(app.name)):find(needle, 1, true)
                     or string.lower(tostring(app.description or ""))
                         :find(needle, 1, true) then
@@ -7726,58 +7647,34 @@ appBrowser = function(wanted)
             end)
             local width, height = target.getSize()
             ui.clear(target)
-            ui.header(target, "Explore", filter and (#apps .. " found")
+            ui.header(target, "All apps", needle ~= "" and (#apps .. " found")
                 or (#apps .. " apps"), util.formatClock())
             local scene = ui.scene(target)
-            scene:button("find", 2, 4, width - 2, 1,
-                ui.truncate(filter and ("Q  " .. filter) or "Q  Search apps",
-                    width - 4),
-                { background = filter and ui.theme.accentDark or ui.theme.panel })
-            local shown, actualPage, pages = util.page(apps, page, 4)
-            page = actualPage
+            scene:field("find", field, 2, 6, width - 2, 1, true)
             if #apps == 0 then
-                ui.center(target, 9, filter and "Nothing matches"
-                    or "Nothing published yet", ui.theme.ink)
-                ui.wrappedText(target, 2, 11, filter
-                    and "No app here is called that. Try a shorter word."
-                    or "Apps come from the App Server. Publish one from"
-                        .. " Dev Mode.", width - 2, 4, ui.theme.muted)
+                ui.empty(target, 9, height - 2, needle ~= "" and "Nothing matches"
+                    or "Nothing published yet", needle ~= "" and "Try a shorter word."
+                    or "Apps come from the App Server. Publish one from Dev Mode.")
             end
-            for index, app in ipairs(shown) do
-                local here = installedApp(app.app_id)
-                local mark = here and (here.version == app.version and "*" or "^")
-                    or "+"
-                scene:button("open:" .. app.app_id, 2, 6 + (index - 1) * 3,
-                    width - 2, 2,
-                    mark .. " " .. ui.truncate(app.name, width - 6) .. "\n"
-                        .. ui.truncate(app.description or "", width - 6),
-                    { background = here and ui.theme.accentDark or ui.theme.panel })
-            end
+            scene:list({ items = apps, top = 9, bottom = height - 2, pitch = 3, gap = 1,
+                state = state, draw = function(app, _, y, room)
+                    local here = installedApp(app.app_id)
+                    local icon = app.icon or here and here.icon
+                    scene:row("open:" .. app.app_id, 2, y, room - 2, { title = app.name,
+                        icon = icon, avatar = not icon and app.name or nil,
+                        detail = app.description or "", right = here and (here.version
+                            == app.version and "\7" or "Update") or "Get",
+                        rightInk = here and here.version == app.version and ui.theme.success
+                            or ui.theme.accent })
+                end })
             scene:button("back", 1, height, 8, 1, "< Back",
-                { background = ui.theme.panel })
-            if pages > 1 then
-                scene:button("prev", width - 8, height, 3, 1, "<",
-                    { background = ui.theme.panel, disabled = page <= 1 })
-                scene:button("next", width - 4, height, 3, 1, ">",
-                    { background = ui.theme.panel, disabled = page >= pages })
-            end
-            local action = scene:wait({ tickRate = 5 })
+                { background = ui.theme.background })
+            local action = scene:wait({ tickRate = 0.5 })
+            field.clock = action == "__tick" and field.clock + 1 or 0
             if action == "back" or action == "__terminate" then return action end
-            if action == "find" then
-                local typed = ui.input(target, "Search apps", {
-                    hint = "Leave it empty to see all", initial = filter,
-                    maxLength = 20, allowSpace = true,
-                })
-                filter = typed and util.trim(typed) ~= "" and util.trim(typed)
-                    or nil
-                page = 1
-            elseif action == "prev" then page = page - 1
-            elseif action == "next" then page = page + 1
-            else
-                local id = action and action:match("^open:(.+)$")
-                for _, app in ipairs(apps) do
-                    if app.app_id == id then openDetail(app) break end
-                end
+            local id = action and action:match("^open:(.+)$")
+            for _, app in ipairs(apps) do
+                if app.app_id == id then openDetail(app) break end
             end
         end
     end
@@ -7800,21 +7697,30 @@ appBrowser = function(wanted)
             end
         end
         fill(left, top, cw, 4, ui.theme.panel)
-        fill(left, top, 2, 4, appColor(app))
-        text(left + 3, top, ui.truncate(app.name, cw - 10), ui.theme.ink)
-        text(left + 3, top + 1, ui.truncate("by " .. tostring(app.author
-            or "Unknown"), cw - 4), ui.theme.muted)
-        text(left + 3, top + 2, ui.truncate(app.description or "", cw - 4),
-            ui.theme.muted)
         local here = installedApp(app.app_id)
+        local icon = app.icon or here and here.icon
+        fill(left, top, 6, 4, appColor(app))
+        if left == 2 then
+            if icon then
+                ui.icon(target, left + 1, top + 1, icon)
+            else
+                ui.big(target, left + 2, top + 1, tostring(app.name):match("%w") or "?",
+                    ui.inkOn(appColor(app)))
+            end
+        end
+        text(left + 7, top, ui.truncate(app.name, cw - 8 - (chip and #chip + 1 or 0)),
+            ui.theme.ink)
+        local about = ui.wrap(app.description or "", cw - 8)
+        text(left + 7, top + 1, about[1] or "", ui.theme.muted)
+        text(left + 7, top + 2, ui.truncate(about[2] or "", cw - 8), ui.theme.muted)
         local state = here and (here.version == app.version and "Open" or "Update")
             or "Get"
-        text(left + cw - #state - 1, top + 3, state, ui.theme.accent)
+        text(left + 7, top + 3, state .. " \16", ui.theme.accent)
         if chip then text(left + cw - #chip - 1, top, chip, ui.theme.warning) end
     end
 
     local function chipOf(kind, index)
-        return kind == "trending" and ("#" .. index) or (index == 1 and "NEW" or nil)
+        return kind == "trending" and ("#" .. index) or (index == 1 and "New" or nil)
     end
 
     -- The next card pushes the last one out, the way a carousel turns.
@@ -7832,16 +7738,16 @@ appBrowser = function(wanted)
 
     local function carousel(scene, kind, label, list, top)
         local width = target.getSize()
-        ui.text(target, 2, top, label, ui.theme.muted)
+        ui.text(target, 2, top, label, ui.theme.ink)
         local at = turn[kind]
-        local dots = ""
-        for index = 1, #list do dots = dots .. (index == at and "o" or ".") end
-        ui.text(target, 3 + #label, top, dots, ui.theme.accent)
+        for index = 1, #list do
+            ui.text(target, 3 + #label + index, top, "\7", index == at and ui.theme.accent
+                or ui.theme.panel)
+        end
         if #list > 1 then
-            scene:button(kind .. ":prev", width - 7, top, 3, 1, "<",
-                { background = ui.theme.panel })
-            scene:button(kind .. ":next", width - 3, top, 3, 1, ">",
-                { background = ui.theme.panel })
+            ui.text(target, width - 5, top, "\17   \16", ui.theme.accent)
+            scene:hotspot(kind .. ":prev", width - 6, top, 3, 1)
+            scene:hotspot(kind .. ":next", width - 3, top, 3, 1)
         end
         card(list[at], 2, top + 1, chipOf(kind, at))
         scene:hotspot(kind .. ":open", 2, top + 1, width - 2, 4)
@@ -7855,17 +7761,8 @@ appBrowser = function(wanted)
         slide(list, kind, top + 1, from, to, direction)
     end
 
-    local filter = wanted and wanted ~= "search" and util.trim(wanted) or nil
-    if wanted == "search" then
-        filter = ui.input(target, "Search apps",
-            { hint = "What are you after?", maxLength = 20,
-              allowSpace = true })
-        filter = filter and util.trim(filter) ~= "" and util.trim(filter)
-            or nil
-        if not filter then return end
-    end
-    if filter then
-        if explore(filter) == "__terminate" then return end
+    if wanted then
+        if explore(wanted ~= "search" and util.trim(wanted) or nil) == "__terminate" then return end
     end
 
     local ticks = 0
@@ -7878,43 +7775,35 @@ appBrowser = function(wanted)
         ui.header(target, "App Browser", #everything .. " apps",
             util.formatClock())
         local scene = ui.scene(target)
-        scene:button("find", 2, 4, width - 2, 1, "Q  Search apps",
-            { background = ui.theme.panel })
+        scene:action("explore", "All apps")
         if #everything == 0 then
-            ui.center(target, 9, "Nothing published yet", ui.theme.ink)
-            ui.wrappedText(target, 2, 11, "Apps come from the App Server."
-                .. " Is one running?", width - 2, 3, ui.theme.muted)
+            ui.empty(target, 5, height - 2, "Nothing published yet", "Apps come from the App"
+                .. " Server. Is one running?")
         else
-            carousel(scene, "latest", "LATEST", latest, 6)
-            carousel(scene, "trending", "TRENDING", trending, 12)
+            carousel(scene, "latest", "Latest", latest, 5)
+            carousel(scene, "trending", "Trending", trending, 11)
         end
-        scene:button("explore", 2, height - 2, width - 2, 2, "Explore",
-            { background = ui.theme.accent, foreground = ui.theme.accentInk,
-              shadow = true })
+        ui.fill(target, 2, height - 2, width - 2, 1, ui.theme.panel)
+        ui.text(target, 3, height - 2, "Search apps", ui.theme.muted, ui.theme.panel)
+        scene:hotspot("find", 2, height - 2, width - 2, 1)
         scene:button("back", 1, height, 8, 1, "< Home",
-            { background = ui.theme.panel })
+            { background = ui.theme.background })
         scene:button("refresh", width - 8, height, 9, 1, "Refresh",
-            { background = ui.theme.panel })
+            { background = ui.theme.background, foreground = ui.theme.muted })
         local action = scene:wait({ tickRate = 3 })
         if action == "back" or action == "__terminate" then return end
         local kind, verb = (action or ""):match("^(%a+):(%a+)$")
         if action == "__tick" then
             -- The two take turns, so the page is never all moving at once.
             ticks = ticks + 1
-            if ticks % 2 == 1 then step("latest", latest, 6, 1)
-            else step("trending", trending, 12, 1) end
+            if ticks % 2 == 1 then step("latest", latest, 5, 1)
+            else step("trending", trending, 11, 1) end
         elseif action == "refresh" then reload = true
-        elseif action == "explore" then
+        elseif action == "explore" or action == "find" then
             if explore(nil) == "__terminate" then return end
-        elseif action == "find" then
-            local typed = ui.input(target, "Search apps",
-                { hint = "What are you after?", maxLength = 20,
-                  allowSpace = true })
-            typed = typed and util.trim(typed) ~= "" and util.trim(typed) or nil
-            if typed and explore(typed) == "__terminate" then return end
         elseif kind == "latest" or kind == "trending" then
             local list = kind == "latest" and latest or trending
-            local top = kind == "latest" and 6 or 12
+            local top = kind == "latest" and 5 or 11
             if verb == "open" and list[turn[kind]] then
                 openDetail(list[turn[kind]])
             elseif verb == "next" then step(kind, list, top, 1)
@@ -8281,12 +8170,15 @@ local function notificationDetail(item)
     ui.header(target, "Notification",
         "Day " .. tostring(item.created_day or "?") .. "  "
             .. tostring(item.created_time or ""), util.formatClock())
-    local cardHeight = math.max(4, height - 8)
-    ui.card(target, 2, 5, width - 2, cardHeight, alertColor(item))
-    ui.wrappedText(target, 4, 6, item.title, width - 6, 2,
-        ui.theme.ink, ui.theme.panel)
-    ui.wrappedText(target, 4, 9, item.body, width - 6,
-        math.max(1, cardHeight - 5), ui.theme.muted, ui.theme.panel)
+    local y = 5
+    for index, line in ipairs(ui.wrap(tostring(item.title or ""), width - 2)) do
+        if index > 3 then break end
+        ui.text(target, 2, y, line, ui.theme.ink)
+        y = y + 1
+    end
+    ui.fill(target, 2, y, 4, 1, ui.theme.background)
+    ui.text(target, 2, y, string.rep("\140", 4), alertColor(item))
+    ui.wrappedText(target, 2, y + 2, item.body, width - 2, height - y - 4, ui.theme.muted)
     local scene = ui.scene(target)
     scene:button("back", 1, height, 10, 1, "< Alerts",
         { background = ui.theme.panel })
@@ -9404,6 +9296,11 @@ end
 if rawget(_G, "PUMPE_DESK_TEST") == true then
     return { desk = desk, device = device, mainMenu = mainMenu, guide = GUIDE,
         welcome = welcome, tour = guideScreen,
+        -- What takes over the screen, to be looked at (tools/preview).
+        sheets = { offer = proximityOfferScreen, claim = portableClaimScreen, scan = scanScreen,
+            basket = portableBasketScreen, announcement = announcementScreen,
+            incoming = incomingCallScreen, login = loginConsent, purchase = purchaseSheet,
+            permission = appPermissionScreen, notification = notificationDetail },
         signOut = function() sessionToken, account = nil, nil end,
         opening = opening, openApp = openApp, signIn = function(name, pin)
         local result = client:request("LOGIN", { name = name, pin = pin })
