@@ -34,68 +34,69 @@ return function(api)
     end
     local function bottom() return ui.contentBottom(target) end
 
+    local function counted(value, one, many)
+        value = tonumber(value) or 0
+        return value .. " " .. (value == 1 and one or many)
+    end
+
+    -- A cover, and four lines beside it.
+    local function top(cover, lines)
+        local width = target.getSize()
+        ui.cover(target, 2, 5, cover)
+        local right = 3 + ui.COVER_WIDTH + 1
+        for index, line in ipairs(lines) do
+            ui.text(target, right, 4 + index, ui.truncate(line[1], width - right), line[2]
+                or ui.theme.muted)
+        end
+    end
+
     -- One profile in full: its cover beside its name and numbers, then its
-    -- songs and the radios that play it, scrolled with the arrows.
-    local function profileView(artist, own)
-        local scroll = 0
+    -- songs and the radios that play it.
+    local function profileView(artist)
+        local list = { offset = 0 }
         while running() do
             local width, height = target.getSize()
             ui.clear(target)
-            ui.header(target, "Artist", ui.truncate(artist.name, width - 3), util.formatClock())
+            ui.header(target, "Your profile", artist.claimed and "As everybody sees it"
+                or "From credits: nobody's yet", util.formatClock())
             local scene = ui.scene(target)
-            ui.cover(target, 2, 4, artist.cover)
-            local right = 2 + ui.COVER_WIDTH + 1
-            ui.text(target, right, 4, ui.truncate(artist.name, width - right), ui.theme.ink)
-            ui.text(target, right, 5, ui.truncate(artist.listeners_today .. " today", width - right),
-                PINK)
-            ui.text(target, right, 6, ui.truncate((artist.songs_count or 0) .. " songs",
-                width - right), ui.theme.muted)
-            ui.text(target, right, 7, ui.truncate((artist.plays or 0) .. " plays", width - right),
-                ui.theme.muted)
-            ui.text(target, 2, 9, ui.truncate(artist.claimed and "Their own profile"
-                or "From credits: nobody's yet", width - 2), ui.theme.muted)
+            top(artist.cover, { { artist.name, ui.theme.ink },
+                { artist.listeners_today .. " today", PINK },
+                { counted(artist.songs_count, "song", "songs") },
+                { counted(artist.plays, "play", "plays") } })
+            scene:row("edit", 2, 10, width - 2, { slim = true, title = "Name and bio", mark = PINK,
+                right = "\16" })
+            scene:row("cover", 2, 11, width - 2, { slim = true, title = "Draw the cover",
+                mark = PINK, right = "\16" })
             local lines = {}
-            if artist.bio and artist.bio ~= "" then
-                for _, line in ipairs(ui.wrap(artist.bio, width - 2)) do
-                    lines[#lines + 1] = { line, ui.theme.ink }
-                end
+            local function line(text, right, ink)
+                lines[#lines + 1] = { text = text, right = right, ink = ink }
             end
-            lines[#lines + 1] = { "SONGS", ui.theme.muted }
+            for _, words in ipairs(artist.bio and artist.bio ~= "" and ui.wrap(artist.bio,
+                width - 2) or {}) do line(words) end
+            if #lines > 0 then line("") end
+            line("Songs", nil, PINK)
             for _, song in ipairs(artist.songs or {}) do
-                lines[#lines + 1] = { song.title .. "  " .. (song.plays + (song.radio_plays or 0))
-                    .. " plays", ui.theme.ink }
+                line(song.title, counted(song.plays + (song.radio_plays or 0), "play", "plays"))
             end
-            if #(artist.songs or {}) == 0 then lines[#lines + 1] = { "None yet", ui.theme.muted } end
-            lines[#lines + 1] = { "On the radio", ui.theme.muted }
+            if #(artist.songs or {}) == 0 then line("None yet", nil, ui.theme.muted) end
+            line("")
+            line("On the radio", nil, PINK)
             for _, radio in ipairs(artist.radios or {}) do
-                lines[#lines + 1] = { radio.name .. (radio.frequency and ("  " .. string.format(
-                    "%d.%d", math.floor(radio.frequency / 10), radio.frequency % 10)) or ""),
-                    ui.theme.ink }
+                line(radio.name, radio.frequency and string.format("%d.%d",
+                    math.floor(radio.frequency / 10), radio.frequency % 10))
             end
-            if #(artist.radios or {}) == 0 then lines[#lines + 1] = { "Not yet", ui.theme.muted } end
-            local top, room = 11, height - 12
-            scroll = math.max(0, math.min(scroll, #lines - room))
-            for index = 1, math.min(room, #lines - scroll) do
-                local line = lines[scroll + index]
-                ui.text(target, 2, top + index - 1, ui.truncate(line[1], width - 5), line[2])
-            end
-            if scroll > 0 then
-                scene:button("up", width - 2, top, 3, 1, "^", { background = ui.theme.panel })
-            end
-            if scroll + room < #lines then
-                scene:button("down", width - 2, top + room - 1, 3, 1, "v",
-                    { background = ui.theme.panel })
-            end
-            scene:button("back", 1, height, 8, 1, "< Back", { background = ui.theme.panel })
-            if own then
-                scene:button("edit", width - 13, height, 6, 1, "Edit", { background = ui.theme.panel })
-                scene:button("cover", width - 6, height, 7, 1, "Cover", { background = PINK,
-                    foreground = colors.black })
-            end
-            local action = scene:wait({ scroll = true })
+            if #(artist.radios or {}) == 0 then line("Not yet", nil, ui.theme.muted) end
+            scene:list({ items = lines, top = 13, bottom = height - 1, pitch = 1, state = list,
+                draw = function(item, _, y, room)
+                    local right = item.right or ""
+                    ui.text(target, 2, y, ui.truncate(item.text, room - 3 - #right),
+                        item.ink or ui.theme.ink)
+                    ui.text(target, room - #right, y, right, ui.theme.muted)
+                end })
+            scene:button("back", 1, height, 8, 1, "< Back", { background = ui.theme.background })
+            local action = scene:wait()
             if action == "back" or action == "__terminate" then return action end
-            if action == "up" or action == "__scrollup" then scroll = scroll - 3 end
-            if action == "down" or action == "__scrolldown" then scroll = scroll + 3 end
             if action == "edit" or action == "cover" then return action end
         end
     end
@@ -104,14 +105,16 @@ return function(api)
     local function editProfile(artist, part)
         local payload = {}
         if not artist or part == "edit" then
-            payload.name = ui.input(target, "Artist name", { initial = artist and artist.name,
-                hint = "As your songs credit you", maxLength = 20, minLength = 2,
-                allowSpace = true, mode = "text" })
-            if not payload.name then return nil end
-            payload.bio = ui.input(target, "About you", { initial = artist and artist.bio or "",
-                hint = "One line", maxLength = 120, minLength = 0, allowSpace = true,
-                mode = "text" })
-            if not payload.bio then return nil end
+            payload = ui.form(target, { title = artist and "Name and bio" or "Your profile",
+                hint = "The name on your songs", submit = artist and "Save" or "Next",
+                fields = {
+                    { id = "name", label = "Artist name", value = artist and artist.name,
+                        maxLength = 20, minLength = 2, mode = "text" },
+                    { id = "bio", label = "About you", value = artist and artist.bio,
+                        maxLength = 120, mode = "text", lines = 4, optional = true },
+                } })
+            if not payload then return nil end
+            payload.bio = payload.bio or ""
         end
         if not artist or part == "cover" then
             payload.cover = ui.iconCreator(target, artist and artist.cover,
@@ -137,28 +140,26 @@ return function(api)
             ui.header(target, "Music for Artists", "Your profile", util.formatClock())
             local scene = ui.scene(target)
             if not mine then
-                ui.wrappedText(target, 2, 5, tostring(err or "The Music Server is not running"),
-                    width - 2, 3, ui.theme.warning)
+                ui.empty(target, 5, bottom(), "Offline", tostring(err
+                    or "The Music Server is not running"))
             elseif not mine.artist then
-                ui.wrappedText(target, 2, 5, "No Artist Profile yet. Make yours: a name, a line"
-                    .. " about you and a cover. If an upload already credited your name, its"
-                    .. " songs come with it.", width - 2, 6, ui.theme.muted)
-                scene:button("create", 2, 12, width - 2, 2, "Create your profile",
+                ui.empty(target, 4, bottom() - 3, "No artist profile yet", "A name, a line about"
+                    .. " you and a cover. Songs that already credit your name come with it.")
+                scene:button("create", 2, bottom() - 1, width - 2, 2, "Create your profile",
                     { background = PINK, foreground = colors.black })
             else
                 local artist = mine.artist
-                ui.cover(target, 2, 4, artist.cover)
-                local right = 2 + ui.COVER_WIDTH + 1
-                ui.text(target, right, 4, ui.truncate(artist.name, width - right), ui.theme.ink)
-                ui.text(target, right, 5, ui.truncate(artist.listeners_today .. " today",
-                    width - right), PINK)
-                ui.text(target, right, 6, ui.truncate(artist.songs_count .. " songs",
-                    width - right), ui.theme.muted)
-                ui.text(target, right, 7, ui.truncate(artist.plays .. " plays", width - right),
-                    ui.theme.muted)
-                ui.text(target, 2, 9, ui.truncate("Listeners today, and " .. #artist.radios
-                    .. " radios play you", width - 2), ui.theme.muted)
-                scene:button("open", 2, 11, width - 2, 2, "Your profile in full",
+                top(artist.cover, { { artist.name, ui.theme.ink },
+                    { counted(artist.songs_count, "song", "songs") },
+                    { counted(artist.plays, "play", "plays") },
+                    { counted(#artist.radios, "radio", "radios") } })
+                local listeners = tostring(artist.listeners_today)
+                ui.big(target, 2, 11, listeners, PINK)
+                local x = 3 + ui.bigWidth(listeners)
+                ui.text(target, x, 11, artist.listeners_today == 1 and "listener" or "listeners",
+                    ui.theme.ink)
+                ui.text(target, x, 12, "today", ui.theme.muted)
+                scene:button("open", 2, bottom() - 1, width - 2, 2, "Open your profile",
                     { background = PINK, foreground = colors.black })
             end
             ui.tabBar(scene, target, tabs.list, tabs.active, tabs.color)
@@ -171,7 +172,7 @@ return function(api)
             elseif action == "open" and mine and mine.artist then
                 local artist = mine.artist
                 while running() do
-                    local next = profileView(artist, true)
+                    local next = profileView(artist)
                     if next ~= "edit" and next ~= "cover" then break end
                     artist = editProfile(artist, next) or artist
                 end
@@ -191,39 +192,30 @@ return function(api)
     -- FoxyOS 18.4: a genre there is, or a new one. Returns its name, or nil.
     local function chooseGenre(current)
         local listed = ask("MUSIC_GENRES")
-        local genres = listed and listed.genres or {}
-        local page = 1
+        local genres, list = listed and listed.genres or {}, { offset = 0 }
         while running() do
-            local width, height = target.getSize()
+            local _, height = target.getSize()
             ui.clear(target)
             ui.header(target, "Genre", current and ("Now " .. current) or "Every song has one",
                 util.formatClock())
             local scene = ui.scene(target)
-            scene:button("new", 2, 4, width - 2, 1, "+ A new genre", { background = PINK,
-                foreground = colors.black })
-            local per = math.max(1, height - 7)
-            local items, actual, pages = util.page(genres, page, per)
-            page = actual
-            for index, genre in ipairs(items) do
-                local y = 5 + index
-                local count = genre.songs .. " songs"
-                scene:hotspot("genre:" .. genre.name, 1, y, width, 1)
-                ui.text(target, 2, y, ui.truncate(genre.name, width - #count - 3), genre.name
-                    == current and PINK or ui.theme.ink)
-                ui.text(target, width - #count + 1, y, count, ui.theme.muted)
+            scene:action("new", "+ New", { background = PINK, foreground = colors.black })
+            scene:list({ items = genres, top = 5, bottom = height - 1, pitch = 2, gap = 1,
+                state = list, draw = function(genre, _, y, room)
+                    scene:row("genre:" .. genre.name, 2, y, room - 2, { slim = true,
+                        title = genre.name, mark = genre.name == current and PINK
+                            or ui.avatarColor(genre.name),
+                        ink = genre.name == current and PINK or nil,
+                        right = counted(genre.songs, "song", "songs") })
+                end })
+            if #genres == 0 then
+                ui.empty(target, 5, height - 1, "No genres yet", "Make the first one.")
             end
-            if #genres == 0 then ui.text(target, 2, 6, "None yet: make the first", ui.theme.muted) end
-            scene:button("back", 1, height, 8, 1, "< Back", { background = ui.theme.panel })
-            if pages > 1 then
-                scene:button("more", width - 6, height, 6, 1, page .. "/" .. pages,
-                    { background = ui.theme.panel })
-            end
-            local action = scene:wait({ scroll = true })
+            scene:button("back", 1, height, 8, 1, "< Back", { background = ui.theme.background })
+            local action = scene:wait()
             if action == "back" or action == "__terminate" then return nil end
-            if action == "more" or action == "__scrolldown" then page = page % pages + 1 end
-            if action == "__scrollup" then page = math.max(1, page - 1) end
             if action == "new" then
-                local typed = ui.input(target, "New genre", { hint = "Lo-fi, Sea Shanty...",
+                local typed = ui.input(target, "New genre", { placeholder = "Lo-fi, Sea Shanty...",
                     maxLength = 16, minLength = 2, allowSpace = true, mode = "text" })
                 if typed and #util.trim(typed) >= 2 then return util.trim(typed) end
             end
@@ -233,14 +225,17 @@ return function(api)
     end
 
     local function upload(name, body)
-        local title = ui.input(target, "Song title", { initial = titleFrom(name), maxLength = 28,
-            allowSpace = true, mode = "text" })
-        if not title or util.trim(title) == "" then return end
         local mine = ask("MUSIC_MY_ARTIST")
-        local artist = ui.input(target, "Artists", { initial = mine and mine.artist
-            and mine.artist.name or "", hint = "Ana, Kit & Noa: a profile each", maxLength = 40,
-            allowSpace = true, mode = "text" })
-        if not artist or util.trim(artist) == "" then return end
+        local song = ui.form(target, { title = "Your song", hint = tostring(name), submit = "Next",
+            fields = {
+                { id = "title", label = "Title", value = titleFrom(name), maxLength = 28,
+                    mode = "text" },
+                { id = "artist", label = "Artists, a profile each", maxLength = 40, mode = "text",
+                    value = mine and mine.artist and mine.artist.name,
+                    placeholder = "Ana, Kit & Noa" },
+            } })
+        if not song then return end
+        local title, artist = song.title, song.artist
         local genre = chooseGenre(nil)
         if not genre then return end
         local cover
@@ -258,8 +253,10 @@ return function(api)
         ui.clear(target)
         ui.header(target, "Uploading", ui.truncate(title, width - 3), util.formatClock())
         local ok, putError = music.upload(began.plan, body, function(done, total)
-            ui.progress(target, 2, 8, width - 2, done, total, PINK, ui.theme.panel)
-            ui.center(target, 10, done .. " of " .. total, ui.theme.muted)
+            local share = tostring(math.floor(done / math.max(1, total) * 100)) .. "%"
+            ui.fill(target, 1, 7, width, 3, ui.theme.background)
+            ui.centerBig(target, 7, share, PINK, ui.theme.background)
+            ui.progress(target, 2, 11, width - 2, done, total, PINK, ui.theme.panel)
         end)
         if not ok then
             said("error", "Not uploaded", putError, 2)
@@ -275,28 +272,21 @@ return function(api)
     end
 
     local function pick(title, names, empty)
-        local page = 1
+        local list = { offset = 0 }
         while running() do
-            local width, height = target.getSize()
+            local _, height = target.getSize()
             ui.clear(target)
-            ui.header(target, title, #names .. " to choose from", util.formatClock())
+            ui.header(target, title, counted(#names, "song", "songs"), util.formatClock())
             local scene = ui.scene(target)
-            local per = math.max(1, math.floor((height - 6) / 2))
-            local items, actual, pages = util.page(names, page, per)
-            page = actual
-            for index, name in ipairs(items) do
-                scene:button("pick:" .. ((page - 1) * per + index), 2, 2 + index * 2, width - 2,
-                    1, ui.truncate(name, width - 4), { background = ui.theme.panel })
-            end
-            if #names == 0 then ui.wrappedText(target, 2, 5, empty, width - 2, 2, ui.theme.muted) end
-            scene:button("back", 1, height, 8, 1, "< Back", { background = ui.theme.panel })
-            if pages > 1 then
-                scene:button("more", width - 6, height, 6, 1, page .. "/" .. pages,
-                    { background = ui.theme.panel })
-            end
+            scene:list({ items = names, top = 5, bottom = height - 1, pitch = 2, gap = 1,
+                state = list, draw = function(name, index, y, room)
+                    scene:row("pick:" .. index, 2, y, room - 2, { slim = true, title = name,
+                        mark = PINK, right = "\16" })
+                end })
+            if #names == 0 then ui.empty(target, 5, height - 1, "No songs", empty) end
+            scene:button("back", 1, height, 8, 1, "< Back", { background = ui.theme.background })
             local action = scene:wait()
             if action == "back" or action == "__terminate" then return nil end
-            if action == "more" then page = page % pages + 1 end
             local index = tonumber(action and action:match("^pick:(%d+)$"))
             if index then return index end
         end
@@ -338,18 +328,21 @@ return function(api)
             local width = target.getSize()
             me = me or ask("MUSIC_ME")
             ui.clear(target)
-            ui.header(target, "Upload a song", "With a cover, credited", util.formatClock())
+            ui.header(target, "Upload a song", "A .dfpwm file", util.formatClock())
             local scene = ui.scene(target)
-            ui.wrappedText(target, 2, 4, "Songs are DFPWM1a (.dfpwm). Drop one on this screen,"
-                .. " or pick one:", width - 2, 3, ui.theme.ink)
-            scene:button("pocket", 2, 7, width - 2, 2, "From this Pocket", {
-                background = PINK, foreground = colors.black })
-            scene:button("cloud", 2, 10, width - 2, 2, "From FoxyCloud", {
-                background = colors.lightBlue, foreground = colors.black })
-            if me then
-                ui.wrappedText(target, 2, 13, me.uploads_limit and ("Today: " .. me.uploads .. " of "
-                    .. me.uploads_limit .. " uploads. FoxyMusic+ (Music app) for no limit")
-                    or "Upload all you like", width - 2, 2, ui.theme.muted)
+            scene:row("pocket", 2, 5, width - 2, { title = "From this Pocket",
+                detail = "A song saved on it", mark = PINK, right = "\16" })
+            scene:row("cloud", 2, 8, width - 2, { title = "From FoxyCloud",
+                detail = "A song you keep there", mark = colors.lightBlue, right = "\16" })
+            ui.wrappedText(target, 2, 11, "Or drop the file from your real computer onto this"
+                .. " screen.", width - 2, 3, ui.theme.muted)
+            if me and me.uploads_limit then
+                ui.text(target, 2, bottom() - 1, me.uploads .. " of " .. me.uploads_limit
+                    .. " today", ui.theme.ink)
+                ui.text(target, 2, bottom(), ui.truncate("No limit: FoxyMusic+", width - 2),
+                    ui.theme.muted)
+            elseif me then
+                ui.text(target, 2, bottom(), "Upload all you like", ui.theme.muted)
             end
             ui.tabBar(scene, target, tabs.list, tabs.active, tabs.color)
             local action = scene:wait({ files = true })
@@ -392,21 +385,17 @@ return function(api)
         while running() do
             local width, height = target.getSize()
             ui.clear(target)
-            ui.header(target, "Your song", ui.truncate(track.title, width - 3), util.formatClock())
+            ui.header(target, "Your song", nil, util.formatClock())
             local scene = ui.scene(target)
-            ui.cover(target, 2, 4, track.cover)
-            local right = 2 + ui.COVER_WIDTH + 1
-            ui.text(target, right, 4, ui.truncate(track.title, width - right), ui.theme.ink)
-            ui.text(target, right, 5, ui.truncate(track.artist, width - right), ui.theme.muted)
-            ui.text(target, right, 6, ui.truncate(track.genre or "No genre", width - right),
-                track.genre and PINK or ui.theme.warning)
-            ui.text(target, right, 7, ui.truncate((track.plays or 0) .. " plays", width - right),
-                ui.theme.muted)
-            scene:button("cover", 2, 9, width - 2, 2, track.cover and "New cover" or "+ A cover",
-                { background = PINK, foreground = colors.black })
-            scene:button("genre", 2, 12, width - 2, 2, track.genre and "Change genre"
-                or "+ A genre", { background = ui.theme.panel })
-            scene:button("back", 1, height, 8, 1, "< Back", { background = ui.theme.panel })
+            top(track.cover, { { track.title, ui.theme.ink }, { track.artist },
+                { track.genre or "No genre", track.genre and PINK or ui.theme.warning },
+                { counted(track.plays, "play", "plays") } })
+            scene:row("cover", 2, 11, width - 2, { title = track.cover and "Draw a new cover"
+                or "Draw its cover", detail = track.cover and "It has one" or "None yet",
+                mark = PINK, right = "\16" })
+            scene:row("genre", 2, 14, width - 2, { title = "Genre", detail = track.genre
+                or "None yet", mark = PINK, right = "\16" })
+            scene:button("back", 1, height, 8, 1, "< Back", { background = ui.theme.background })
             local action = scene:wait()
             if action == "back" or action == "__terminate" then return end
             local payload = { track_id = track.track_id }
@@ -429,45 +418,34 @@ return function(api)
     end
 
     local function songsPage(tabs)
-        local page = 1
+        local state = { offset = 0 }
         while running() do
             local mine, err = ask("MUSIC_MY_ARTIST")
             local list = songsOf(mine)
-            local width = target.getSize()
             ui.clear(target)
-            ui.header(target, "Your songs", mine and (#list .. " songs") or "Not answering",
-                util.formatClock())
+            ui.header(target, "Your songs", mine and counted(#list, "song", "songs")
+                or "Not answering", util.formatClock())
             local scene = ui.scene(target)
+            scene:list({ items = list, top = 5, bottom = bottom(), pitch = 3, gap = 1,
+                state = state, draw = function(track, _, y, room)
+                    local missing = not track.cover and "No cover" or not track.genre and "No genre"
+                    scene:row("song:" .. track.track_id, 2, y, room - 2, { title = track.title,
+                        detail = track.artist, mark = missing and ui.theme.warning or PINK,
+                        right = missing or counted(track.plays, "play", "plays"),
+                        rightInk = missing and ui.theme.warning or nil })
+                end })
             if not mine then
-                ui.wrappedText(target, 2, 5, tostring(err or "The Music Server is not running"),
-                    width - 2, 3, ui.theme.warning)
-            end
-            local per = math.max(1, bottom() - 4)
-            local items, actual, pages = util.page(list, page, per)
-            page = actual
-            for index, track in ipairs(items) do
-                local y = 3 + index
-                local mark = not track.cover and "no cover" or not track.genre and "no genre" or ""
-                scene:hotspot("song:" .. track.track_id, 1, y, width, 1)
-                ui.text(target, 2, y, ui.truncate(track.title, width - #mark - 3), ui.theme.ink)
-                if mark ~= "" then ui.text(target, width - #mark + 1, y, mark, ui.theme.warning) end
-            end
-            if mine and #list == 0 then
-                ui.wrappedText(target, 2, 5, "Nothing yet. Upload a song, or make your profile:"
-                    .. " songs that credit you are yours to give a cover.", width - 2, 4,
-                    ui.theme.muted)
-            end
-            if pages > 1 then
-                scene:button("more", width - 6, bottom(), 6, 1, page .. "/" .. pages,
-                    { background = ui.theme.panel })
+                ui.empty(target, 5, bottom(), "Offline", tostring(err
+                    or "The Music Server is not running"))
+            elseif #list == 0 then
+                ui.empty(target, 5, bottom(), "No songs yet", "Upload one. Songs that credit your"
+                    .. " profile land here too.")
             end
             ui.tabBar(scene, target, tabs.list, tabs.active, tabs.color)
-            local action = scene:wait({ scroll = true })
+            local action = scene:wait()
             if action == "home" or action == "__terminate" or (action or ""):match("^tab:") then
                 return action
             end
-            if action == "more" or action == "__scrolldown" then page = page % pages + 1 end
-            if action == "__scrollup" then page = math.max(1, page - 1) end
             local id = action and action:match("^song:(.+)$")
             for _, track in ipairs(list) do
                 if track.track_id == id then editSong(track) end

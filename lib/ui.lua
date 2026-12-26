@@ -788,6 +788,12 @@ end
 function Scene:action(id, label, options)
     options = options or {}
     local wide = #label + 2
+    -- A long title makes room for it.
+    local head = phoneStyle and headers[self.target]
+    if head and #head.title > self.width - wide - 3 then
+        ui.fill(self.target, 2, 2, self.width - 1, 1, ui.theme.background)
+        ui.text(self.target, 2, 2, ui.truncate(head.title, self.width - wide - 3), ui.theme.ink)
+    end
     self:button(id, self.width - wide, 2, wide, 2, label, { background = options.background
         or ui.theme.accent, foreground = options.foreground or ui.theme.accentInk
         or ui.inkOn(ui.theme.accent) })
@@ -1127,6 +1133,23 @@ function Scene:wait(options)
                 if action == "field:" .. entry.id or action == "field" then
                     for _, other in ipairs(self.fields) do other.field.focused = other == entry end
                     typing.place(entry, event[3], event[4])
+                    -- On a monitor there is nothing to type on but the screen
+                    -- itself, so the box opens the keyboard drawn on it.
+                    if typing.touched and not self.ownKeyboard then
+                        finish()
+                        local field = entry.field
+                        local typed = ui.input(self.target, field.title or field.placeholder
+                            or "Write", { initial = field.value, maxLength = field.maxLength,
+                                minLength = 0, allowSpace = true, mode = field.mode,
+                                mask = field.mask })
+                        field.focused = false
+                        if typed then
+                            field.value, field.cursor = typed, #typed
+                            typing.at = 0
+                            return "submit:" .. entry.id
+                        end
+                        return "__edit"
+                    end
                 end
             end
             if action then
@@ -1441,6 +1464,11 @@ function ui.iconCreator(target, icon, title, kind)
                 local cellX = left + (x - 1) * pixelWidth
                 local cellY = top + (y - 1) * pixelHeight
                 ui.fill(target, cellX, cellY, pixelWidth, pixelHeight, ui.hexColor(pixels[y][x]))
+                -- Black on a black page: a dot in each says where the canvas is.
+                if pixels[y][x] == "f" then
+                    ui.text(target, cellX + pixelWidth - 1, cellY, "\183", ui.theme.panel,
+                        colors.black)
+                end
                 scene:hotspot("px:" .. x .. ":" .. y, cellX, cellY, pixelWidth, pixelHeight)
             end
         end
@@ -1462,18 +1490,17 @@ function ui.iconCreator(target, icon, title, kind)
             local color = ui.hexColor(digit)
             ui.fill(target, x, y, swatch, 1, color)
             if digit == pen then
-                ui.text(target, x + math.floor((swatch - 1) / 2), y, "*", ui.inkOn(color), color)
+                ui.text(target, x + math.floor((swatch - 1) / 2), y, "\7", ui.inkOn(color), color)
             end
             scene:hotspot("pen:" .. digit, x, y, swatch, 1)
         end
-        if paletteY + 2 < height then
-            ui.text(target, 2, paletteY + 2, ui.truncate("2 colours per 2x3 block", width - 2),
+        if paletteY + 2 < height - 1 then
+            ui.text(target, 2, paletteY + 2, ui.truncate("Two colours to a block", width - 2),
                 ui.theme.muted)
         end
-        local third = math.floor((width - 4) / 3)
-        scene:button("cancel", 2, height, third, 1, "Cancel", { background = ui.theme.panel })
-        scene:button("fill", 3 + third, height, third, 1, "Fill", { background = ui.theme.panel })
-        scene:button("done", 4 + third * 2, height, width - 3 - third * 2, 1, "Done",
+        scene:button("cancel", 2, height - 1, 8, 2, "Cancel", { background = ui.theme.panel })
+        scene:button("fill", 11, height - 1, 6, 2, "Fill", { background = ui.theme.panel })
+        scene:button("done", 18, height - 1, width - 18, 2, "Done",
             { background = ui.theme.success, foreground = colors.black })
         local action = scene:wait({ drag = true, flash = false,
             keys = keyBindings({ enter = "done", escape = "cancel" }) })
@@ -3261,6 +3288,7 @@ function ui.form(target, spec)
         ui.clear(target)
         ui.header(target, spec.title, spec.hint)
         local scene = ui.scene(target)
+        scene.ownKeyboard = true
         local top, floor = spec.hint and 5 or 4, height - 3
         -- Where each field falls, and how far the page is scrolled to have
         -- the one being filled in on it.

@@ -153,6 +153,7 @@ end
 function util.money(value, symbol)
     value = tonumber(value) or 0
     symbol = symbol or "$"
+    if value < 0 then return "-" .. util.money(-value, symbol) end
     if math.floor(value) == value then
         return symbol .. tostring(math.floor(value))
     end

@@ -680,7 +680,9 @@ return function(api)
         local state, asked, listed = { offset = 0 }, nil, nil
         while running() do
             local query = util.trim(field.value)
-            if query ~= asked then
+            -- Asked once the typing pauses: what is typed while the Bank
+            -- answers would be lost.
+            if asked == nil or query ~= asked and ui.typingPause() < 1000 then
                 asked, listed = query, ask("SHOP_LIST", { query = query }, true)
                 state.offset = 0
             end

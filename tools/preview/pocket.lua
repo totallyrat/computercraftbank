@@ -267,9 +267,29 @@ textutils.unserialize = textutils.unserialize or function(body)
     return made and made()
 end
 world.beatAll()
+as(MUSIC_ID, server.background.step)
 local p = { bank = bank, world = world, server = server, pocket = pocket, ui = ui,
     ana = ana, kit = kit, noa = noa, pia = pia, lee = lee, display = display,
     company_id = companyId, kit_chat = kitChat }
+-- A Music Player of Ana's; p.player("play", track number) and the rest.
+local PLAYER_ID = 41
+function p.player(command, extra)
+    if not p.hello then
+        p.hello = as(PLAYER_ID, net.ask, MUSIC_ID, config.music_protocol, "MUSIC_HELLO",
+            { session_token = ana.token, label = "Ana's Den" }, 3)
+    end
+    if not command then return end
+    local payload = extra or {}
+    payload.player_token, payload.command = p.hello.player_token, command
+    local done, why = as(PLAYER_ID, net.ask, MUSIC_ID, config.music_protocol, "MUSIC_CONTROL",
+        payload, 3)
+    if done and (command == "play" or command == "radio") then
+        as(PLAYER_ID, net.ask, MUSIC_ID, config.music_protocol, "MUSIC_STREAM",
+            { player_token = p.hello.player_token }, 3)
+    end
+    return done, why
+end
+function p.music(fn, ...) return as(MUSIC_ID, fn, ...) end
 local driver, dead
 local out = assert(realOpen(outPath, "w"))
 
@@ -331,11 +351,12 @@ function p.buttons()
     return shown
 end
 function p.type(text) for index = 1, #text do send("char", text:sub(index, index)) end end
-function p.key(code) send("key", code, false) end
+function p.key(code) send("key", type(code) == "string" and keys[code] or code, false) end
 function p.enter() p.key(keys.enter) end
 function p.scroll(direction) send("mouse_scroll", direction, 5, 8) end
 function p.tick(count)
     for _ = 1, count or 1 do
+        bank.advanceMs(500)
         local due = timers
         timers = {}
         for _, id in ipairs(due) do if not dead then send("timer", id) end end

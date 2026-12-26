@@ -22,6 +22,7 @@ return function(api)
     local colors, money = api.colors, api.money
 
     local REVO = colors.purple
+    local INK = ui.inkOn(REVO)
     local session, me
 
     local function running() return api.running() end
@@ -41,28 +42,29 @@ return function(api)
 
     -- Signing in ---------------------------------------------------------------
 
+    -- One form: the name and the PIN, and what is wrong with them said in it.
     local function signIn(opening)
-        local name = ui.input(target, opening and "New account name"
-            or "Your Revolution name", {
-            hint = opening and "The name people will pay"
-                or "The name you bank under",
-            maxLength = 20, allowSpace = true, minLength = 2,
-        })
-        if not name then return false end
-        local pin = ui.pin(target, opening and "Choose a PIN" or "Your PIN",
-            true)
-        if not pin then return false end
-        if opening and ui.pin(target, "Repeat it", true) ~= pin then
-            ui.message(target, "error", "PINs do not match", nil, 1.4)
-            return false
+        local pins = { id = "pin", label = opening and "Choose a PIN" or "PIN", kind = "integer",
+            mask = true, minLength = 4, maxLength = 4 }
+        local fields = { { id = "name", label = opening and "Account name" or "Your name here",
+            maxLength = 20, minLength = 2, mode = "text" }, pins }
+        if opening then
+            fields[3] = { id = "again", label = "The PIN once more", kind = "integer", mask = true,
+                minLength = 4, maxLength = 4 }
         end
-        local result, err = ask(opening and "TPB_REGISTER" or "TPB_LOGIN",
-            { name = name, pin = pin })
-        if not result then
-            ui.message(target, "error", opening and "Not opened"
-                or "Not signed in", err, 2)
-            return false
-        end
+        local result
+        local filled = ui.form(target, { title = opening and "New account" or "Sign in",
+            hint = opening and "The name people pay" or "Not your Foxy Account", submit = opening and "Open" or "Sign in", fields = fields,
+            check = function(values)
+                if opening and values.again ~= values.pin then
+                    return "The PINs do not match", "again"
+                end
+                local why
+                result, why = ask(opening and "TPB_REGISTER" or "TPB_LOGIN",
+                    { name = values.name, pin = values.pin })
+                return not result and (why or "The bank did not answer") or nil
+            end })
+        if not filled or not result then return false end
         session, me = result.session_token, result.account
         return true
     end
@@ -74,31 +76,23 @@ return function(api)
             ui.clear(target)
             ui.header(target, "Revolution", info and "Take payments free"
                 or "Offline", util.formatClock())
-            if not info then
-                ui.center(target, 8, "No Revolution bank", ui.theme.ink)
-                ui.wrappedText(target, 2, 10, "Nobody is running a Revolution"
-                    .. " Bank Server. Set one up from Easy Deployment: BANK"
-                    .. " SERVER, then 3RD PARTY.", width - 2, 5,
-                    ui.theme.muted)
-            else
-                ui.card(target, 2, 5, width - 2, 5, REVO)
-                ui.text(target, 4, 6, "0% Fees", ui.theme.ink, ui.theme.panel)
-                ui.wrappedText(target, 4, 7, "Take payments in person for"
-                    .. " nothing. Money clears in one hour.", width - 6, 3,
-                    ui.theme.muted, ui.theme.panel)
-                ui.wrappedText(target, 2, 11, "Move money in from Foxy with"
-                    .. " your Account ID.", width - 2, 3, ui.theme.muted)
-            end
             local scene = ui.scene(target)
-            if info then
-                scene:button("open", 2, height - 5, width - 2, 2,
-                    "Open an account",
-                    { background = REVO, foreground = colors.white })
+            if not info then
+                ui.empty(target, 5, height - 1, "No Revolution bank", "Set its server up in Easy"
+                    .. " Deployment: Bank Server, then 3rd Party.")
+            else
+                ui.big(target, 2, 5, "0%", REVO)
+                local x = 3 + ui.bigWidth("0%")
+                ui.text(target, x, 5, "fees on", ui.theme.ink)
+                ui.text(target, x, 6, "everything", ui.theme.ink)
+                ui.wrappedText(target, 2, 8, "Take payments in person and keep all of it. Money"
+                    .. " clears in one hour.", width - 2, 4, ui.theme.muted)
+                scene:button("open", 2, height - 5, width - 2, 2, "Open an account",
+                    { background = REVO, foreground = INK })
                 scene:button("in", 2, height - 2, width - 2, 2, "Sign in",
                     { background = ui.theme.panel })
             end
-            scene:button("back", 1, height, 8, 1, "< Home",
-                { background = ui.theme.panel })
+            scene:button("back", 1, height, 8, 1, "< Home", { background = ui.theme.background })
             local action = scene:wait({ tickRate = 5 })
             if action == "back" or action == "__terminate" then return false end
             if action == "open" then
@@ -115,15 +109,17 @@ return function(api)
     -- whoever is standing nearby that it is there.
 
     local function takeScreen()
-        local raw = ui.input(target, "Amount to take", {
-            hint = "They pay this, you keep all of it",
-            mode = "number", maxLength = 9,
-        })
-        local amount = tonumber(raw)
-        if not amount or amount <= 0 then return end
-        local note = ui.input(target, "What for", {
-            hint = "Optional", maxLength = 30, allowSpace = true,
-        })
+        local wanted = ui.form(target, { title = "Take a payment", hint = "You keep all of it",
+            submit = "Next", fields = {
+                { id = "amount", label = "Amount", kind = "number", maxLength = 9,
+                    placeholder = "0" },
+                { id = "note", label = "What for", maxLength = 30, mode = "text", optional = true },
+            }, check = function(values)
+                local amount = tonumber(values.amount)
+                return not (amount and amount > 0) and "How much?" or nil, "amount"
+            end })
+        if not wanted then return end
+        local amount, note = tonumber(wanted.amount), wanted.note
         local position = api.position()
         if not position then
             ui.message(target, "error", "No position",
@@ -160,18 +156,18 @@ return function(api)
                 return
             end
             ui.clear(target)
-            ui.header(target, "Waiting", money(amount), util.formatClock())
-            ui.card(target, 2, 5, width - 2, 5, REVO)
-            ui.center(target, 6, money(amount), ui.theme.ink, ui.theme.panel)
-            ui.center(target, 8, ("."):rep(frame % 4 + 1), ui.theme.muted,
-                ui.theme.panel)
-            ui.wrappedText(target, 2, 11, "Hold your Pocket out. Whoever is"
-                .. " standing next to you can pay it from Revolution.",
-                width - 2, 4, ui.theme.muted)
-            ui.text(target, 2, 16, "0% fee", REVO)
+            ui.header(target, "Hold it out", "Next to whoever pays", util.formatClock())
+            ui.box(target, 2, 5, width - 2, 7, REVO)
+            ui.centerBig(target, 6, ui.amount(amount, api.currency), INK, REVO)
+            for dot = 1, 3 do
+                ui.text(target, math.floor(width / 2) - 3 + dot * 2, 10, "\7", frame % 3 + 1 == dot
+                    and INK or ui.lipOf(REVO), REVO)
+            end
+            ui.wrappedText(target, 2, 13, (note and note ~= "" and note .. ". " or "")
+                .. "They pay it from Revolution, under Pay.", width - 2, 3, ui.theme.muted)
             local scene = ui.scene(target)
-            scene:button("cancel", 2, height - 2, width - 2, 2, "Cancel",
-                { background = ui.theme.danger })
+            scene:button("cancel", 2, height - 2, width - 2, 2, "Stop",
+                { background = ui.theme.panel })
             local action = scene:wait({ tickRate = 1 })
             frame = frame + 1
             if action == "cancel" or action == "__terminate" then
@@ -201,30 +197,20 @@ return function(api)
                 or "Nobody nearby", util.formatClock())
             local scene = ui.scene(target)
             if charge then
-                ui.card(target, 2, 5, width - 2, 6, REVO)
-                ui.text(target, 4, 6, ui.truncate(charge.to_name, width - 6),
-                    ui.theme.ink, ui.theme.panel)
-                ui.text(target, 4, 8, money(charge.amount), ui.theme.ink,
-                    ui.theme.panel)
-                ui.text(target, 4, 9, ui.truncate(charge.note ~= ""
-                    and charge.note or "No note", width - 6),
-                    ui.theme.muted, ui.theme.panel)
-                ui.text(target, 4, 10, charge.distance
-                    .. " blocks away", ui.theme.muted, ui.theme.panel)
-                scene:button("pay", 2, height - 5, width - 2, 2,
-                    "Pay " .. money(charge.amount),
-                    { background = ui.theme.success,
-                      foreground = colors.black })
+                ui.box(target, 2, 5, width - 2, 7, REVO)
+                ui.text(target, 3, 5, ui.truncate(charge.to_name, width - 4), INK, REVO)
+                ui.big(target, 3, 7, ui.amount(charge.amount, api.currency), INK)
+                ui.text(target, 3, 10, ui.truncate(charge.note ~= "" and charge.note or "No note",
+                    width - 4), INK, REVO)
+                ui.text(target, 3, 11, charge.distance .. (charge.distance == 1 and " block away"
+                    or " blocks away"), INK, REVO)
+                scene:button("pay", 2, height - 2, width - 2, 2, "Pay " .. money(charge.amount),
+                    { background = ui.theme.success, foreground = colors.black })
             else
-                ui.center(target, 9, "Nothing to pay", ui.theme.ink)
-                ui.wrappedText(target, 2, 11, "Stand next to somebody taking"
-                    .. " a payment on Revolution.", width - 2, 4,
-                    ui.theme.muted)
+                ui.empty(target, 5, height - 4, "Looking...", "Stand next to somebody taking a"
+                    .. " payment on Revolution.")
             end
-            scene:button("again", 2, height - 2, width - 2, 2, "Look again",
-                { background = ui.theme.panel })
-            scene:button("back", 1, height, 8, 1, "< Back",
-                { background = ui.theme.panel })
+            scene:button("back", 1, height, 8, 1, "< Back", { background = ui.theme.background })
             local action = scene:wait({ tickRate = 2 })
             if action == "back" or action == "__terminate" then return end
             if action == "pay" and charge then
@@ -254,37 +240,35 @@ return function(api)
 
     local function codePayScreen()
         while running() do
-            local code = ui.input(target, "Pay code", {
-                hint = "The code on the till's screen",
-                mode = "code", maxLength = 8,
-            })
-            if not code then return end
-            local quote, quoteError = ask("TPB_PAY_CODE_QUOTE", {
-                session_token = session, code = code })
-            if not quote then
-                ui.message(target, "error", "Bad code", quoteError, 2)
-            else
+            local quote
+            local typed = ui.form(target, { title = "Pay a till", hint = "Its screen shows a code",
+                submit = "Next", fields = { { id = "code", label = "The code", mode = "code",
+                    maxLength = 8, minLength = 3 } },
+                check = function(values)
+                    local why
+                    quote, why = ask("TPB_PAY_CODE_QUOTE", { session_token = session,
+                        code = values.code })
+                    return not quote and (why or "The bank did not answer") or nil
+                end })
+            if not typed then return end
+            if quote then
                 local width, height = target.getSize()
                 ui.clear(target)
-                ui.header(target, "Pay a till", quote.merchant,
-                    util.formatClock())
-                ui.card(target, 2, 5, width - 2, 8, REVO)
-                ui.wrappedText(target, 4, 6,
-                    quote.description or "Purchase", width - 6, 2,
-                    ui.theme.ink, ui.theme.panel)
-                ui.text(target, 4, 9, "Amount  " .. money(quote.amount),
-                    ui.theme.ink, ui.theme.panel)
-                ui.text(target, 4, 10, "Fee     " .. money(quote.fee),
-                    ui.theme.muted, ui.theme.panel)
-                ui.text(target, 4, 11, "You pay " .. money(quote.total),
-                    ui.theme.ink, ui.theme.panel)
+                ui.header(target, "Pay a till", quote.merchant, util.formatClock())
+                ui.box(target, 2, 5, width - 2, 4, REVO)
+                ui.centerBig(target, 5, ui.amount(quote.total, api.currency), INK, REVO)
+                ui.wrappedText(target, 2, 10, quote.description or "Purchase", width - 2, 2,
+                    ui.theme.ink)
+                local function line(y, label, value)
+                    ui.text(target, 2, y, label, ui.theme.muted)
+                    ui.text(target, width - #value, y, value, ui.theme.ink)
+                end
+                line(13, "Price", money(quote.amount))
+                line(14, "Fee", money(quote.fee))
                 local scene = ui.scene(target)
-                scene:button("pay", 2, height - 5, width - 2, 2,
-                    "Pay " .. money(quote.total),
-                    { background = ui.theme.success,
-                      foreground = colors.black })
-                scene:button("back", 1, height, 8, 1, "< Back",
-                    { background = ui.theme.panel })
+                scene:button("pay", 2, height - 2, width - 2, 2, "Pay " .. money(quote.total),
+                    { background = ui.theme.success, foreground = colors.black })
+                scene:button("back", 1, height, 8, 1, "< Back", { background = ui.theme.background })
                 local action = scene:wait({ tickRate = 5 })
                 if action == "back" or action == "__terminate" then return end
                 if action == "pay" then
@@ -311,50 +295,58 @@ return function(api)
     -- Everything else ----------------------------------------------------------------
 
     local function pendingScreen()
-        local width, height = target.getSize()
-        ui.clear(target)
-        ui.header(target, "Clearing", money(me.pending), util.formatClock())
-        ui.wrappedText(target, 2, 5, "Money at Revolution takes one in-game"
-            .. " hour to become spendable.", width - 2, 3, ui.theme.muted)
-        local row = 9
-        for _, item in ipairs(me.pending_items or {}) do
-            if row > height - 3 then break end
-            ui.text(target, 2, row, ui.truncate(money(item.amount) .. "  "
-                .. (item.description or ""), width - 3), ui.theme.ink)
-            ui.text(target, 2, row + 1, "Clears day " .. tostring(item.clears_day)
-                .. " " .. tostring(item.clears_time), ui.theme.muted)
-            row = row + 3
+        local list = { offset = 0 }
+        while running() do
+            local _, height = target.getSize()
+            ui.clear(target)
+            ui.header(target, "Clearing", money(me.pending) .. ", an hour each",
+                util.formatClock())
+            local scene = ui.scene(target)
+            local items = me.pending_items or {}
+            scene:list({ items = items, top = 5, bottom = height - 1, pitch = 3, gap = 1,
+                state = list, draw = function(item, index, y, room)
+                    scene:row("item:" .. index, 2, y, room - 2, { title = item.description ~= ""
+                        and item.description or "Payment", mark = REVO,
+                        detail = "Day " .. tostring(item.clears_day) .. ", "
+                            .. tostring(item.clears_time), right = money(item.amount),
+                        rightInk = ui.theme.ink })
+                end })
+            if #items == 0 then
+                ui.empty(target, 5, height - 1, "Nothing clearing", "Money that comes in is yours"
+                    .. " to spend an in-game hour later.")
+            end
+            scene:button("back", 1, height, 8, 1, "< Back", { background = ui.theme.background })
+            local action = scene:wait({ tickRate = 5 })
+            if action == "back" or action == "__terminate" then return end
+            if action == "__tick" then refresh() end
         end
-        if (me.pending_count or 0) == 0 then
-            ui.center(target, 10, "Nothing waiting", ui.theme.muted)
-        end
-        local scene = ui.scene(target)
-        scene:button("back", 1, height, 8, 1, "< Back",
-            { background = ui.theme.panel })
-        scene:wait({ tickRate = 5 })
     end
 
-    -- `prefilled` is Fast Bank Transfer: the phone already knows the Account
-    -- ID, so the only thing left to ask for is the PIN. Everything after the
-    -- first line is the same move it has always been.
+    -- `prefilled` is Fast Bank Transfer: the phone already knows where the
+    -- money is going, so the only thing left to ask for is the PIN.
     local function transferOut(prefilled)
-        local typed = prefilled
-        if not typed then
-            typed = ui.input(target, "Their Account ID", {
-                hint = "16 digits, any bank", mode = "number", maxLength = 19,
-                allowSpace = true,
-            })
-        end
-        if not typed then return end
-        local quote, err = ask("TPB_TRANSFER_QUOTE", {
-            session_token = session, bank_account_id = typed })
-        if not quote then
-            ui.message(target, "error", "Cannot send there", err, 2)
-            return
+        local quote, err
+        if prefilled then
+            quote, err = ask("TPB_TRANSFER_QUOTE", { session_token = session,
+                bank_account_id = prefilled })
+            if not quote then
+                ui.message(target, "error", "Cannot send there", err, 2)
+                return
+            end
+        else
+            local typed = ui.form(target, { title = "Move money out", hint = "All of it, in one go",
+                submit = "Next", fields = { { id = "id", label = "Their Account ID", mode = "number",
+                    maxLength = 19, minLength = 16, placeholder = "16 digits, any bank" } },
+                check = function(values)
+                    quote, err = ask("TPB_TRANSFER_QUOTE", { session_token = session,
+                        bank_account_id = values.id })
+                    return not quote and (err or "The bank did not answer") or nil
+                end })
+            if not typed or not quote then return end
         end
         if not ui.confirm(target, "Move " .. money(quote.amount),
-            "All cleared money goes to " .. quote.name .. " at "
-                .. quote.bank_name .. ".", "Move it", "Keep") then
+            "All cleared money goes to " .. quote.name .. " at " .. quote.bank_name
+                .. ".", "Move it", "Keep") then
             return
         end
         local pin = ui.pin(target, "Confirm with PIN", true)
@@ -384,35 +376,30 @@ return function(api)
 
     function bringMoneyIn()
         if type(api.banks) ~= "function" or not me then return end
+        local list = { offset = 0 }
         while running() do
             local banks = {}
             for _, bank in ipairs(api.banks() or {}) do
-                if bank.open ~= false and #banks < 3 then
-                    banks[#banks + 1] = bank
-                end
+                if bank.open ~= false then banks[#banks + 1] = bank end
             end
             local width, height = target.getSize()
             ui.clear(target)
             ui.header(target, "Bring it over", me.name, util.formatClock())
-            if #banks == 0 then
-                ui.center(target, 9, "Nowhere to bring it", ui.theme.ink)
-                ui.wrappedText(target, 2, 11, "Nothing else on this Pocket"
-                    .. " holds money for you.", width - 2, 3, ui.theme.muted)
-            else
-                ui.wrappedText(target, 2, 5, "Move an account here in one go."
-                    .. " All of it moves, and that bank closes behind it.",
-                    width - 2, 4, ui.theme.muted)
-            end
             local scene = ui.scene(target)
-            for index, bank in ipairs(banks) do
-                scene:button("bank:" .. index, 2, 10 + (index - 1) * 3,
-                    width - 2, 2, ui.truncate(bank.name, width - 4)
-                        .. (bank.balance and ("\n" .. money(bank.balance))
-                            or "\nOpen it to move"),
-                    { background = REVO, foreground = colors.white })
+            if #banks == 0 then
+                ui.empty(target, 5, height - 1, "Nowhere to bring it", "Nothing else on this Pocket"
+                    .. " holds money for you.")
+            else
+                ui.wrappedText(target, 2, 5, "All of an account moves here in one go, and that bank"
+                    .. " closes behind it.", width - 2, 4, ui.theme.muted)
             end
-            scene:button("back", 1, height, 8, 1, "< Skip",
-                { background = ui.theme.panel })
+            scene:list({ items = banks, top = 10, bottom = height - 1, pitch = 3, gap = 1,
+                state = list, draw = function(bank, index, y, room)
+                    scene:row("bank:" .. index, 2, y, room - 2, { avatar = bank.name,
+                        title = bank.name, detail = bank.balance and money(bank.balance)
+                            or "Open it to move", right = "\16" })
+                end })
+            scene:button("back", 1, height, 8, 1, "< Skip", { background = ui.theme.background })
             local action = scene:wait({ tickRate = 5 })
             if action == "back" or action == "__terminate" then return end
             local pick = tonumber(action and action:match("^bank:(%d+)$"))
@@ -455,22 +442,23 @@ return function(api)
         return true
     end
 
+    -- Sixteen digits in fours, big enough to read out to somebody.
     local function accountIdScreen()
-        local width, height = target.getSize()
-        ui.clear(target)
-        ui.header(target, "Account ID", "Revolution", util.formatClock())
-        ui.card(target, 2, 5, width - 2, 5, ui.theme.accent)
-        ui.text(target, 4, 5, "Your account ID", ui.theme.muted, ui.theme.panel)
-        ui.text(target, 4, 7, me.formatted:sub(1, 9), ui.theme.ink,
-            ui.theme.panel)
-        ui.text(target, 4, 8, me.formatted:sub(11), ui.theme.ink,
-            ui.theme.panel)
-        ui.wrappedText(target, 2, 11, "Give this to Foxy, or any other bank,"
-            .. " to move money here.", width - 2, 4, ui.theme.muted)
-        local scene = ui.scene(target)
-        scene:button("back", 1, height, 8, 1, "< Back",
-            { background = ui.theme.panel })
-        scene:wait({ tickRate = 5 })
+        while running() do
+            local width, height = target.getSize()
+            ui.clear(target)
+            ui.header(target, "My Account ID", "Revolution", util.formatClock())
+            ui.box(target, 2, 5, width - 2, 5, REVO)
+            local ink = ui.inkOn(REVO)
+            ui.center(target, 6, me.formatted:sub(1, 9), ink, REVO)
+            ui.center(target, 8, me.formatted:sub(11), ink, REVO)
+            ui.wrappedText(target, 2, 12, "Give this to Foxy, or any other bank, to have money"
+                .. " sent here.", width - 2, 4, ui.theme.muted)
+            local scene = ui.scene(target)
+            scene:button("back", 1, height, 8, 1, "< Back", { background = ui.theme.background })
+            local action = scene:wait({ tickRate = 5 })
+            if action == "back" or action == "__terminate" then return end
+        end
     end
 
     -- The app ------------------------------------------------------------------------
@@ -505,30 +493,31 @@ return function(api)
         end
         ui.clear(target)
         ui.header(target, "Revolution", me.name, util.formatClock())
-        ui.card(target, 2, 5, width - 2, 4, REVO)
-        ui.text(target, 4, 5, "Available", ui.theme.muted, ui.theme.panel)
-        ui.text(target, 4, 6, money(me.balance), ui.theme.ink, ui.theme.panel)
-        ui.text(target, 4, 7, ui.truncate((me.pending or 0) > 0
-            and (money(me.pending) .. " clearing") or "Nothing clearing",
-            width - 6), ui.theme.muted, ui.theme.panel)
+        ui.box(target, 2, 5, width - 2, 5, REVO)
+        ui.text(target, 3, 5, "To spend", INK, REVO)
+        ui.big(target, 3, 7, ui.amount(me.balance, api.currency), INK)
+        local clearing = (me.pending or 0) > 0 and ("+" .. money(me.pending)) or ""
+        ui.text(target, width - 1 - #clearing, 5, clearing, INK, REVO)
         local scene = ui.scene(target)
+        local bottom = ui.contentBottom(target)
         if tab == "take" then
-            scene:button("take", 2, 10, width - 2, 4, "Take a payment\n0% fee",
-                { background = REVO, foreground = colors.white, shadow = true })
-            scene:button("clearing", 2, 15, width - 2, 2, "Clearing",
-                { background = ui.theme.panel })
+            scene:row("clearing", 2, 12, width - 2, { title = "Clearing", mark = REVO,
+                detail = (me.pending or 0) > 0 and "An hour after it came" or "Nothing on its way",
+                right = "\16" })
+            scene:button("take", 2, bottom - 1, width - 2, 2, "Take a payment",
+                { background = REVO, foreground = INK })
         elseif tab == "pay" then
-            scene:button("pay", 2, 10, width - 2, 3, "Pay nearby",
-                { background = ui.theme.success, foreground = colors.black })
-            scene:button("code", 2, 14, width - 2, 3, "Pay a till by code",
-                { background = colors.blue })
+            scene:row("pay", 2, 11, width - 2, { title = "Somebody nearby",
+                detail = "Taking on Revolution", mark = ui.theme.success, right = "\16" })
+            scene:row("code", 2, 14, width - 2, { title = "A till, by code",
+                detail = "Any Foxy shop", mark = colors.blue, right = "\16" })
         else
-            scene:button("id", 2, 10, width - 2, 2, "My Account ID",
-                { background = ui.theme.panel })
-            scene:button("bring", 2, 13, width - 2, 2, "Bring money in",
-                { background = ui.theme.success, foreground = colors.black })
-            scene:button("move", 2, 16, width - 2, 2, "Move money out",
-                { background = ui.theme.warning, foreground = colors.black })
+            scene:row("id", 2, 11, width - 2, { slim = true, title = "My Account ID", mark = REVO,
+                right = "\16" })
+            scene:row("bring", 2, 13, width - 2, { slim = true, title = "Bring money in",
+                mark = REVO, right = "\16" })
+            scene:row("move", 2, 15, width - 2, { slim = true, title = "Move money out",
+                mark = REVO, right = "\16" })
         end
         ui.tabBar(scene, target, TABS, tab, REVO)
         local action = scene:wait({ tickRate = 5 })
