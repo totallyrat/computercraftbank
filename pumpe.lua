@@ -6176,10 +6176,7 @@ local function appPermissionScreen(app)
         local scene = ui.scene(target)
         local function switch(id, y, title, detail, on, off)
             scene:row(not off and id or nil, 2, y, width - 2, { title = title, detail = detail,
-                ink = off and ui.theme.muted or nil })
-            ui.fill(target, width - 5, y, 4, 1, on and ui.theme.success or ui.theme.panel)
-            ui.fill(target, on and width - 3 or width - 5, y, 2, 1, off and ui.theme.muted
-                or ui.theme.ink)
+                ink = off and ui.theme.muted or nil, on = on == true })
         end
         switch("notify", 5, "Notifications", allowed and "Banners at the top"
             or "It cannot interrupt you", allowed)

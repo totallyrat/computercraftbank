@@ -28,6 +28,7 @@ return function(api)
     local money = api.money
 
     local ACCENT = colors.cyan
+    local currency = api.currency or "$"
     -- FoxyOS 14: Till mode has a tab of its own, so it is the first thing
     -- you see rather than something to find.
     local TABS = { { id = "companies", label = "Companies" },
@@ -37,7 +38,7 @@ return function(api)
     -- store, so they open from the Store tab.
     -- FoxyOS 13: Sell is the Service Kiosk, moved in, and comes first.
     local COMPANY_TABS = { { id = "sell", label = "Sell" },
-        { id = "products", label = "Products", short = "Items" },
+        { id = "products", label = "Items" },
         { id = "store", label = "Store" },
         -- FoxyOS 18.2: the company's own money, on the bar. Discounts went
         -- into the Store tab, beside pickup points: four is all a bar holds
@@ -56,48 +57,40 @@ return function(api)
             1.8)
     end
 
-    -- One paged list of buttons, for every choice made in this app. Returns
-    -- the chosen item, or nil for back.
+    local function backButton(scene, label)
+        scene:button("back", 1, scene.height, 8, 1, label or "< Back",
+            { background = ui.theme.background })
+    end
+
+    -- One list, for every choice made in this app. Returns the chosen item,
+    -- or nil for back. An item is { label, id, detail, color, danger }.
     local function choose(title, subtitle, items, labelOf)
-        local page = 1
+        local state = { offset = 0 }
         while running() do
-            local width, height = target.getSize()
-            local per = math.max(1, math.floor((height - 6) / 2))
-            local pages = math.max(1, math.ceil(#items / per))
-            page = math.max(1, math.min(page, pages))
+            local _, height = target.getSize()
             ui.clear(target)
-            ui.header(target, ui.truncate(title, width - 9),
-                ui.truncate(subtitle or "", width - 3), util.formatClock())
+            ui.header(target, title, subtitle, util.formatClock())
             local scene = ui.scene(target)
-            for slot = 1, per do
-                local index = (page - 1) * per + slot
-                if not items[index] then break end
-                scene:button("pick:" .. index, 2, 2 + slot * 2, width - 2, 1,
-                    ui.truncate(labelOf(items[index]), width - 4),
-                    { background = ui.theme.panel })
-            end
-            if pages > 1 then
-                scene:button("prev", width - 8, height, 3, 1, "^",
-                    { background = ui.theme.panel, disabled = page <= 1 })
-                scene:button("next", width - 4, height, 3, 1, "v",
-                    { background = ui.theme.panel, disabled = page >= pages })
-            end
-            scene:button("back", 1, height, 8, 1, "< Back",
-                { background = ui.theme.panel })
+            local tall = false
+            for _, item in ipairs(items) do tall = tall or item.detail ~= nil end
+            scene:list({ items = items, top = 5, bottom = height - 2, pitch = tall and 3 or 2,
+                gap = 1, state = state, draw = function(item, index, y, room)
+                    scene:row("pick:" .. index, 2, y, room - 2, { title = labelOf(item),
+                        detail = item.detail, slim = not tall, right = "\16",
+                        mark = item.danger and ui.theme.danger or item.color or ACCENT,
+                        ink = item.danger and ui.theme.danger or nil })
+                end })
+            backButton(scene)
             local action = scene:wait()
             if action == "back" or action == "__terminate" then return nil end
-            if action == "prev" then
-                page = page - 1
-            elseif action == "next" then
-                page = page + 1
-            else
-                local index = tonumber(action and action:match("^pick:(%d+)$"))
-                if index and items[index] then return items[index] end
-            end
+            local index = tonumber(action and action:match("^pick:(%d+)$"))
+            if index and items[index] then return items[index] end
         end
     end
 
-    local function option(label, id) return { label = label, id = id } end
+    local function option(label, id, detail, color, danger)
+        return { label = label, id = id, detail = detail, color = color, danger = danger }
+    end
     -- A number to start a text box with: 12, not 12.0.
     local function plain(value)
         value = tonumber(value) or 0
@@ -118,154 +111,146 @@ return function(api)
         if short then return days <= 1 and "/d" or ("/" .. days .. "d") end
         return days <= 1 and "/day" or ("/" .. days .. " days")
     end
-    local function choosePeriod(title, current)
+    local function periodChoices()
         local choices = {}
         for _, days in ipairs(PERIODS) do
-            choices[#choices + 1] = option((days == 1 and "Every day"
-                or ("Every " .. days .. " days")) .. (days == current and "  *" or ""),
-                tostring(days))
+            choices[#choices + 1] = { id = tostring(days), label = days == 1 and "Every day"
+                or ("Every " .. days .. " days") }
         end
-        local picked = choose(title, "How often it is charged", choices, labelOf)
-        return picked and tonumber(picked.id)
+        return choices
     end
 
     -- Products ---------------------------------------------------------------------
 
-    local function addProduct(company)
-        local name = ui.input(target, "New product", { hint = "Its name",
-            mode = "text", maxLength = 20, allowSpace = true, minLength = 1 })
-        if not name then return end
-        local price = ui.input(target, "Price", { hint = name,
-            mode = "number", maxLength = 9 })
-        if not price then return end
-        local kind = choose("What kind?", name, {
-            option("One-time purchase", "one_time"),
-            option("Subscription", "subscription") }, labelOf)
-        if not kind then return end
-        local days = kind.id == "subscription" and choosePeriod(name) or nil
-        if kind.id == "subscription" and not days then return end
-        local added, err = ask("COMPANY_PRODUCT_ADD", {
-            company_id = company.company_id, name = name,
-            price = tonumber(price), kind = kind.id, every_days = days })
-        if not added then return failed("Not added", err) end
-        ui.message(target, "success", "Added", name .. "  "
-            .. money(added.item.price) .. (days and per(added.item.every_days) or ""), 1.2)
+    -- FoxyOS 19: a product is one page to fill in, new or not. What the Bank
+    -- says no to is said on that page, with everything typed still there.
+    local function productForm(company, item)
+        local fields = {
+            { id = "name", label = "Name", maxLength = 20, value = item and item.name },
+            { id = "price", label = "Price", kind = "number", maxLength = 9,
+                value = item and plain(item.price) },
+        }
+        if not item then
+            fields[3] = { id = "kind", label = "Paid", kind = "choice", options = {
+                { id = "one_time", label = "Once" },
+                { id = "subscription", label = "Regularly" } } }
+        end
+        if not item or item.kind == "subscription" then
+            -- New subscribers get the new period; nobody's bill changes.
+            fields[#fields + 1] = { id = "every", label = "How often", kind = "choice",
+                options = periodChoices(), value = item and tostring(item.every_days or 1),
+                when = not item and function(values) return values.kind == "subscription" end
+                    or nil }
+        end
+        if item and item.kind ~= "subscription" then
+            fields[#fields + 1] = { id = "blurb", label = "Shop app line",
+                maxLength = 40, lines = 2, optional = true, value = item.blurb }
+        end
+        local done
+        local filled = ui.form(target, { title = item and "Change it" or "New item",
+            submit = item and "Save" or "Add it", fields = fields,
+            check = function(values)
+                local price = tonumber(values.price)
+                if not price then return "A price is a number", "price" end
+                local daily = (item and item.kind or values.kind) == "subscription"
+                local payload = { company_id = company.company_id, name = values.name,
+                    price = price, every_days = daily and tonumber(values.every) or nil }
+                if item then
+                    payload.item_id = item.item_id
+                    if not daily and values.blurb ~= (item.blurb or "") then
+                        payload.blurb = values.blurb
+                    end
+                else
+                    payload.kind = values.kind
+                end
+                local err
+                done, err = ask(item and "COMPANY_PRODUCT_SET" or "COMPANY_PRODUCT_ADD", payload)
+                if not done then return err or "The Bank is not answering" end
+            end })
+        if not filled then return end
+        ui.message(target, "success", item and "Saved" or "Added", done.item.name .. "  "
+            .. money(done.item.price) .. (done.item.kind == "subscription"
+                and per(done.item.every_days) or ""), 1.2)
+        return done.item
     end
 
-    local function editProduct(company, item)
-        local change = function(fields)
-            fields.company_id, fields.item_id = company.company_id, item.item_id
-            local done, err = ask("COMPANY_PRODUCT_SET", fields)
-            if not done then failed("Not changed", err) return false end
-            return true
-        end
-        local choices = { option("Rename", "name"),
-            option("Change the price", "price"),
-            option(item.favorite and "Unfavourite" or "Favourite on the till",
-                "favorite") }
-        if item.kind == "subscription" then
-            choices[#choices + 1] = option("How often", "period")
-        else
-            choices[#choices + 1] = option(item.online and "Take it offline"
-                or "Sell it in the Shop app", "online")
-            choices[#choices + 1] = option("Shop app line", "blurb")
-        end
-        choices[#choices + 1] = option("Delete", "delete")
-        local chosen = choose(item.name, money(item.price)
-            .. (item.kind == "subscription" and (" " .. every(item.every_days)) or ""),
-            choices, labelOf)
-        if not chosen then return end
-        if chosen.id == "name" then
-            local name = ui.input(target, "Rename", { mode = "text",
-                initial = item.name, maxLength = 20, allowSpace = true,
-                minLength = 1 })
-            if name then change({ name = name }) end
-        elseif chosen.id == "price" then
-            local price = ui.input(target, "New price", { mode = "number",
-                initial = plain(item.price), maxLength = 9 })
-            if price then change({ price = tonumber(price) }) end
-        elseif chosen.id == "favorite" then
-            change({ favorite = not item.favorite })
-        elseif chosen.id == "period" then
-            -- New subscribers get the new period; nobody's bill changes.
-            local days = choosePeriod(item.name, item.every_days or 1)
-            if days then change({ every_days = days }) end
-        elseif chosen.id == "online" then
-            change({ online = not item.online })
-        elseif chosen.id == "blurb" then
-            local blurb = ui.input(target, "Shop app line", {
-                hint = "One line under its name", mode = "text",
-                initial = item.blurb, maxLength = 40, allowSpace = true,
-                minLength = 0 })
-            if blurb then change({ blurb = blurb }) end
-        elseif chosen.id == "delete" and ui.confirm(target, "Delete it?",
-            item.name .. " goes from every till and the Shop app.", "Delete",
-            "Keep") then
-            local gone, err = ask("COMPANY_PRODUCT_REMOVE", {
-                company_id = company.company_id, item_id = item.item_id })
-            if not gone then failed("Not deleted", err) end
+    local function productPage(company, item)
+        while running() do
+            local width, height = target.getSize()
+            local daily = item.kind == "subscription"
+            ui.clear(target)
+            ui.header(target, item.name, daily and ("Charged " .. every(item.every_days))
+                or "Paid once", util.formatClock())
+            local scene = ui.scene(target)
+            scene:action("edit", "Change", { background = ACCENT, foreground = colors.black })
+            ui.big(target, 2, 5, ui.amount(item.price, currency), ui.theme.ink)
+            scene:row("favorite", 2, 8, width - 2, { title = "Favourite", detail =
+                "First on the till", mark = colors.yellow, on = item.favorite == true })
+            if not daily then
+                scene:row("online", 2, 11, width - 2, { title = "In the Shop app",
+                    detail = item.blurb and item.blurb ~= "" and item.blurb
+                        or "Anybody can order it", mark = ACCENT, on = item.online == true })
+            end
+            scene:button("delete", 2, height - 2, width - 2, 1, "Delete it",
+                { background = ui.theme.background, foreground = ui.theme.danger })
+            backButton(scene)
+            local action = scene:wait()
+            if action == "back" or action == "__terminate" then return end
+            if action == "edit" then
+                item = productForm(company, item) or item
+            elseif action == "favorite" or action == "online" then
+                local done, err = ask("COMPANY_PRODUCT_SET", { company_id = company.company_id,
+                    item_id = item.item_id, [action] = not item[action] })
+                if done then item = done.item else failed("Not changed", err) end
+            elseif action == "delete" and ui.confirm(target, "Delete it?",
+                item.name .. " goes from every till and the Shop app.", "Delete",
+                "Keep") then
+                local gone, err = ask("COMPANY_PRODUCT_REMOVE", {
+                    company_id = company.company_id, item_id = item.item_id })
+                if gone then return end
+                failed("Not deleted", err)
+            end
         end
     end
 
     local function productsPage(company)
-        local page = 1
+        local list = { offset = 0 }
         while running() do
             local state, err = ask("COMPANY_STATE",
                 { company_id = company.company_id })
             if not state then failed("Cannot open it", err) return "home" end
             local products = state.products or {}
-            local width, height = target.getSize()
-            local per = math.max(1, math.floor((height - 8) / 3))
-            local pages = math.max(1, math.ceil(#products / per))
-            page = math.max(1, math.min(page, pages))
+            local bottom = ui.contentBottom(target)
             ui.clear(target)
-            ui.header(target, ui.truncate(company.name, width - 9),
-                #products .. " products", util.formatClock())
+            ui.header(target, company.name, #products .. (#products == 1 and " item"
+                or " items"), util.formatClock())
             local scene = ui.scene(target)
-            for slot = 1, per do
-                local index = (page - 1) * per + slot
-                local item = products[index]
-                if not item then break end
-                local where = item.kind == "subscription"
-                    and ((tonumber(item.every_days) or 1) <= 1 and "Daily, at the till"
-                        or ("Till, every " .. item.every_days .. " days"))
-                    or item.online and "Till and Shop app" or "At the till"
-                scene:button("item:" .. index, 2, 2 + slot * 3, width - 2, 2,
-                    ui.truncate((item.favorite and "* " or "") .. item.name
-                        .. "  " .. money(item.price), width - 4) .. "\n"
-                        .. ui.truncate(where, width - 4),
-                    { background = item.online and ACCENT or ui.theme.panel,
-                      foreground = item.online and colors.black or colors.white })
-            end
+            scene:list({ items = products, top = 5, bottom = bottom, pitch = 3, gap = 1,
+                state = list, draw = function(item, index, y, room)
+                    local daily = item.kind == "subscription"
+                    local where = daily and ("Charged " .. every(item.every_days))
+                        or item.online and "Till and Shop app" or "At the till"
+                    scene:row("item:" .. index, 2, y, room - 2, { title = item.name,
+                        detail = (item.favorite and "\3 " or "") .. where,
+                        right = money(item.price), rightInk = ui.theme.ink,
+                        mark = daily and colors.purple or item.online and ACCENT
+                            or ui.theme.muted })
+                end })
             if #products == 0 then
-                ui.wrappedText(target, 2, 5, "No products yet. Add what you"
-                    .. " sell: it shows on every till of this company, and"
-                    .. " can go in the Shop app.", width - 2, 5,
-                    ui.theme.muted)
+                ui.empty(target, 5, bottom, "No items yet", "What you add shows on every till,"
+                    .. " and can go in the Shop app.")
             end
-            scene:button("add", 2, height - 3, pages > 1 and width - 12
-                or width - 2, 1, "+ Add a product",
-                { background = ui.theme.accentDark })
-            if pages > 1 then
-                scene:button("prev", width - 9, height - 3, 4, 1, "<",
-                    { background = ui.theme.panel, disabled = page <= 1 })
-                scene:button("next", width - 4, height - 3, 4, 1, ">",
-                    { background = ui.theme.panel, disabled = page >= pages })
-            end
+            scene:action("add", "+ Add", { background = ACCENT, foreground = colors.black })
             ui.tabBar(scene, target, COMPANY_TABS, "products", ACCENT)
             local action = scene:wait()
             if action == "home" or action == "__terminate" then return "home" end
             if action and action:match("^tab:") then return action end
             if action == "add" then
-                addProduct(company)
-            elseif action == "prev" then
-                page = page - 1
-            elseif action == "next" then
-                page = page + 1
+                productForm(company)
             else
                 local index = tonumber(action and action:match("^item:(%d+)$"))
                 if index and products[index] then
-                    editProduct(company, products[index])
+                    productPage(company, products[index])
                 end
             end
         end
@@ -281,43 +266,41 @@ return function(api)
             local choices = {}
             for _, item in ipairs(state and state.products or {}) do
                 if item.kind ~= "subscription" then
-                    choices[#choices + 1] = { label = item.name .. "  "
-                        .. money(item.price), item = item }
+                    choices[#choices + 1] = { label = item.name, detail = money(item.price)
+                        .. " at the till", item = item }
                 end
             end
-            choices[#choices + 1] = option("Something else", "other")
+            choices[#choices + 1] = option("Something else", "other", "Only sold here",
+                ui.theme.muted)
             local chosen = choose("Sell what?", point.name, choices, labelOf)
             if not chosen then return end
-            if chosen.item then
-                name, price = chosen.item.name, chosen.item.price
-            else
-                name = ui.input(target, "Its name", { mode = "text",
-                    maxLength = 20, allowSpace = true, minLength = 2 })
-                if not name then return end
-            end
+            if chosen.item then name, price = chosen.item.name, chosen.item.price end
         end
-        local item = ui.input(target, "Game item", {
-            hint = "Like oak_log", mode = "email", maxLength = 48,
-            minLength = 2, initial = offer and offer.item })
-        if not item then return end
-        local count = ui.input(target, "How many a sale", { hint = name,
-            mode = "integer", maxLength = 3,
-            initial = plain(offer and offer.count or 1) })
-        if not count then return end
-        local cost = ui.input(target, "Price here", {
-            hint = "Often more than delivered", mode = "number", maxLength = 9,
-            initial = price and plain(price) or nil })
-        if not cost then return end
-        local saved, err = ask("STORE_OFFER_SET", {
-            company_id = company.company_id, point_id = point.point_id,
-            offer_id = offer and offer.offer_id, name = name, item = item,
-            count = tonumber(count), price = tonumber(cost) })
-        if not saved then return failed("Not saved", err) end
+        local saved
+        local filled = ui.form(target, { title = "Sell here", hint = point.name,
+            submit = "Put on sale", start = name and "item" or nil, fields = {
+                { id = "name", label = "Name", maxLength = 20, minLength = 2, value = name },
+                { id = "item", label = "The game's name for it", placeholder = "oak_log",
+                    mode = "email", maxLength = 48, minLength = 2, value = offer and offer.item },
+                { id = "count", label = "How many a sale", kind = "integer", maxLength = 3,
+                    value = plain(offer and offer.count or 1) },
+                { id = "price", label = "Price here", kind = "number", maxLength = 9,
+                    value = price and plain(price) or nil },
+            }, check = function(values)
+                local err
+                saved, err = ask("STORE_OFFER_SET", { company_id = company.company_id,
+                    point_id = point.point_id, offer_id = offer and offer.offer_id,
+                    name = values.name, item = values.item, count = tonumber(values.count),
+                    price = tonumber(values.price) })
+                if not saved then return err or "The Bank is not answering" end
+            end })
+        if not filled then return end
         ui.message(target, "success", "On sale", saved.offer.count .. " "
             .. saved.offer.name .. " for " .. money(saved.offer.price), 1.4)
     end
 
     local function pointScreen(company, pointId)
+        local list = { offset = 0 }
         while running() do
             local listed, err = ask("STORE_POINTS",
                 { company_id = company.company_id })
@@ -329,34 +312,23 @@ return function(api)
             local width, height = target.getSize()
             local offers = point.offers or {}
             ui.clear(target)
-            ui.header(target, ui.truncate(point.name, width - 9),
-                point.open and "Store open" or "Store closed",
-                util.formatClock())
+            ui.header(target, point.name, point.open and "Store open"
+                or "Store closed", util.formatClock())
             local scene = ui.scene(target)
-            scene:button("open", 2, 4, width - 2, 1, point.open
-                and "Close the store here" or "Open the store here",
-                { background = point.open and ui.theme.danger
-                    or ui.theme.success,
-                  foreground = point.open and colors.white or colors.black })
-            local per = math.max(1, height - 10)
-            for index = 1, math.min(per, #offers) do
-                local offer = offers[index]
-                scene:button("offer:" .. index, 2, 5 + index, width - 2, 1,
-                    ui.truncate(offer.count .. " " .. offer.name .. "  "
-                        .. money(offer.price), width - 4),
-                    { background = ui.theme.panel })
-            end
+            scene:action("add", "+ Sell", { background = ACCENT, foreground = colors.black })
+            scene:row("open", 2, 5, width - 2, { title = "Store here", detail =
+                "Buy it and take it away", mark = ui.theme.success, on = point.open == true })
+            scene:list({ items = offers, top = 8, bottom = height - 2, pitch = 2, gap = 1,
+                state = list, draw = function(offer, index, y, room)
+                    scene:row("offer:" .. index, 2, y, room - 2, { slim = true,
+                        title = offer.count .. " " .. offer.name, right = money(offer.price),
+                        rightInk = ui.theme.ink, mark = ACCENT })
+                end })
             if #offers == 0 then
-                ui.wrappedText(target, 2, 6, "Nothing on sale. Add things"
-                    .. " people can buy here and take away at once, from"
-                    .. " what is in the lockers.", width - 2, 4,
-                    ui.theme.muted)
+                ui.empty(target, 8, height - 2, "Nothing on sale", "Sell what is in the lockers:"
+                    .. " people buy it here and take it at once.")
             end
-            scene:button("add", 2, height - 2, width - 2, 1,
-                "+ Sell something here", { background = ui.theme.accentDark,
-                    disabled = #offers >= (listed.max_offers or 12) })
-            scene:button("back", 1, height, 8, 1, "< Back",
-                { background = ui.theme.panel })
+            backButton(scene)
             local action = scene:wait()
             if action == "back" or action == "__terminate" then return end
             if action == "open" then
@@ -365,14 +337,19 @@ return function(api)
                     open = not point.open })
                 if not done then failed("Not changed", openError) end
             elseif action == "add" then
-                addOffer(company, point)
+                if #offers >= (listed.max_offers or 12) then
+                    ui.message(target, "info", "That is all it holds", "Stop selling"
+                        .. " something first", 1.6)
+                else
+                    addOffer(company, point)
+                end
             else
                 local index = tonumber(action and action:match("^offer:(%d+)$"))
                 local offer = index and offers[index]
                 if offer then
                     local chosen = choose(offer.name, offer.count .. " for "
                         .. money(offer.price), { option("Change it", "edit"),
-                        option("Stop selling it", "remove") }, labelOf)
+                        option("Stop selling it", "remove", nil, nil, true) }, labelOf)
                     if chosen and chosen.id == "edit" then
                         addOffer(company, point, offer)
                     elseif chosen and chosen.id == "remove" then
@@ -389,6 +366,7 @@ return function(api)
     -- 12.0 Final: under the Store tab, beside the switch that lets buyers
     -- choose them at checkout -- everything about pickup in one place.
     local function pointsPage(company)
+        local list = { offset = 0 }
         while running() do
             local state, err = ask("COMPANY_STATE",
                 { company_id = company.company_id })
@@ -401,32 +379,26 @@ return function(api)
             local settings = state.settings
             local points = listed.points or {}
             local width, height = target.getSize()
-            local per = math.max(1, math.floor((height - 6) / 3))
             ui.clear(target)
-            ui.header(target, "Pickup points", #points .. " of them",
-                util.formatClock())
+            ui.header(target, "Pickup points", #points .. (#points == 1 and " point"
+                or " points"), util.formatClock())
             local scene = ui.scene(target)
-            scene:button("pickup", 2, 4, width - 2, 1, settings.pickup
-                and "Buyers pick up: on" or "Buyers pick up: off",
-                { background = settings.pickup and ACCENT or ui.theme.panel,
-                  foreground = settings.pickup and colors.black or colors.white })
-            for slot = 1, math.min(per, #points) do
-                local point = points[slot]
-                scene:button("point:" .. slot, 2, 3 + slot * 3, width - 2, 2,
-                    ui.truncate(point.name, width - 4) .. "\n"
-                        .. ui.truncate(point.open and ("Selling "
-                            .. #point.offers .. " things") or "Parcels only",
-                            width - 4),
-                    { background = point.open and ACCENT or ui.theme.panel,
-                      foreground = point.open and colors.black or colors.white })
-            end
+            scene:row("pickup", 2, 5, width - 2, { title = "Buyers pick up",
+                detail = "Offered at checkout", mark = ui.theme.success,
+                on = settings.pickup == true })
+            scene:list({ items = points, top = 8, bottom = height - 2, pitch = 3, gap = 1,
+                state = list, draw = function(point, index, y, room)
+                    scene:row("point:" .. index, 2, y, room - 2, { title = point.name,
+                        detail = point.open and ("Selling " .. #point.offers
+                            .. (#point.offers == 1 and " thing" or " things"))
+                            or "Parcels only", right = "\16",
+                        mark = point.open and ACCENT or ui.theme.muted })
+                end })
             if #points == 0 then
-                ui.wrappedText(target, 2, 6, "No pickup points yet. Make one"
-                    .. " on a Delivery Terminal of this company: SETUP, on"
-                    .. " its board.", width - 2, 5, ui.theme.muted)
+                ui.empty(target, 8, height - 2, "No pickup points", "Make one on a Delivery"
+                    .. " Terminal of this company, under Setup.")
             end
-            scene:button("back", 1, height, 9, 1, "< Store",
-                { background = ui.theme.panel })
+            backButton(scene, "< Store")
             local action = scene:wait()
             if action == "back" or action == "__terminate" then return end
             if action == "pickup" then
@@ -459,34 +431,34 @@ return function(api)
             ui.header(target, "Shop Website", site and "On the web"
                 or "Your store on the web", util.formatClock())
             local scene = ui.scene(target)
-            ui.card(target, 2, 5, width - 2, 5, colors.lime)
+            ui.box(target, 2, 5, width - 2, 5, colors.lime)
             if site then
-                ui.text(target, 4, 5, "Your address", ui.theme.muted, ui.theme.panel)
-                ui.text(target, 4, 6, ui.truncate(site.domain, width - 6), ui.theme.ink,
-                    ui.theme.panel)
-                ui.wrappedText(target, 4, 8, "Type it into Internet.", width - 6, 2,
-                    ui.theme.muted, ui.theme.panel)
-                scene:button("visit", 2, 11, width - 2, 2, "Open it",
+                ui.center(target, 6, "Your address", colors.black, colors.lime)
+                ui.center(target, 8, ui.truncate(site.domain, width - 6), colors.black, colors.lime)
+                ui.wrappedText(target, 2, 11, "Typed into Internet, it opens your store.",
+                    width - 2, 2, ui.theme.muted)
+                scene:button("visit", 2, height - 5, width - 2, 2, "Open it",
                     { background = colors.lime, foreground = colors.black })
-                scene:button("rename", 2, 14, width - 2, 1, "Change the address",
-                    { background = ui.theme.panel })
-                scene:button("down", 2, 16, width - 2, 1, "Take it down",
-                    { background = ui.theme.danger })
+                scene:button("rename", 2, height - 3, width - 2, 1, "Change the address",
+                    { background = ui.theme.background, foreground = ui.theme.ink })
+                scene:button("down", 2, height - 2, width - 2, 1, "Take it down",
+                    { background = ui.theme.background, foreground = ui.theme.danger })
             else
-                ui.wrappedText(target, 4, 5, "An address like "
-                    .. (squash(company.name) ~= "" and squash(company.name) or "store")
-                    .. ".shop. Typed into Internet, it opens your store.",
-                    width - 6, 5, ui.theme.ink, ui.theme.panel)
-                scene:button("make", 2, 11, width - 2, 3, "Choose an address",
-                    { background = colors.lime, foreground = colors.black, shadow = true })
+                local likely = squash(company.name)
+                ui.center(target, 7, (likely ~= "" and likely or "store") .. ".shop", colors.black,
+                    colors.lime)
+                ui.wrappedText(target, 2, 11, "An address of your own. Typed into Internet, it"
+                    .. " opens your store.", width - 2, 4, ui.theme.muted)
+                scene:button("make", 2, height - 3, width - 2, 2, "Choose an address",
+                    { background = colors.lime, foreground = colors.black })
             end
-            scene:button("back", 1, height, 8, 1, "< Back", { background = ui.theme.panel })
+            backButton(scene, "< Store")
             local action = scene:wait()
             if action == "back" or action == "__terminate" then return end
             local payload
             if action == "make" or action == "rename" then
                 local typed = ui.input(target, "Address", {
-                    hint = "Letters, numbers, dashes. Ends .shop",
+                    hint = "Letters, numbers and dashes",
                     mode = "domain", maxLength = 20, minLength = 3,
                     initial = site and (site.domain:gsub("%.shop$", ""))
                         or squash(company.name) })
@@ -520,86 +492,96 @@ return function(api)
     local discountsPage
 
     local function storePage(company)
+        local list = { offset = 0 }
         while running() do
             local state, err = ask("COMPANY_STATE",
                 { company_id = company.company_id })
             if not state then failed("Cannot open it", err) return "home" end
             local settings = state.settings
-            local width, height = target.getSize()
+            local bottom = ui.contentBottom(target)
             ui.clear(target)
-            ui.header(target, "Online store", ui.truncate((settings.open
-                and "Open" or "Closed") .. ((state.held or 0) > 0
-                    and ("  " .. money(state.held) .. " held") or ""),
-                width - 3), util.formatClock())
+            ui.header(target, "Online store", (settings.open and "Open" or "Closed")
+                .. ((state.held or 0) > 0 and (", " .. money(state.held) .. " held") or ""),
+                util.formatClock())
             local scene = ui.scene(target)
+            scene:action("open", settings.open and "Close" or "Open", { background =
+                settings.open and ui.theme.panel or ui.theme.success,
+                foreground = settings.open and ui.theme.ink or colors.black })
+            local offers = {}
+            if (settings.sale or 0) > 0 then offers[1] = settings.sale .. "% off" end
+            local codes = 0
+            for _ in pairs(settings.codes or {}) do codes = codes + 1 end
+            if codes > 0 then offers[#offers + 1] = codes .. (codes == 1 and " code"
+                or " codes") end
+            if settings.free_shipping then offers[#offers + 1] = "free delivery" end
             local entries = {
-                { "open", settings.open and "Close the store" or "Open the store",
-                  settings.open and ui.theme.danger or ui.theme.success },
-                { "color", "Colour: " .. settings.color,
-                  colors[settings.color] or ACCENT },
-                { "tagline", settings.tagline ~= "" and settings.tagline
-                    or "Add a tagline", ui.theme.panel },
-                { "delivery", settings.home and "Home delivery: on"
-                    or "Home delivery: off", ui.theme.panel },
-                { "fee", "Delivery fee " .. money(settings.fee or 0),
-                  ui.theme.panel },
-                { "points", (settings.pickup and "Pickup points: on"
-                    or "Pickup points: off") .. "  >", ui.theme.panel },
+                { "look", "How it looks", settings.tagline ~= "" and settings.tagline
+                    or "Colour and tagline", colors[settings.color] or ACCENT },
+                { "rules", "Delivery, returns", (settings.home and ("Home "
+                    .. ((settings.fee or 0) > 0 and money(settings.fee) or "free"))
+                    or "No home delivery") .. ", " .. tostring(settings.return_days or 5)
+                    .. "d", ACCENT },
+                { "points", "Pickup points", settings.pickup and "On" or "Off", colors.purple },
                 -- FoxyOS 18.2: sales and codes, here rather than on the bar.
-                { "deals", "Sales and codes  >", ui.theme.panel },
-                { "cancel", settings.cancel and "Cancelling: on"
-                    or "Cancelling: off", ui.theme.panel },
-                { "returns", "Returns: " .. tostring(settings.return_days or 5)
-                    .. " days", ui.theme.panel },
+                { "deals", "Sales and codes", #offers > 0 and table.concat(offers, ", ")
+                    or "None right now", colors.yellow },
                 -- FoxyOS 15: the store's address on the web.
-                { "shopsite", state.shop_site and ("Web: " .. state.shop_site.domain)
-                    or "Put it on the web  >", colors.lime },
+                { "shopsite", "On the web", state.shop_site and state.shop_site.domain
+                    or "Get an address", colors.lime },
                 -- FoxyOS 17: a phone number customers can call.
-                { "phone", state.phone and ("Phone: " .. state.phone)
-                    or "Get a phone number", colors.green },
+                { "phone", "Phone", state.phone or "Get a number", colors.green },
             }
-            -- Two rows apart when there is room for all of them, one when not.
-            local gap = (height - 5) >= #entries * 2 and 2 or 1
-            for index, entry in ipairs(entries) do
-                local y = 3 + (index - 1) * gap + 1
-                if y <= height - 2 then
-                    scene:button(entry[1], 2, y, width - 2, 1,
-                        ui.truncate(entry[2], width - 4), {
-                            background = entry[3],
-                            foreground = (entry[1] == "open"
-                                and settings.open == false or entry[1] == "color"
-                                or entry[1] == "shopsite" or entry[1] == "phone")
-                                and colors.black or colors.white })
-                end
-            end
+            scene:list({ items = entries, top = 5, bottom = bottom, pitch = 3, gap = 1,
+                state = list, draw = function(entry, _, y, room)
+                    scene:row(entry[1], 2, y, room - 2, { title = entry[2], detail = entry[3],
+                        mark = entry[4], right = "\16" })
+                end })
             ui.tabBar(scene, target, COMPANY_TABS, "store", ACCENT)
             local action = scene:wait()
             if action == "home" or action == "__terminate" then return "home" end
             if action and action:match("^tab:") then return action end
             local change
+            -- What the Bank said, in the form it was sent from.
+            local function setup(fields)
+                fields.company_id = company.company_id
+                local saved, saveError = ask("COMPANY_SHOP_SETUP", fields)
+                return not saved and (saveError or "The Bank is not answering") or nil
+            end
             if action == "open" then
                 change = { open = not settings.open }
-            elseif action == "color" then
-                local following = 1
+            elseif action == "look" then
+                local shades = {}
                 for index, name in ipairs(STORE_COLORS) do
-                    if name == settings.color then
-                        following = index % #STORE_COLORS + 1
-                    end
+                    shades[index] = { id = name, color = colors[name], label = (name:gsub("%u",
+                        function(letter) return " " .. letter:lower() end)
+                        :gsub("^%l", string.upper)) }
                 end
-                change = { color = STORE_COLORS[following] }
-            elseif action == "tagline" then
-                local typed = ui.input(target, "Tagline", {
-                    hint = "One line under the name", mode = "text",
-                    initial = settings.tagline, maxLength = 40,
-                    allowSpace = true, minLength = 0 })
-                if typed then change = { tagline = typed } end
-            elseif action == "delivery" then
-                change = { home = not settings.home }
-            elseif action == "fee" then
-                local typed = ui.input(target, "Delivery fee", {
-                    hint = "Added to every home delivery", mode = "number",
-                    maxLength = 4, initial = plain(settings.fee) })
-                if typed then change = { fee = tonumber(typed) or 0 } end
+                ui.form(target, { title = "How it looks", submit = "Save", fields = {
+                    { id = "color", label = "Colour", kind = "choice", options = shades,
+                        value = settings.color },
+                    { id = "tagline", label = "Tagline", maxLength = 40, lines = 2,
+                        optional = true, placeholder = "Under the name",
+                        value = settings.tagline } },
+                    start = "tagline", check = function(values)
+                        return setup({ color = values.color, tagline = values.tagline })
+                    end })
+            elseif action == "rules" then
+                local hours = tostring(state.store.confirm_hours or 2)
+                ui.form(target, { title = "Delivery and returns", submit = "Save", fields = {
+                    { id = "home", label = "Deliver to homes", kind = "switch",
+                        value = settings.home == true },
+                    { id = "fee", label = "Delivery fee", kind = "number", maxLength = 4,
+                        value = plain(settings.fee), when = function(values)
+                            return values.home end },
+                    { id = "days", label = "Days to return it", kind = "integer",
+                        maxLength = 2, value = plain(settings.return_days or 5) },
+                    { id = "cancel", label = "Cancel within " .. hours .. "h", kind = "switch",
+                        value = settings.cancel == true } },
+                    check = function(values)
+                        return setup({ home = values.home, fee = tonumber(values.fee) or 0,
+                            return_days = tonumber(values.days) or 0,
+                            cancel = values.cancel })
+                    end })
             elseif action == "points" then
                 pointsPage(company)
             elseif action == "deals" then
@@ -614,19 +596,6 @@ return function(api)
                 else
                     failed("No number", phoneError)
                 end
-            elseif action == "cancel" then
-                if settings.cancel or ui.confirm(target, "Let buyers cancel?",
-                    "For " .. tostring(state.store.confirm_hours or 2)
-                        .. " in-game hours after ordering. The money waits"
-                        .. " until then.", "Turn on", "Back") then
-                    change = { cancel = not settings.cancel }
-                end
-            elseif action == "returns" then
-                local typed = ui.input(target, "Return window", {
-                    hint = "Days after arriving. 5 at least", mode = "integer",
-                    maxLength = 2,
-                    initial = plain(settings.return_days or 5) })
-                if typed then change = { return_days = tonumber(typed) or 0 } end
             end
             if change then
                 change.company_id = company.company_id
@@ -654,49 +623,50 @@ return function(api)
         end
         local used = tostring(code.uses or 0)
         if (code.max_uses or 0) > 0 then used = used .. "/" .. code.max_uses end
-        parts[#parts + 1] = "used " .. used
-        return table.concat(parts, " ")
+        return table.concat(parts, " ") .. ", used " .. used
     end
 
     local function newCode(company)
-        local typed = ui.input(target, "New code", {
-            hint = "3-12 letters and numbers", mode = "text", maxLength = 12,
-            minLength = 3 })
-        if not typed then return end
-        local kind = choose("What does it do?", string.upper(typed), {
-            option("A percentage off", "percent"),
-            option("An amount off", "amount"),
-            option("Free delivery only", "free") }, labelOf)
-        if not kind then return end
-        local fields = { company_id = company.company_id, code = typed }
-        if kind.id == "percent" then
-            local percent = ui.input(target, "Percent off", {
-                hint = "1 to 100", mode = "integer", maxLength = 3 })
-            if not percent then return end
-            fields.percent = tonumber(percent)
-        elseif kind.id == "amount" then
-            local amount = ui.input(target, "Amount off", {
-                hint = "Taken off the basket", mode = "number", maxLength = 7 })
-            if not amount then return end
-            fields.amount = tonumber(amount)
+        local function kindIs(...)
+            local wanted = { ... }
+            return function(values)
+                for _, kind in ipairs(wanted) do if values.kind == kind then return true end end
+                return false
+            end
         end
-        fields.free_shipping = kind.id == "free" or ui.confirm(target,
-            "Free delivery too?", "Home delivery costs nothing with this code.",
-            "Yes", "No")
-        local uses = ui.input(target, "How many uses?", {
-            hint = "0 for no limit", mode = "integer", maxLength = 5,
-            initial = "0" })
-        if not uses then return end
-        fields.max_uses = tonumber(uses) or 0
-        local made, err = ask("COMPANY_SHOP_CODE", fields)
-        if not made then return failed("Not added", err) end
-        ui.message(target, "success", "Code added", string.upper(typed), 1.2)
+        local filled = ui.form(target, { title = "New code", hint = "Typed at checkout",
+            submit = "Add it", fields = {
+                { id = "code", label = "Code", placeholder = "3 to 12, like SPRING",
+                    maxLength = 12, minLength = 3 },
+                { id = "kind", label = "What it takes off", kind = "choice", options = {
+                    { id = "percent", label = "%" }, { id = "amount", label = "Amount" },
+                    { id = "free", label = "Delivery" } } },
+                { id = "percent", label = "Percent", kind = "integer", maxLength = 3,
+                    when = kindIs("percent") },
+                { id = "amount", label = "Amount", kind = "number", maxLength = 7,
+                    when = kindIs("amount") },
+                { id = "ship", label = "Free delivery too", kind = "switch",
+                    when = kindIs("percent", "amount") },
+                { id = "uses", label = "How many uses", kind = "integer", maxLength = 5,
+                    optional = true, placeholder = "No limit" },
+            }, check = function(values)
+                local made, err = ask("COMPANY_SHOP_CODE", { company_id = company.company_id,
+                    code = values.code,
+                    percent = values.kind == "percent" and tonumber(values.percent) or nil,
+                    amount = values.kind == "amount" and tonumber(values.amount) or nil,
+                    free_shipping = values.kind == "free" or values.ship == true,
+                    max_uses = tonumber(values.uses) or 0 })
+                if not made then return err or "The Bank is not answering" end
+            end })
+        if filled then
+            ui.message(target, "success", "Code added", string.upper(filled.code), 1.2)
+        end
     end
 
     local function editCode(company, code)
         local chosen = choose(code.code, describeCode(code), {
             option(code.active and "Switch it off" or "Switch it on", "toggle"),
-            option("Remove it", "remove") }, labelOf)
+            option("Remove it", "remove", nil, nil, true) }, labelOf)
         if not chosen then return end
         if chosen.id == "remove" and not ui.confirm(target, "Remove it?",
             code.code .. " stops working at checkout.", "Remove", "Keep") then
@@ -708,7 +678,7 @@ return function(api)
     end
 
     function discountsPage(company)
-        local page = 1
+        local list = { offset = 0 }
         while running() do
             local state, err = ask("COMPANY_STATE",
                 { company_id = company.company_id })
@@ -718,97 +688,61 @@ return function(api)
             for _, code in pairs(settings.codes or {}) do codes[#codes + 1] = code end
             table.sort(codes, function(a, b) return a.code < b.code end)
             local width, height = target.getSize()
-            local bottom = type(ui.contentBottom) == "function"
-                and ui.contentBottom(target) or height - 2
-            local per = math.max(1, bottom - 9)
-            local pages = math.max(1, math.ceil(#codes / per))
-            page = math.max(1, math.min(page, pages))
             ui.clear(target)
-            ui.header(target, "Discounts", ui.truncate(((settings.sale or 0) > 0
-                and (settings.sale .. "% sale, ") or "") .. #codes
-                .. (#codes == 1 and " code" or " codes"), width - 3),
-                util.formatClock())
+            ui.header(target, "Offers", #codes .. (#codes == 1 and " code"
+                or " codes"), util.formatClock())
             local scene = ui.scene(target)
+            scene:action("add", "+ Code", { background = ACCENT, foreground = colors.black })
             local onSale = (settings.sale or 0) > 0
-            scene:button("sale", 2, 4, width - 2, 1, ui.truncate(onSale
-                and ("Sale: " .. settings.sale .. "% off all")
-                or "Sale: none", width - 4),
-                { background = onSale and ACCENT or ui.theme.panel,
-                  foreground = onSale and colors.black or colors.white })
-            local shipLabel = "Free delivery: off"
-            if settings.free_shipping then
-                shipLabel = (settings.free_over or 0) > 0 and ("Free delivery over "
-                    .. money(settings.free_over)) or "Free delivery: always"
-            end
-            scene:button("ship", 2, 6, width - 2, 1, ui.truncate(shipLabel, width - 4),
-                { background = settings.free_shipping and ACCENT or ui.theme.panel,
-                  foreground = settings.free_shipping and colors.black
-                    or colors.white })
-            scene:button("add", 2, 8, pages > 1 and width - 12 or width - 2, 1,
-                "+ New code", { background = ui.theme.accentDark })
-            if pages > 1 then
-                scene:button("prev", width - 9, 8, 4, 1, "<",
-                    { background = ui.theme.panel, disabled = page <= 1 })
-                scene:button("next", width - 4, 8, 4, 1, ">",
-                    { background = ui.theme.panel, disabled = page >= pages })
-            end
+            local ship = not settings.free_shipping and "no free delivery"
+                or (settings.free_over or 0) > 0 and ("free delivery "
+                    .. money(settings.free_over) .. "+") or "free delivery"
+            scene:row("sale", 2, 5, width - 2, { title = onSale and (settings.sale
+                .. "% off everything") or "No sale on", detail = string.upper(ship:sub(1, 1))
+                .. ship:sub(2), right = "\16", mark = (onSale or settings.free_shipping)
+                    and ui.theme.success or ui.theme.muted })
+            scene:list({ items = codes, top = 8, bottom = height - 2, pitch = 3, gap = 1,
+                state = list, draw = function(code, index, y, room)
+                    scene:row("code:" .. index, 2, y, room - 2, { title = code.code,
+                        detail = describeCode(code), right = code.active and "On" or "Off",
+                        rightInk = code.active and ui.theme.success or ui.theme.muted,
+                        ink = not code.active and ui.theme.muted or nil,
+                        mark = code.active and ACCENT or ui.theme.muted })
+                end })
             if #codes == 0 then
-                ui.wrappedText(target, 2, 10, "No codes yet. A code is typed"
-                    .. " at checkout in the Shop app or at your pickup"
-                    .. " points: a percentage or an amount off, or free"
-                    .. " delivery. The sale counts at both.", width - 2,
-                    math.max(1, bottom - 9), ui.theme.muted)
+                ui.empty(target, 8, height - 2, "No codes yet", "Typed at checkout, a code takes"
+                    .. " some off, or delivers free.")
             end
-            for slot = 1, per do
-                local index = (page - 1) * per + slot
-                local code = codes[index]
-                if not code then break end
-                scene:button("code:" .. index, 2, 9 + slot, width - 2, 1,
-                    ui.truncate(code.code .. "  " .. (code.active
-                        and describeCode(code) or "off"), width - 4),
-                    { background = code.active and ui.theme.panel
-                        or ui.theme.background, foreground = code.active
-                        and colors.white or ui.theme.muted })
-            end
-            scene:button("back", 1, height, 9, 1, "< Store", { background = ui.theme.panel })
+            backButton(scene, "< Store")
             local action = scene:wait()
             if action == "__terminate" then return "home" end
             if action == "back" then return nil end
-            local change
             if action == "sale" then
-                local typed = ui.input(target, "Sale", {
-                    hint = "Percent off everything. 0 ends it", mode = "integer",
-                    maxLength = 2, initial = plain(settings.sale) })
-                if typed then change = { sale = tonumber(typed) or 0 } end
-            elseif action == "ship" then
-                local chosen = choose("Free delivery", "On home deliveries", {
-                    option("Off", "off"), option("Always", "always"),
-                    option("Over an amount", "over") }, labelOf)
-                if chosen and chosen.id == "over" then
-                    local typed = ui.input(target, "Free over", {
-                        hint = "What is paid, after discounts", mode = "number",
-                        maxLength = 7, initial = plain(settings.free_over) })
-                    if typed then
-                        change = { free_shipping = true,
-                            free_over = tonumber(typed) or 0 }
-                    end
-                elseif chosen then
-                    change = { free_shipping = chosen.id == "always", free_over = 0 }
-                end
+                ui.form(target, { title = "Sale", hint = "On everything you sell",
+                    submit = "Save", fields = {
+                        { id = "sale", label = "Percent off", kind = "integer", maxLength = 2,
+                            placeholder = "0 for no sale", optional = true,
+                            value = onSale and plain(settings.sale) or nil },
+                        { id = "ship", label = "Free delivery", kind = "choice", options = {
+                            { id = "off", label = "Off" }, { id = "always", label = "Always" },
+                            { id = "over", label = "Over" } },
+                            value = not settings.free_shipping and "off"
+                                or (settings.free_over or 0) > 0 and "over" or "always" },
+                        { id = "over", label = "Free from", kind = "number", maxLength = 7,
+                            value = (settings.free_over or 0) > 0 and plain(settings.free_over)
+                                or nil, when = function(values) return values.ship == "over" end },
+                    }, check = function(values)
+                        local saved, saveError = ask("COMPANY_SHOP_SETUP", {
+                            company_id = company.company_id, sale = tonumber(values.sale) or 0,
+                            free_shipping = values.ship ~= "off",
+                            free_over = values.ship == "over" and tonumber(values.over) or 0 })
+                        if not saved then return saveError or "The Bank is not answering" end
+                    end })
             elseif action == "add" then
                 newCode(company)
-            elseif action == "prev" then
-                page = page - 1
-            elseif action == "next" then
-                page = page + 1
             else
                 local index = tonumber(action and action:match("^code:(%d+)$"))
                 if index and codes[index] then editCode(company, codes[index]) end
-            end
-            if change then
-                change.company_id = company.company_id
-                local saved, saveError = ask("COMPANY_SHOP_SETUP", change)
-                if not saved then failed("Not changed", saveError) end
             end
         end
         return "home"
@@ -929,74 +863,90 @@ return function(api)
         local width, height = screen.getSize()
         local mode, data = desk.view.mode, desk.view.data or {}
         local frame = desk.view.frame or 0
-        local compact = width < 24 or height < 11
-        local white, dark = colors.white, colors.black
+        local white, dark, quiet = ui.theme.ink, ui.theme.background, ui.theme.muted
         ui.clear(screen, dark)
+        local middle = math.max(1, math.floor(height / 2))
         local function title(text, color)
-            ui.fill(screen, 1, 1, width, math.min(2, height), color)
-            ui.center(screen, 1, ui.truncate(text, math.max(1, width - 2)), dark, color)
+            ui.fill(screen, 1, 1, width, math.min(height >= 11 and 3 or 1, height), color)
+            ui.center(screen, height >= 11 and 2 or 1, ui.truncate(text,
+                math.max(1, width - 2)), dark, color)
         end
         if mode == "idle" then
-            title("WELCOME", ACCENT)
-            ui.center(screen, compact and 4 or 5, ui.truncate(desk.name,
-                math.max(1, width - 2)), white, dark)
-            ui.center(screen, compact and 6 or 7, compact and "Ready"
-                or "Ready when you are", colors.lightGray, dark)
-            local pulse = math.max(2, math.min(width - 2, 2 + frame % math.max(2, width - 3)))
-            ui.fill(screen, math.floor((width - pulse) / 2) + 1,
-                math.min(height, compact and 8 or 9), pulse, 1, ACCENT)
+            -- The name as large as it goes, on a band that breathes.
+            local band = height >= 11 and 6 or 3
+            local top = math.max(1, middle - math.floor(band / 2) - 1)
+            ui.fill(screen, 1, top, width, math.min(band, height), ACCENT)
+            ui.centerBig(screen, top + math.floor((band - 2) / 2), desk.name, dark, ACCENT)
+            if top + band + 1 <= height then
+                ui.center(screen, top + band + 1, ui.truncate("Welcome", width), white, dark)
+            end
+            local dots = math.min(5, math.floor(width / 3))
+            if top + band + 3 <= height then
+                for dot = 1, dots do
+                    ui.text(screen, math.floor(width / 2) - dots + dot * 2, top + band + 3, "\7",
+                        dot == frame % dots + 1 and ACCENT or quiet, dark)
+                end
+            end
         elseif mode == "cart" then
-            title(data.kind == "subscription" and string.upper("Paid "
-                .. every(data.every_days)) or "Your order", ACCENT)
+            title(data.kind == "subscription" and ("Paid " .. every(data.every_days))
+                or "Your order", ACCENT)
             local items = data.items or {}
-            local rows = math.max(1, height - 5)
-            local row = 3
+            local first = height >= 11 and 5 or 2
+            local foot = height >= 11 and 4 or 2
+            local rows = math.max(1, height - foot - first + 1)
+            local row = first
             for index = math.max(1, #items - rows + 1), #items do
                 local item = items[index]
                 local price = money(item.price * item.quantity)
                 local priceX = math.max(3, width - #price)
                 ui.text(screen, 2, row, ui.truncate(item.quantity .. "x " .. item.name,
                     math.max(1, priceX - 3)), white, dark)
-                ui.text(screen, priceX, row, price, white, dark)
+                ui.text(screen, priceX, row, price, quiet, dark)
                 row = row + 1
             end
             local total = money(data.total or 0)
-            ui.fill(screen, 1, height - 1, width, 2, colors.gray)
-            ui.text(screen, 2, height, "Total", white, colors.gray)
-            ui.text(screen, math.max(2, width - #total), height, total,
-                colors.lime, colors.gray)
+            if height >= 11 and ui.bigWidth(ui.amount(data.total or 0, currency)) <= width - 9 then
+                local big = ui.amount(data.total or 0, currency)
+                ui.fill(screen, 1, height - 3, width, 4, ui.theme.panel)
+                ui.text(screen, 2, height - 2, "Total", quiet, ui.theme.panel)
+                ui.big(screen, width - ui.bigWidth(big), height - 2, big, white)
+            else
+                ui.fill(screen, 1, height, width, 1, ui.theme.panel)
+                ui.text(screen, 2, height, "Total", white, ui.theme.panel)
+                ui.text(screen, math.max(2, width - #total), height, total,
+                    ui.theme.success, ui.theme.panel)
+            end
         elseif mode == "nearby" then
             title("Foxy Pay", ACCENT)
-            ui.center(screen, 4, money(data.amount or 0), white, dark)
-            ui.center(screen, compact and 6 or 7, data.name
-                and ui.truncate(data.name, width - 2) or "Looking", ACCENT, dark)
-            ui.center(screen, compact and 8 or 9, "Check your Pocket"
-                .. string.rep(".", frame % 4), colors.lightGray, dark)
+            local y = ui.centerBig(screen, math.max(3, middle - 2), ui.amount(data.amount or 0,
+                currency), white, dark)
+            ui.center(screen, math.min(height, y + 1), ui.truncate(data.name or "Come closer",
+                width - 2), ACCENT, dark)
+            if y + 2 <= height then
+                ui.center(screen, y + 2, ui.truncate("Check your Pocket", width), quiet, dark)
+            end
         elseif mode == "code" then
-            title("Pay with your bank", ACCENT)
-            ui.center(screen, 3, money(data.amount or 0)
-                .. (data.kind == "subscription" and string.upper(per(data.every_days))
-                    or ""), white, dark)
+            title("Type this in your bank", ACCENT)
             local code = tostring(data.code or "------")
-            ui.fill(screen, 2, compact and 4 or 5, width - 2, compact and 2 or 3, white)
-            ui.center(screen, compact and 5 or 6, code:sub(1, 3) .. " " .. code:sub(4, 6),
-                dark, white)
-            ui.center(screen, compact and 7 or 9, data.left or "", colors.lightGray, dark)
+            local y = ui.centerBig(screen, math.max(3, middle - 2), code, white, dark)
+            ui.center(screen, math.min(height, y + 1), money(data.amount or 0)
+                .. (data.kind == "subscription" and per(data.every_days) or ""), ACCENT, dark)
+            if y + 2 <= height then
+                ui.center(screen, y + 2, data.left or "", quiet, dark)
+            end
         elseif mode == "paid" then
-            ui.fill(screen, 1, 1, width, height, colors.lime)
-            ui.center(screen, math.max(2, math.floor(height / 2) - 1),
-                data.kind == "subscription" and "Active" or "Paid", dark, colors.lime)
-            ui.center(screen, math.max(3, math.floor(height / 2) + 1),
-                money(data.amount or 0), dark, colors.lime)
-            if height >= 8 then
-                ui.center(screen, height - 1, ui.truncate("Thank you"
-                    .. (data.payer and (", " .. data.payer) or ""), width - 2),
-                    dark, colors.lime)
+            ui.fill(screen, 1, 1, width, height, ui.theme.success)
+            local y = ui.centerBig(screen, math.max(1, middle - 2), ui.amount(data.amount or 0,
+                currency), dark, ui.theme.success)
+            ui.center(screen, math.min(height, y + 1), data.kind == "subscription"
+                and "Active" or "Paid", dark, ui.theme.success)
+            if height >= 8 and y + 2 <= height then
+                ui.center(screen, y + 2, ui.truncate("Thank you" .. (data.payer
+                    and (", " .. data.payer) or ""), width - 2), dark, ui.theme.success)
             end
         else
-            title("Not charged", colors.red)
-            ui.center(screen, math.max(3, math.floor(height / 2)), "Nothing paid",
-                white, dark)
+            title("Not charged", ui.theme.danger)
+            ui.center(screen, math.max(3, middle), "Nothing paid", white, dark)
         end
     end
 
@@ -1026,13 +976,16 @@ return function(api)
         till.show(desk, "paid", { amount = amount, payer = payer, kind = kind })
         local width, height = target.getSize()
         for step = 1, 4 do
-            ui.clear(target, colors.lime)
-            ui.center(target, math.floor(height / 2) - 1, step % 2 == 1 and "Paid"
-                or "Paid!", colors.black, colors.lime)
-            ui.center(target, math.floor(height / 2) + 1, money(amount),
-                colors.black, colors.lime)
-            ui.center(target, math.floor(height / 2) + 3, ui.truncate(payer
-                or "Customer", width - 2), colors.black, colors.lime)
+            ui.clear(target, ui.theme.success)
+            local y = ui.centerBig(target, math.floor(height / 2) - 2, ui.amount(amount, currency),
+                colors.black, ui.theme.success)
+            ui.center(target, y + 1, kind == "subscription" and "Active" or "Paid",
+                colors.black, ui.theme.success)
+            ui.center(target, y + 2, ui.truncate(payer or "Customer", width - 2),
+                colors.black, ui.theme.success)
+            if step % 2 == 0 then
+                ui.center(target, y + 4, "\3", colors.black, ui.theme.success)
+            end
             sleep(0.15)
         end
         ui.message(target, "success", kind == "subscription" and "Subscription on"
@@ -1060,27 +1013,18 @@ return function(api)
     function till.waitOffer(desk, offer, amount, kind)
         local frame = 0
         while running() do
-            local width, height = target.getSize()
             local waiting = offer.status == "offered" or offer.status == "claiming"
                 or offer.status == "claimed"
-            ui.clear(target)
-            ui.header(target, "Foxy Pay", money(amount), util.formatClock())
-            ui.center(target, 6, offer.portable and "Sent to" or "Offered to",
-                ui.theme.muted)
-            ui.center(target, 8, ui.truncate(offer.target_name
-                or (offer.status == "nobody_nearby" and "Nobody nearby" or "Looking"),
-                width - 2), offer.target_name and ui.theme.ink or colors.orange)
-            if offer.distance then
-                ui.center(target, 9, offer.distance .. " blocks away", ui.theme.muted)
-            end
-            ui.center(target, 12, waiting and ("Waiting for their Pocket"
-                .. string.rep(".", frame % 4)) or "Ask them to come closer",
-                ui.theme.accent)
             desk.view.frame = frame
             till.show(desk, "nearby", { amount = amount, name = offer.target_name })
-            local scene = ui.scene(target)
-            scene:button("cancel", 2, height - 2, width - 2, 2, "Cancel",
-                { background = ui.theme.danger })
+            local scene = ui.callout(target, { color = offer.target_name and ACCENT
+                or ui.theme.warning, big = ui.amount(amount, currency), frame = frame,
+                kicker = offer.portable and "Sent to" or "Offered to",
+                title = offer.target_name or (offer.status == "nobody_nearby"
+                    and "Nobody nearby" or "Looking"),
+                body = waiting and ("Waiting for their Pocket" .. (offer.distance and (", "
+                    .. offer.distance .. " blocks away") or "")) or "Ask them to come closer.",
+                no = { "cancel", "Cancel" } })
             local action = scene:wait({ tickRate = 0.6, flash = false })
             frame = frame + 1
             if action == "cancel" or action == "__terminate" then
@@ -1116,23 +1060,16 @@ return function(api)
             and math.max(0, created.expires_at - util.nowMs()) or 300000)
         local frame = 0
         while running() do
-            local width, height = target.getSize()
             local seconds = math.max(0, math.floor((deadline - util.nowMs()) / 1000))
-            local left = string.format("%d:%02d LEFT", math.floor(seconds / 60), seconds % 60)
-            ui.clear(target)
-            ui.header(target, "Pay code", money(created.amount), util.formatClock())
-            ui.fill(target, 3, 6, width - 4, 5, colors.white)
-            ui.center(target, 7, "Type in your bank", colors.gray, colors.white)
-            ui.center(target, 9, created.code:sub(1, 3) .. " " .. created.code:sub(4, 6),
-                colors.black, colors.white)
-            ui.center(target, 12, left, ui.theme.muted)
-            ui.center(target, 13, "Waiting" .. string.rep(".", frame % 4), ui.theme.accent)
+            local left = string.format("%d:%02d left", math.floor(seconds / 60), seconds % 60)
             desk.view.frame = frame
             till.show(desk, "code", { amount = created.amount, code = created.code,
                 kind = kind, every_days = created.every_days, left = left })
-            local scene = ui.scene(target)
-            scene:button("cancel", 2, height - 2, width - 2, 2, "Cancel code",
-                { background = ui.theme.danger })
+            local scene = ui.callout(target, { color = ACCENT, big = created.code,
+                kicker = "Typed in their bank", title = money(created.amount)
+                    .. (kind == "subscription" and per(created.every_days) or ""),
+                body = "Waiting" .. string.rep(".", frame % 4) .. string.rep(" ", 3 - frame % 4)
+                    .. "  " .. left, no = { "cancel", "Cancel the code" } })
             local action = scene:wait({ tickRate = 0.6, flash = false })
             frame = frame + 1
             if action == "cancel" or action == "__terminate" then
@@ -1172,8 +1109,8 @@ return function(api)
             return till.waitOffer(desk, sent.offer, total, kind)
         end
         local how = choose("Charge " .. money(total), till.describe(items), {
-            option("Foxy Pay: nearest Pocket", "nearby"),
-            option("Pay code: another bank", "code"),
+            option("Foxy Pay", "nearby", "The nearest Pocket", colors.orange),
+            option("Another bank", "code", "They type a pay code"),
         }, labelOf)
         if not how then return end
         if how.id == "nearby" then
@@ -1203,21 +1140,14 @@ return function(api)
         if not created then return failed("Cannot look", err) end
         local offer, frame = created.offer, 0
         while running() do
-            local width, height = target.getSize()
-            ui.clear(target)
-            ui.header(target, "Find customer", desk.name, util.formatClock())
-            if offer.status == "claimed" then
-                ui.center(target, 7, "Ready", ui.theme.success)
-            elseif offer.target_name then
-                ui.center(target, 7, "Asking" .. string.rep(".", frame % 4), ui.theme.accent)
-            else
-                ui.center(target, 7, "Nobody nearby", colors.orange)
-            end
-            ui.center(target, 9, ui.truncate(offer.target_name or "Ask them to come closer",
-                width - 2), ui.theme.ink)
-            local scene = ui.scene(target)
-            scene:button("cancel", 2, height - 2, width - 2, 2, "Cancel",
-                { background = ui.theme.danger })
+            local ready = offer.status == "claimed"
+            local scene = ui.callout(target, { color = ready and ui.theme.success
+                or offer.target_name and ui.avatarColor(offer.target_name) or ui.theme.warning,
+                name = offer.target_name or "?", frame = not ready and frame or nil,
+                kicker = ready and "Ready" or offer.target_name and "Asking" or "Looking",
+                title = offer.target_name or "Nobody nearby", body = offer.target_name
+                    and "They say yes on their Pocket, and you ring them up."
+                    or "Ask them to come closer.", no = { "cancel", "Cancel" } })
             local action = scene:wait({ tickRate = 0.6, flash = false })
             frame = frame + 1
             if action == "cancel" or action == "__terminate" then
@@ -1240,12 +1170,14 @@ return function(api)
     function till.tools(desk)
         while running() do
             local items = {
-                option("Verify a MyID", "myid"),
-                option("Customer screens: " .. #desk.screens, "screens"),
-                option("Custom amount", "custom"),
+                option("Another amount", "custom", "Not on the list"),
+                option("Check a MyID", "myid", "Is it really them?", colors.lime),
+                option("Customer screens", "screens", #desk.screens > 0 and (#desk.screens
+                    .. " on") or "A colour monitor", colors.purple),
             }
             -- FoxyOS 14: from a Sell tab, Till mode is one tap away.
-            if not desk.mode then table.insert(items, 1, option("Till mode", "tillmode")) end
+            if not desk.mode then table.insert(items, option("Till mode", "tillmode",
+                "Full screen, for a counter", colors.yellow)) end
             local item = choose("Till", desk.name, items, labelOf)
             if not item then return end
             if item.id == "tillmode" then return "tillmode" end
@@ -1270,12 +1202,17 @@ return function(api)
 
     -- An amount typed in, sold once or daily.
     function till.custom(desk)
-        local text = ui.input(target, "Custom amount", { hint = "What to charge",
-            mode = "number", maxLength = 10 })
-        local amount = util.roundMoney(tonumber(text))
-        if not amount or amount <= 0 then return end
-        local daily = not ui.confirm(target, "Paid how?", "Once, or every day?",
-            "Once", "Daily")
+        local filled = ui.form(target, { title = "Another amount", submit = "Add it", fields = {
+            { id = "amount", label = "Amount", kind = "number", maxLength = 10 },
+            { id = "kind", label = "Paid", kind = "choice", options = {
+                { id = "one_time", label = "Once" }, { id = "subscription", label = "Daily" } } } },
+            check = function(values)
+                local typed = util.roundMoney(tonumber(values.amount))
+                if not typed or typed <= 0 then return "More than nothing", "amount" end
+            end })
+        if not filled then return end
+        local amount = util.roundMoney(tonumber(filled.amount))
+        local daily = filled.kind == "subscription"
         till.custom_count = (till.custom_count or 0) + 1
         till.add(desk, { item_id = "custom:" .. till.custom_count,
             name = daily and "Daily amount" or "Amount", price = amount,
@@ -1284,32 +1221,35 @@ return function(api)
 
     -- The basket on its own, for a narrow screen.
     function till.basketSheet(desk)
+        local state = { offset = 0 }
         while running() do
             local items, total, kind, days = till.basket(desk)
             local width, height = target.getSize()
             ui.clear(target)
-            ui.header(target, "Basket", ui.truncate(#items .. " lines  " .. money(total)
-                .. (kind == "subscription" and per(days) or ""), width - 3),
-                util.formatClock())
+            ui.header(target, "Basket", kind == "subscription" and ("Paid " .. every(days))
+                or "Paid once", util.formatClock())
             local scene = ui.scene(target)
-            local rows = height - 9
-            for index, item in ipairs(items) do
-                if index > rows then break end
-                local y = 3 + index
-                ui.text(target, 2, y, ui.truncate(item.quantity .. "x " .. item.name,
-                    width - 18), ui.theme.ink)
-                ui.text(target, width - 15, y, ui.truncate(money(item.price
-                    * item.quantity), 8), ui.theme.muted)
-                scene:button("less:" .. index, width - 6, y, 3, 1, "-",
-                    { background = ui.theme.panel })
-                scene:button("more:" .. index, width - 3, y, 3, 1, "+",
-                    { background = ACCENT, foreground = colors.black })
+            scene:list({ items = items, top = 5, bottom = height - 6, pitch = 2, gap = 1,
+                state = state, draw = function(item, index, y, room)
+                    ui.text(target, 2, y, ui.truncate(item.name, room - 12), ui.theme.ink)
+                    local count = tostring(item.quantity)
+                    scene:button("less:" .. index, room - 9, y, 3, 1, "-",
+                        { background = ui.theme.panel })
+                    ui.text(target, room - 4 - #count, y, count, ui.theme.ink)
+                    scene:button("more:" .. index, room - 3, y, 3, 1, "+",
+                        { background = ACCENT, foreground = colors.black })
+                end })
+            if #items == 0 then
+                ui.empty(target, 5, height - 6, "The basket is empty", "Tap what they are buying.")
             end
-            if #items == 0 then ui.center(target, 6, "Empty", ui.theme.muted) end
-            scene:button("clear", 2, height - 3, 9, 1, "Clear",
-                { background = ui.theme.danger, disabled = #items == 0 })
-            scene:button("back", 2, height - 1, width - 2, 1, "Done",
-                { background = ui.theme.panel })
+            local sum = ui.amount(total, currency)
+            ui.text(target, 2, height - 4, "Total", ui.theme.muted)
+            ui.big(target, width - ui.bigWidth(sum), height - 4, sum, ui.theme.ink)
+            scene:button("clear", 2, height - 1, 9, 2, "Clear",
+                { background = ui.theme.panel, foreground = ui.theme.danger,
+                    disabled = #items == 0 })
+            scene:button("back", 12, height - 1, width - 12, 2, "Done",
+                { background = ACCENT, foreground = colors.black })
             local action = scene:wait()
             if action == "back" or action == "__terminate" then return end
             if action == "clear" and ui.confirm(target, "Clear basket?",
@@ -1330,7 +1270,7 @@ return function(api)
     end
 
     local CATEGORIES = { { "favorites", "Favs" }, { "items", "Items" },
-        { "subs", "Daily" } }
+        { "subs", "Subs" } }
 
     -- The tab itself.
     -- Leaving Till mode is the owner's to do: it asks for the PIN, so a
@@ -1353,17 +1293,14 @@ return function(api)
         while running() and not desk do
             local width = target.getSize()
             ui.clear(target)
-            ui.header(target, ui.truncate(company.name, width - 9),
-                tillMode and "Till mode" or "Sell", util.formatClock())
-            ui.wrappedText(target, 2, 5, "This Pocket cannot be a till yet: "
-                .. tostring(err or "the Bank is not answering")
-                .. ". The Bank Server needs FoxyOS 13 or newer.", width - 2, 6,
-                ui.theme.muted)
+            local _, height = target.getSize()
+            ui.header(target, company.name, tillMode and "Till mode" or "Sell",
+                util.formatClock())
             local scene = ui.scene(target)
+            ui.empty(target, 5, height - 3, "Not a till yet", tostring(err
+                or "The Bank is not answering") .. ". The Bank Server needs FoxyOS 13 or newer.")
             if tillMode then
-                local _, height = target.getSize()
-                scene:button("back", 1, height, 8, 1, "< Back",
-                    { background = ui.theme.panel })
+                backButton(scene)
             else
                 ui.tabBar(scene, target, COMPANY_TABS, "sell", ACCENT)
             end
@@ -1389,135 +1326,159 @@ return function(api)
             local shelf = till.shelf(desk)
             local bottom = tillMode and height or ui.contentBottom(target)
             ui.clear(target)
-            ui.header(target, ui.truncate(desk.name, width - 9), desk.customer
+            ui.header(target, desk.name, desk.customer
                 and ("For " .. tostring(desk.customer.target_name))
-                or tillMode and "Till Mode"
-                or ("Till  " .. #desk.screens .. " screens"), util.formatClock())
+                or tillMode and "Till mode"
+                or #desk.screens > 0 and (#desk.screens .. (#desk.screens == 1
+                    and " customer screen" or " customer screens")) or "Till",
+                util.formatClock())
             local scene = ui.scene(target)
             if tillMode then
-                scene:button("exit", width - 6, 2, 6, 1, "Exit",
-                    { background = ui.theme.panel })
+                scene:action("exit", "Exit", { background = ui.theme.panel,
+                    foreground = ui.theme.ink })
+            else
+                scene:action("tools", "More", { background = ui.theme.panel,
+                    foreground = ui.theme.ink })
             end
 
             -- The receipt: a column on a wide screen, a bar on a narrow one.
             local shelfX, shelfWidth = 2, width - 2
+            local sum = ui.amount(total, currency)
             if wide then
-                local receiptWidth = math.max(18, math.min(22, math.floor(width * 0.4)))
-                shelfX, shelfWidth = receiptWidth + 3, width - receiptWidth - 3
-                ui.fill(target, 1, 4, receiptWidth + 1, bottom - 3, ui.theme.panel)
-                ui.text(target, 2, 4, desk.customer and ui.truncate(
-                    tostring(desk.customer.target_name), receiptWidth - 1)
-                    or "Receipt", desk.customer and colors.lime or ui.theme.muted,
+                local receiptWidth = math.max(18, math.min(24, math.floor(width * 0.4)))
+                shelfX, shelfWidth = receiptWidth + 4, width - receiptWidth - 4
+                ui.fill(target, 1, 4, receiptWidth + 2, bottom - 3, ui.theme.panel)
+                ui.text(target, 2, 5, desk.customer and ui.truncate(
+                    tostring(desk.customer.target_name), receiptWidth - 10)
+                    or "Basket", desk.customer and ui.theme.success or ui.theme.ink,
                     ui.theme.panel)
-                local rows = bottom - 11
+                scene:button("customer", receiptWidth - 7, 5, 10, 1,
+                    desk.customer and "Drop" or "Customer", { background = ui.theme.panel,
+                        foreground = desk.customer and ui.theme.danger or ACCENT })
+                local rows = bottom - 13
                 local first = math.max(1, #items - rows + 1)
                 for index = first, #items do
                     local item = items[index]
-                    local y = 6 + index - first
+                    local y = 7 + index - first
                     local price = money(item.price * item.quantity)
-                    scene:button("less:" .. index, 2, y, receiptWidth - #price - 1, 1,
-                        ui.truncate(item.quantity .. "x " .. item.name,
-                            receiptWidth - #price - 3),
-                        { background = ui.theme.panel, flash = false })
-                    ui.text(target, receiptWidth - #price + 1, y, price, ui.theme.muted,
+                    ui.text(target, 2, y, ui.truncate(item.quantity .. "x " .. item.name,
+                        receiptWidth - #price - 1), ui.theme.ink, ui.theme.panel)
+                    ui.text(target, receiptWidth - #price + 2, y, price, ui.theme.muted,
                         ui.theme.panel)
+                    -- One fewer: the line itself is the button.
+                    scene:hotspot("less:" .. index, 2, y, receiptWidth, 1)
                 end
                 if #items == 0 then
-                    ui.text(target, 2, 6, "Tap a product", ui.theme.muted, ui.theme.panel)
+                    ui.wrappedText(target, 2, 7, "Tap what they are buying. Tap it here to take"
+                        .. " one off.", receiptWidth, 4, ui.theme.muted, ui.theme.panel)
                 end
-                ui.text(target, 2, bottom - 4, kind == "subscription"
-                    and string.upper(per(days)):gsub("^/", "Per ") or "Total",
-                    ui.theme.muted, ui.theme.panel)
-                local totalText = money(total)
-                ui.text(target, receiptWidth - #totalText + 1, bottom - 4, totalText,
-                    ui.theme.ink, ui.theme.panel)
-                local half = math.floor((receiptWidth - 1) / 2)
-                scene:button("clear", 2, bottom - 3, half, 1, "Clear",
-                    { background = colors.gray, disabled = #items == 0 })
-                scene:button("customer", 3 + half, bottom - 3, receiptWidth - half - 1, 1,
-                    desk.customer and "Drop" or "Customer",
-                    { background = desk.customer and colors.lime or colors.cyan,
-                      foreground = colors.black })
-                scene:button("charge", 2, bottom - 1, receiptWidth, 2,
-                    total > 0 and ("Charge " .. money(total)) or "Charge",
-                    { background = colors.lime, foreground = colors.black,
+                ui.text(target, 2, bottom - 5, kind == "subscription"
+                    and ("Total" .. per(days, true)) or "Total", ui.theme.muted, ui.theme.panel)
+                if ui.bigWidth(sum) <= receiptWidth - 8 then
+                    ui.big(target, receiptWidth + 2 - ui.bigWidth(sum), bottom - 5, sum,
+                        ui.theme.ink)
+                else
+                    ui.text(target, receiptWidth + 2 - #sum, bottom - 5, sum, ui.theme.ink,
+                        ui.theme.panel)
+                end
+                scene:button("clear", 2, bottom - 1, 7, 2, "Clear",
+                    { background = ui.theme.background, foreground = #items > 0
+                        and ui.theme.danger or ui.theme.muted, disabled = #items == 0 })
+                scene:button("charge", 10, bottom - 1, receiptWidth - 8, 2, "Charge",
+                    { background = ui.theme.success, foreground = colors.black,
                       disabled = total <= 0 })
             end
 
-            -- Categories, then the products as tiles.
-            local chipWidth = math.floor((shelfWidth - 3) / 4)
-            local function chip(id, index, label, active)
-                local x = shelfX + (index - 1) * (chipWidth + 1)
-                local chipW = index == 4 and shelfX + shelfWidth - x or chipWidth
-                local background = active and ACCENT or ui.theme.panel
-                ui.fill(target, x, 4, chipW, 1, background)
-                ui.text(target, x + math.max(0, math.floor((chipW - #label) / 2)), 4,
-                    ui.truncate(label, chipW), active and colors.black or ui.theme.ink,
-                    background)
-                scene:hotspot(id, x, 4, chipW, 1)
+            -- What to show, then what there is of it.
+            local x = shelfX
+            for _, entry in ipairs(CATEGORIES) do
+                local active = desk.category == entry[1]
+                if active then ui.fill(target, x, 5, #entry[2] + 2, 1, ACCENT) end
+                ui.text(target, x + 1, 5, entry[2], active and colors.black or ui.theme.muted,
+                    active and ACCENT or nil)
+                scene:hotspot("cat:" .. entry[1], x, 5, #entry[2] + 2, 1)
+                x = x + #entry[2] + 3
             end
-            for index, entry in ipairs(CATEGORIES) do
-                chip("cat:" .. entry[1], index, entry[2], desk.category == entry[1])
+            if tillMode then
+                scene:button("tools", shelfX + shelfWidth - 6, 5, 6, 1, "More",
+                    { background = ui.theme.background, foreground = ui.theme.accent })
             end
-            chip("tools", 4, "More", false)
-            local columns = 2
-            local tileHeight = wide and 3 or 2
-            local shelfBottom = wide and bottom or bottom - 3
-            local rows = math.max(1, math.floor((shelfBottom - 5) / (tileHeight + 1)))
-            local tileWidth = math.floor((shelfWidth - (columns - 1)) / columns)
-            local perPage = rows * columns
-            local pages = math.max(1, math.ceil(#shelf / perPage))
-            desk.page = math.max(1, math.min(desk.page, pages))
-            for slot = 1, perPage do
-                local index = (desk.page - 1) * perPage + slot
-                local product = shelf[index]
-                if not product then break end
-                local column = (slot - 1) % columns
-                local row = math.floor((slot - 1) / columns)
-                local inBasket = desk.cart[product.item_id]
-                    and desk.cart[product.item_id].quantity or 0
-                local label = ui.truncate(product.name, tileWidth - 2) .. "\n"
-                    .. ui.truncate(money(product.price) .. (product.kind == "subscription"
-                        and per(product.every_days, true) or "") .. (inBasket > 0 and not wide
-                            and ("  x" .. inBasket) or ""), tileWidth - 2)
-                if wide then
-                    label = label .. "\n" .. (inBasket > 0 and ("x" .. inBasket) or "")
-                end
-                scene:button("product:" .. index, shelfX + column * (tileWidth + 1),
-                    6 + row * (tileHeight + 1), tileWidth, tileHeight, label, {
-                        background = inBasket > 0 and ACCENT
-                            or product.kind == "subscription" and colors.purple
-                            or ui.theme.panel,
-                        foreground = inBasket > 0 and colors.black or ui.theme.ink })
+            local function priceOf(product)
+                return money(product.price) .. (product.kind == "subscription"
+                    and per(product.every_days, true) or "")
             end
+            local function inBasket(product)
+                return desk.cart[product.item_id] and desk.cart[product.item_id].quantity or 0
+            end
+            local shelfBottom = wide and bottom or bottom - 4
             if #shelf == 0 then
-                ui.wrappedText(target, shelfX, 7, desk.category == "favorites"
-                    and "No favourites yet: star products on the Products tab."
-                    or desk.category == "subs" and "Nothing daily: add a subscription"
-                        .. " on the Products tab."
-                    or "No products yet: add them on the Products tab.",
-                    shelfWidth, 4, ui.theme.muted)
-            end
-            if pages > 1 then
-                scene:button("prev", shelfX + shelfWidth - 9, shelfBottom, 4, 1, "<",
-                    { background = ui.theme.panel, disabled = desk.page <= 1 })
-                scene:button("next", shelfX + shelfWidth - 4, shelfBottom, 4, 1, ">",
-                    { background = ui.theme.panel, disabled = desk.page >= pages })
-            end
-
-            -- On a narrow screen the basket is a bar above the tabs.
-            if not wide then
+                local words = desk.category == "favorites" and { "No favourites",
+                    "Switch some on, under Items." } or desk.category == "subs"
+                    and { "No subscriptions", "Add one, under Items." }
+                    or { "Nothing to sell yet", "Add it, under Items." }
+                local y = math.floor((7 + shelfBottom) / 2)
+                ui.text(target, shelfX + math.max(0, math.floor((shelfWidth - #words[1]) / 2)), y,
+                    words[1], ui.theme.ink)
+                ui.text(target, shelfX + math.max(0, math.floor((shelfWidth - #words[2]) / 2)),
+                    y + 1, ui.truncate(words[2], shelfWidth), ui.theme.muted)
+            elseif wide then
+                -- Tiles, as many across as read well.
+                local columns = math.max(2, math.floor((shelfWidth + 1) / 16))
+                local tileWidth = math.floor((shelfWidth - (columns - 1)) / columns)
+                local rows = math.max(1, math.floor((shelfBottom - 6) / 4))
+                local perPage = rows * columns
+                local pages = math.max(1, math.ceil(#shelf / perPage))
+                desk.page = math.max(1, math.min(desk.page, pages))
+                for slot = 1, perPage do
+                    local index = (desk.page - 1) * perPage + slot
+                    local product = shelf[index]
+                    if not product then break end
+                    local count = inBasket(product)
+                    local label = ui.truncate(product.name, tileWidth - 2) .. "\n"
+                        .. ui.truncate(priceOf(product) .. (count > 0 and ("  x" .. count) or ""),
+                            tileWidth - 2)
+                    scene:button("product:" .. index, shelfX + (slot - 1) % columns
+                        * (tileWidth + 1), 7 + math.floor((slot - 1) / columns) * 4, tileWidth, 3,
+                        label, { background = count > 0 and ACCENT
+                                or product.kind == "subscription" and colors.purple
+                                or ui.theme.panel,
+                            foreground = count > 0 and colors.black or ui.theme.ink })
+                end
+                if pages > 1 then
+                    scene:button("prev", shelfX + shelfWidth - 10, shelfBottom, 4, 1, "\17",
+                        { background = ui.theme.panel, disabled = desk.page <= 1 })
+                    ui.text(target, shelfX + shelfWidth - 5, shelfBottom, tostring(desk.page),
+                        ui.theme.muted)
+                    scene:button("next", shelfX + shelfWidth - 4, shelfBottom, 4, 1, "\16",
+                        { background = ui.theme.panel, disabled = desk.page >= pages })
+                end
+            else
+                -- On a Pocket, a list: a name is worth more than a tile.
+                desk.list = desk.list or { offset = 0 }
+                scene:list({ items = shelf, top = 7, bottom = shelfBottom, pitch = 2, gap = 1,
+                    state = desk.list, draw = function(product, index, y, room)
+                        local count = inBasket(product)
+                        scene:row("product:" .. index, 2, y, room - 2, { slim = true,
+                            title = (count > 0 and (count .. "x ") or "") .. product.name,
+                            right = priceOf(product), rightInk = count > 0 and ACCENT
+                                or ui.theme.muted, mark = count > 0 and ACCENT
+                                or product.kind == "subscription" and colors.purple
+                                or ui.theme.panel, ink = count > 0 and ACCENT or nil })
+                    end })
                 local count = 0
                 for _, item in ipairs(items) do count = count + item.quantity end
-                scene:button("basket", 2, bottom - 1, 9, 2, count == 0 and "Empty"
-                    or ("Bag " .. count), { background = ui.theme.panel })
-                scene:button("customer", 2, bottom - 2, 9, 1,
-                    desk.customer and "Drop" or "Find",
-                    { background = desk.customer and colors.lime or colors.cyan,
-                      foreground = colors.black })
-                scene:button("charge", 12, bottom - 2, width - 12, 3,
-                    total > 0 and ("Charge\n" .. money(total)) or "Charge",
-                    { background = colors.lime, foreground = colors.black,
+                ui.text(target, 2, bottom - 2, ui.truncate(desk.customer and
+                    tostring(desk.customer.target_name) or count == 0 and "Tap to add"
+                    or (count .. (count == 1 and " item" or " items")), width - 13), desk.customer
+                    and ui.theme.success or ui.theme.muted)
+                scene:button("customer", width - 10, bottom - 2, 10, 1,
+                    desk.customer and "Drop" or "Customer", { background = ui.theme.background,
+                        foreground = desk.customer and ui.theme.danger or ACCENT })
+                scene:button("basket", 2, bottom - 1, 9, 2, "Basket",
+                    { background = ui.theme.panel, disabled = count == 0 })
+                scene:button("charge", 12, bottom - 1, width - 12, 2,
+                    total > 0 and ("Charge " .. sum) or "Charge",
+                    { background = ui.theme.success, foreground = colors.black,
                       disabled = total <= 0 })
             end
             if not tillMode then
@@ -1579,7 +1540,7 @@ return function(api)
                 local productIndex = tonumber(action and action:match("^product:(%d+)$"))
                 local less = tonumber(action and action:match("^less:(%d+)$"))
                 if category then
-                    desk.category, desk.page = category, 1
+                    desk.category, desk.page, desk.list = category, 1, nil
                 elseif productIndex and shelf[productIndex] then
                     local product = shelf[productIndex]
                     till.add(desk, { item_id = product.item_id, name = product.name,
@@ -1602,76 +1563,75 @@ return function(api)
         refund = "Refund" }
 
     local function moneyPage(company)
-        local page = 1
+        local state = { offset = 0 }
         while running() do
             local held, err = ask("COMPANY_MONEY", { company_id = company.company_id })
-            local width, height = target.getSize()
+            local width = target.getSize()
+            local bottom = ui.contentBottom(target)
             ui.clear(target)
-            ui.header(target, "Company Money", ui.truncate(company.name, width - 3),
-                util.formatClock())
+            ui.header(target, "Company Money", company.name, util.formatClock())
             local scene = ui.scene(target)
             if held then
-                ui.text(target, 2, 5, ui.truncate(money(held.balance), width - 2),
-                    held.balance < 0 and ui.theme.danger or ui.theme.ink)
-                local facts = money(held.free) .. " free"
-                if held.reserved > 0 then facts = facts .. ", " .. money(held.reserved) .. " held for giveaways" end
-                if held.loan > 0 then facts = "A loan of " .. money(held.loan) .. ", paid back from what comes in" end
-                ui.wrappedText(target, 2, 6, facts, width - 2, 2, ui.theme.muted)
-                ui.text(target, 2, 8, ui.truncate(held.radio_plus and ("Radio+ until day "
-                    .. tostring(held.radio_plus.next_charge_day) .. (held.radio_plus.cancelled
-                        and ", then ends" or "")) or "No Radio+", width - 2), ui.theme.muted)
-                local bottom = ui.contentBottom(target) - 3
-                local per = math.max(1, bottom - 9)
-                local items, actual, pages = util.page(held.log, page, per)
-                page = actual
-                for index, entry in ipairs(items) do
-                    local amount = (entry.amount >= 0 and "+" or "") .. money(entry.amount)
-                    ui.text(target, 2, 9 + index, ui.truncate((KINDS[entry.kind] or entry.kind)
-                        .. " " .. (entry.label or ""), width - 3 - #amount), ui.theme.ink)
-                    ui.text(target, width - #amount, 9 + index, amount, entry.amount >= 0
-                        and ui.theme.success or ui.theme.danger)
-                end
+                ui.big(target, 2, 5, ui.amount(held.balance, currency), held.balance < 0
+                    and ui.theme.danger or ui.theme.ink)
+                local facts = held.loan > 0 and (money(held.loan)
+                    .. " loan, paid back first") or held.reserved > 0
+                    and (money(held.reserved) .. " held for giveaways")
+                    or held.radio_plus and ("Radio+ to day " .. tostring(
+                        held.radio_plus.next_charge_day) .. (held.radio_plus.cancelled
+                            and ", then off" or "")) or "All of it is free to use"
+                ui.text(target, 2, 7, ui.truncate(facts, width - 2), held.loan > 0
+                    and ui.theme.warning or ui.theme.muted)
+                scene:list({ items = held.log, top = 9, bottom = bottom - 4, pitch = 1,
+                    state = state, draw = function(entry, _, y, room)
+                        local amount = (entry.amount >= 0 and "+" or "") .. money(entry.amount)
+                        ui.text(target, 2, y, ui.truncate((KINDS[entry.kind] or entry.kind)
+                            .. " " .. (entry.label or ""), room - 3 - #amount), ui.theme.ink)
+                        ui.text(target, room - #amount, y, amount, entry.amount >= 0
+                            and ui.theme.success or ui.theme.danger)
+                    end })
                 if #held.log == 0 then
-                    ui.wrappedText(target, 2, 10, "Nothing yet. Sales, casino wins and losses,"
-                        .. " and ad breaks show here.", width - 2, 3, ui.theme.muted)
-                end
-                if pages > 1 then
-                    scene:button("more", width - 6, 9, 6, 1, page .. "/" .. pages,
-                        { background = ui.theme.panel })
+                    ui.empty(target, 9, bottom - 4, "Nothing in or out yet", "Sales, casino wins"
+                        .. " and ad breaks show here.")
                 end
                 local half = math.floor((width - 3) / 2)
-                scene:button("pay", 2, bottom + 1, half, 2, "Pay out", { background = ACCENT,
+                scene:button("pay", 2, bottom - 2, half, 2, "Pay out", { background = ACCENT,
                     foreground = colors.black })
-                scene:button("add", 3 + half, bottom + 1, width - 3 - half, 2, "Put in",
+                scene:button("add", 3 + half, bottom - 2, width - 3 - half, 2, "Put in",
                     { background = ui.theme.panel })
             else
-                ui.wrappedText(target, 2, 5, tostring(err or "The Bank is not answering"),
-                    width - 2, 4, ui.theme.warning)
+                ui.empty(target, 5, bottom, "Offline", tostring(err
+                    or "The Bank is not answering."))
             end
             ui.tabBar(scene, target, COMPANY_TABS, "money", ACCENT)
             local action = scene:wait()
-            if action == "more" then
-                page = page + 1
-            elseif action == "pay" or action == "add" then
-                local to
-                if action == "pay" then
-                    to = ui.input(target, "Pay who?", { hint = "Anybody's Foxy name",
-                        maxLength = 20, minLength = 2, allowSpace = true, mode = "text" })
+            if action == "pay" or action == "add" then
+                local paying = action == "pay"
+                local fields = {
+                    { id = "amount", label = "How much", kind = "number", maxLength = 9 },
+                    { id = "pin", label = "Your PIN", kind = "integer", mask = true,
+                        maxLength = 4, minLength = 4 },
+                }
+                if paying then
+                    table.insert(fields, 1, { id = "to", label = "Pay who",
+                        placeholder = "A Foxy name", maxLength = 20, minLength = 2 })
                 end
-                local amount = (action == "add" or to) and tonumber(ui.input(target,
-                    "How much?", { hint = action == "pay" and (money(held and held.free or 0)
-                        .. " free") or "From your account", mode = "number", maxLength = 9 }) or "")
-                local pin = amount and amount > 0 and ui.pin(target, "Your PIN", true)
-                if pin then
-                    local done, doneError = ask(action == "pay" and "COMPANY_MONEY_PAY"
-                        or "COMPANY_MONEY_ADD", { company_id = company.company_id, to = to,
-                        amount = amount, pin = pin })
-                    if done then
-                        ui.message(target, "success", action == "pay" and ("Paid " .. done.to)
-                            or "Put in", money(amount), 1.2)
-                    else
-                        failed("Not done", doneError)
-                    end
+                local done
+                local filled = ui.form(target, { title = paying and "Pay out" or "Put in",
+                    hint = paying and (money(held.free) .. " free") or "From your account",
+                    submit = paying and "Pay" or "Put in", fields = fields,
+                    check = function(values)
+                        local amount = tonumber(values.amount)
+                        if not amount or amount <= 0 then return "How much?", "amount" end
+                        local why
+                        done, why = ask(paying and "COMPANY_MONEY_PAY" or "COMPANY_MONEY_ADD",
+                            { company_id = company.company_id, to = values.to, amount = amount,
+                                pin = values.pin })
+                        if not done then return why or "The Bank is not answering" end
+                    end })
+                if filled then
+                    ui.message(target, "success", paying and ("Paid " .. done.to) or "Put in",
+                        money(tonumber(filled.amount)), 1.2)
                 end
             else
                 return action
@@ -1704,55 +1664,43 @@ return function(api)
     -- Your companies ---------------------------------------------------------------
 
     local function startCompany()
-        local name = ui.input(target, "Company name", {
-            hint = "2-28 characters", mode = "text", maxLength = 28,
-            allowSpace = true, minLength = 2 })
-        if not name then return nil end
-        local made, err = ask("COMPANY_CREATE", { company_name = name })
-        if not made then return failed("Not started", err) end
+        local made
+        if not ui.form(target, { title = "New company", submit = "Start it", fields = {
+            { id = "name", label = "Its name", maxLength = 28, minLength = 2 } },
+            check = function(values)
+                local err
+                made, err = ask("COMPANY_CREATE", { company_name = values.name })
+                if not made then return err or "The Bank is not answering" end
+            end }) then return nil end
         ui.message(target, "success", "Company started", made.company.name,
             1.4)
         return made.company
     end
 
     local function companiesPage()
-        local page = 1
+        local state = { offset = 0 }
         while running() do
             local listed, err = ask("COMPANY_LIST")
             local companies = listed and listed.companies or {}
-            local width, height = target.getSize()
-            local per = math.max(1, math.floor((height - 8) / 3))
-            local pages = math.max(1, math.ceil(#companies / per))
-            page = math.max(1, math.min(page, pages))
+            local bottom = ui.contentBottom(target)
             ui.clear(target)
             ui.header(target, "Companies", listed and (#companies .. " yours")
                 or "Offline", util.formatClock())
             local scene = ui.scene(target)
-            for slot = 1, per do
-                local index = (page - 1) * per + slot
-                local company = companies[index]
-                if not company then break end
-                scene:button("company:" .. index, 2, 2 + slot * 3, width - 2,
-                    2, ui.truncate(company.name, width - 4) .. "\n"
-                        .. ui.truncate(company.products .. " products  "
-                            .. (company.open and "Store open" or "Store closed"),
-                            width - 4),
-                    { background = ui.theme.panel })
-            end
+            scene:list({ items = companies, top = 5, bottom = bottom, pitch = 3, gap = 1,
+                state = state, draw = function(company, index, y, room)
+                    scene:row("company:" .. index, 2, y, room - 2, { avatar = company.name,
+                        title = company.name, detail = company.products
+                            .. (company.products == 1 and " item, " or " items, ")
+                            .. (company.open and "store open" or "store closed"), right = "\16" })
+                end })
             if #companies == 0 then
-                ui.wrappedText(target, 2, 5, listed and ("Start a company to"
-                    .. " sell at your till, in the Shop app and at"
-                    .. " pickup points.") or tostring(err or
-                        "Cannot reach the Bank."), width - 2, 5, ui.theme.muted)
+                ui.empty(target, 5, bottom, listed and "Start a company" or "Offline",
+                    listed and "Sell at your own till, in the Shop app and at pickup points."
+                        or tostring(err or "The Bank is not answering."))
             end
-            scene:button("start", 2, height - 3, pages > 1 and width - 12
-                or width - 2, 1, "+ Start a company",
-                { background = ui.theme.accentDark })
-            if pages > 1 then
-                scene:button("prev", width - 9, height - 3, 4, 1, "<",
-                    { background = ui.theme.panel, disabled = page <= 1 })
-                scene:button("next", width - 4, height - 3, 4, 1, ">",
-                    { background = ui.theme.panel, disabled = page >= pages })
+            if listed then
+                scene:action("start", "+ New", { background = ACCENT, foreground = colors.black })
             end
             ui.tabBar(scene, target, TABS, "companies", ACCENT)
             local action = scene:wait()
@@ -1761,10 +1709,6 @@ return function(api)
             if action == "start" then
                 local made = startCompany()
                 if made then companyScreen(made) end
-            elseif action == "prev" then
-                page = page - 1
-            elseif action == "next" then
-                page = page + 1
             else
                 local index = tonumber(action
                     and action:match("^company:(%d+)$"))
@@ -1821,124 +1765,94 @@ return function(api)
         while running() do
             local width, height = target.getSize()
             ui.clear(target)
-            ui.header(target, order.order_id, ui.truncate(tostring(
-                order.company_name), width - 3), util.formatClock())
-            ui.text(target, 2, 4, ui.truncate("For " .. tostring(
-                order.buyer_name), width - 2), ui.theme.ink)
-            local row = 5
-            for _, line in ipairs(order.lines or {}) do
-                if row > 7 then break end
-                ui.text(target, 2, row, ui.truncate(line.quantity .. " x "
-                    .. line.name, width - 2), ui.theme.muted)
-                row = row + 1
-            end
-            ui.card(target, 2, 9, width - 2, 5, pickup and colors.purple
-                or ACCENT)
+            ui.header(target, tostring(order.buyer_name), order.order_id .. ", "
+                .. tostring(order.company_name), util.formatClock())
+            local far = howFar(delivery)
+            ui.box(target, 2, 5, width - 2, 5, pickup and colors.purple or ACCENT)
+            local back = pickup and colors.purple or ACCENT
+            local ink = ui.inkOn(back)
+            ui.text(target, 4, 5, ui.truncate(pickup and "Delivery code"
+                or tostring(delivery.label or "Home"), width - 6), ink, back)
             if pickup then
-                ui.text(target, 4, 9, "Delivery code", ui.theme.muted,
-                    ui.theme.panel)
-                ui.text(target, 4, 10, tostring(order.delivery_code or "?")
-                    :gsub("^(%d%d%d)", "%1 "), ui.theme.ink, ui.theme.panel)
-                ui.text(target, 4, 11, ui.truncate("At " .. tostring(
-                    delivery.point_name), width - 6), ui.theme.muted,
-                    ui.theme.panel)
+                ui.big(target, 4, 6, tostring(order.delivery_code or "?"), ink)
+                ui.text(target, 4, 9, ui.truncate("At " .. tostring(
+                    delivery.point_name), width - 6), ink, back)
             else
-                ui.text(target, 4, 9, ui.truncate(string.upper(tostring(
-                    delivery.label or "Home")), width - 6), ui.theme.muted,
-                    ui.theme.panel)
-                ui.text(target, 4, 10, ui.truncate(where(delivery), width - 6),
-                    ui.theme.ink, ui.theme.panel)
+                ui.text(target, 4, 7, ui.truncate(where(delivery), width - 6), ink, back)
+                ui.text(target, 4, 9, ui.truncate(far or "No GPS here", width - 6), ink, back)
             end
-            ui.text(target, 4, 12, ui.truncate(howFar(delivery)
-                or "No GPS here", width - 6), ui.theme.muted, ui.theme.panel)
+            local lines = order.lines or {}
+            for index, line in ipairs(lines) do
+                if index > 3 then break end
+                local last = index == 3 and #lines > 3
+                ui.text(target, 2, 10 + index, ui.truncate(last and ("and " .. (#lines - 2)
+                    .. " more") or (line.quantity .. "x " .. line.name), width - 2), ui.theme.ink)
+            end
             local scene = ui.scene(target)
             if pickup then
-                ui.wrappedText(target, 2, 15, "Type the code at the pickup"
-                    .. " point and put the parcel in its chest.", width - 2,
-                    2, ui.theme.muted)
+                ui.wrappedText(target, 2, 15, (far and (far .. ". ") or "") .. "Type the code at"
+                    .. " the pickup point, and put the parcel in its chest.", width - 2,
+                    3, ui.theme.muted)
             else
                 scene:button("done", 2, height - 3, width - 2, 2, "Delivered",
                     { background = ui.theme.success, foreground = colors.black })
             end
-            scene:button("back", 1, height, 8, 1, "< Back",
-                { background = ui.theme.panel })
+            backButton(scene)
             local action = scene:wait({ tickRate = 2 })
             if action == "back" or action == "__terminate" then return end
-            if action == "done" and ui.confirm(target, "Delivered?",
-                tostring(order.buyer_name) .. " is told it has arrived.",
-                "Done", "Not yet") then
-                local note = ui.input(target, "A note for them?", {
-                    hint = "Optional. Left by the door", mode = "text",
-                    maxLength = 40, allowSpace = true, minLength = 0 })
-                local finished, err = ask("DELIVERY_DONE", {
-                    company_id = order.company_id, order_id = order.order_id,
-                    note = note })
-                if finished then
+            if action == "done" then
+                local filled = ui.form(target, { title = "Delivered?", hint =
+                    tostring(order.buyer_name) .. " is told", submit = "It is there",
+                    cancel = "Not yet", fields = { { id = "note", label = "A note for them",
+                        placeholder = "Left by the door", maxLength = 40, lines = 2,
+                        optional = true } }, check = function(values)
+                        local finished, err = ask("DELIVERY_DONE", {
+                            company_id = order.company_id, order_id = order.order_id,
+                            note = values.note })
+                        if not finished then return err or "The Bank is not answering" end
+                    end })
+                if filled then
                     ui.message(target, "success", "Delivered",
                         tostring(order.buyer_name) .. " has been told", 1.4)
                     return
                 end
-                failed("Not marked", err)
             end
         end
     end
 
     local function deliveryPage()
-        local page = 1
+        local state = { offset = 0 }
         while running() do
             local orders, owned = onTheRoad()
-            local width, height = target.getSize()
-            local per = math.max(1, math.floor((height - 6) / 3))
+            local bottom = ui.contentBottom(target)
             local list = orders or {}
-            local pages = math.max(1, math.ceil(#list / per))
-            page = math.max(1, math.min(page, pages))
             ui.clear(target)
-            ui.header(target, "Delivery Mode", orders and (#list
-                .. " out for delivery") or "Offline", util.formatClock())
+            ui.header(target, "Delivery", orders and (#list
+                .. " to deliver") or "Offline", util.formatClock())
             local scene = ui.scene(target)
-            for slot = 1, per do
-                local index = (page - 1) * per + slot
-                local order = list[index]
-                if not order then break end
-                local delivery = order.delivery or {}
-                local pickup = delivery.kind == "pickup"
-                scene:button("order:" .. index, 2, 2 + slot * 3, width - 2, 2,
-                    ui.truncate(tostring(order.buyer_name) .. "  "
-                        .. order.order_id, width - 4) .. "\n"
-                        .. ui.truncate(pickup and ("Code "
-                            .. tostring(order.delivery_code) .. "  "
-                            .. tostring(delivery.point_name))
-                            or ("To " .. where(delivery)), width - 4),
-                    { background = pickup and colors.purple or ACCENT,
-                      foreground = pickup and colors.white or colors.black })
-            end
+            scene:list({ items = list, top = 5, bottom = bottom, pitch = 3, gap = 1,
+                state = state, draw = function(order, index, y, room)
+                    local delivery = order.delivery or {}
+                    local pickup = delivery.kind == "pickup"
+                    scene:row("order:" .. index, 2, y, room - 2, {
+                        title = tostring(order.buyer_name), right = "\16",
+                        detail = pickup and ("Code " .. tostring(order.delivery_code) .. ", "
+                            .. tostring(delivery.point_name)) or ("To " .. where(delivery)),
+                        mark = pickup and colors.purple or ACCENT })
+                end })
             if #list == 0 then
-                ui.wrappedText(target, 2, 5, not orders
-                    and "Cannot reach the Bank. Trying again."
-                    or owned == 0 and "Start a company first, on the"
-                        .. " Companies tab."
-                    or "Nothing out for delivery. Orders show here when a"
-                        .. " Delivery Terminal moves them to Out for delivery.",
-                    width - 2, 5, ui.theme.muted)
-            end
-            if pages > 1 then
-                scene:button("prev", 2, height - 2, 4, 1, "<",
-                    { background = ui.theme.panel, disabled = page <= 1 })
-                scene:button("next", width - 4, height - 2, 4, 1, ">",
-                    { background = ui.theme.panel, disabled = page >= pages })
+                ui.empty(target, 5, bottom, not orders and "Offline" or owned == 0
+                    and "No company yet" or "Nothing to deliver", not orders
+                    and "The Bank is not answering. Trying again." or owned == 0
+                    and "Start one on the Companies tab." or "Orders come here when a Delivery"
+                        .. " Terminal sends them out.")
             end
             ui.tabBar(scene, target, TABS, "delivery", ACCENT)
             local action = scene:wait({ tickRate = 5 })
             if action == "home" or action == "__terminate" then return "home" end
             if action and action:match("^tab:") then return action end
-            if action == "prev" then
-                page = page - 1
-            elseif action == "next" then
-                page = page + 1
-            else
-                local index = tonumber(action and action:match("^order:(%d+)$"))
-                if index and list[index] then deliveryScreen(list[index]) end
-            end
+            local index = tonumber(action and action:match("^order:(%d+)$"))
+            if index and list[index] then deliveryScreen(list[index]) end
         end
         return "home"
     end
@@ -1977,30 +1891,32 @@ return function(api)
             local pick = lastTill(companies)
             local width, height = target.getSize()
             ui.clear(target)
-            ui.header(target, "Till mode", pick and ui.truncate(pick.name, width - 3)
+            ui.header(target, "Till mode", pick and pick.name
                 or "Your till, full screen", util.formatClock())
             local scene = ui.scene(target)
-            ui.card(target, 2, 5, width - 2, 6, ACCENT)
+            local bottom = ui.contentBottom(target)
             -- FoxyOS 18: on the Pocket Desktop, and nowhere else.
-            ui.wrappedText(target, 4, 5, api.desktop and ("The till fills the screen and"
-                .. " stays awake. Leaving asks for your PIN. Every colour monitor faces"
-                .. " the customer.") or ("Till mode runs on the Pocket Desktop: on a"
-                .. " computer, turn it on in Settings."), width - 6, 6,
-                ui.theme.ink, ui.theme.panel)
-            if #companies == 0 then
-                ui.wrappedText(target, 2, 12, listed and "Start a company first,"
-                    .. " on Companies." or tostring(err or "Cannot reach the Bank."),
-                    width - 2, 3, ui.theme.muted)
-            elseif pick then
-                scene:button("start", 2, 12, width - 2, 3, "Start till mode",
-                    { background = colors.lime, foreground = colors.black, shadow = true })
-                if #companies > 1 then
-                    scene:button("other", 2, 16, width - 2, 1, "Another company",
-                        { background = ui.theme.panel })
+            local words = #companies == 0 and (listed and "Start a company first, on Companies."
+                or tostring(err or "The Bank is not answering."))
+                or api.desktop and "The till fills the screen and stays awake. Leaving asks for"
+                    .. " your PIN, and every colour monitor faces the customer."
+                or "It runs on the Pocket Desktop: on a computer, turn that on in Settings."
+            ui.empty(target, 5, bottom - 4, #companies == 0 and (listed and "No company yet"
+                or "Offline") or api.desktop and "A till for your counter"
+                or "Not on a Pocket", words)
+            if #companies > 0 then
+                if pick then
+                    if #companies > 1 then
+                        scene:button("other", 2, bottom - 4, width - 2, 1, "Another company",
+                            { background = ui.theme.background, foreground = ui.theme.accent })
+                    end
+                    scene:button("start", 2, bottom - 2, width - 2, 2, "Start till mode",
+                        { background = colors.lime, foreground = colors.black,
+                            disabled = not api.desktop })
+                else
+                    scene:button("other", 2, bottom - 2, width - 2, 2, "Choose a company",
+                        { background = colors.lime, foreground = colors.black })
                 end
-            else
-                scene:button("other", 2, 12, width - 2, 3, "Choose a company",
-                    { background = colors.lime, foreground = colors.black, shadow = true })
             end
             ui.tabBar(scene, target, TABS, "till", ACCENT)
             local action = scene:wait()

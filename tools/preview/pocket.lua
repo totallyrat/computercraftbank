@@ -239,6 +239,22 @@ yap(ana, "Shop opens tomorrow")
 try("APP_DATA_REACT", bank.as(ana, { app_id = "YAP", collection = "posts", id = cake, on = true }))
 pocket.device.included = { YAP = true, CLOUD = true, MUSIC = true, RADIO = true, ARTISTS = true }
 
+textutils = textutils or {}
+textutils.serialize = textutils.serialize or function(value)
+    local function put(item)
+        if type(item) ~= "table" then
+            return type(item) == "string" and string.format("%q", item) or tostring(item)
+        end
+        local parts = {}
+        for key, entry in pairs(item) do parts[#parts + 1] = "[" .. put(key) .. "]=" .. put(entry) end
+        return "{" .. table.concat(parts, ",") .. "}"
+    end
+    return put(value)
+end
+textutils.unserialize = textutils.unserialize or function(body)
+    local made = load("return " .. tostring(body))
+    return made and made()
+end
 world.beatAll()
 local p = { bank = bank, world = world, server = server, pocket = pocket, ui = ui,
     ana = ana, kit = kit, noa = noa, pia = pia, lee = lee, display = display,

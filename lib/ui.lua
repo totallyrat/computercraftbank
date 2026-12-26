@@ -591,6 +591,23 @@ function ui.big(target, x, y, text, color, scale)
 end
 
 -- Money as people read it: $2,340 -- and the pence only when there are some.
+-- The largest that fits in the middle of a row: scale 2, 1, or plain writing.
+-- Returns the row under it.
+function ui.centerBig(target, y, value, color, background, most)
+    target = surface(target)
+    local width = target.getSize()
+    value = tostring(value or "")
+    for scale = most or 2, 1, -1 do
+        local wide = ui.bigWidth(value, scale)
+        if wide <= width - 2 then
+            ui.big(target, math.floor((width - wide) / 2) + 1, y, value, color, scale)
+            return y + (scale == 2 and 3 or 2)
+        end
+    end
+    ui.center(target, y, ui.truncate(value, width), color, background)
+    return y + 1
+end
+
 function ui.amount(value, currency)
     value = tonumber(value) or 0
     local whole, sign = math.floor(math.abs(value)), value < 0 and "-" or ""
@@ -643,16 +660,31 @@ function Scene:row(id, x, y, width, spec)
         ui.avatar(target, x, y, spec.avatar, spec.color)
         left = x + 4
     elseif spec.mark then
-        for row = y, y + 1 do ui.text(target, x, row, "\149", spec.mark, ui.theme.background) end
+        for row = y, spec.slim and y or y + 1 do
+            ui.text(target, x, row, "\149", spec.mark, ui.theme.background)
+        end
         left = x + 2
     end
     local last = x + width - 1
     local right = spec.right and tostring(spec.right) or ""
+    -- on = true or false: a switch at the right of it.
+    if spec.on ~= nil then
+        ui.fill(target, last - 3, y, 4, 1, spec.on and ui.theme.success or ui.theme.panel)
+        ui.fill(target, spec.on and last - 1 or last - 3, y, 2, 1, id and ui.theme.ink
+            or ui.theme.muted)
+        last, right = last - 5, ""
+    end
     ui.text(target, left, y, ui.truncate(tostring(spec.title or ""), last - left + 1
         - (#right > 0 and #right + 1 or 0)), spec.ink or ui.theme.ink)
     if #right > 0 then
         ui.text(target, last - #right + 1, y, right, spec.rightInk or ui.theme.muted)
     end
+    -- slim: one row, for a list of settings.
+    if spec.slim then
+        if id then self:hotspot(id, x, y, width, 1) end
+        return
+    end
+    if spec.on ~= nil then last = last + 5 end
     local badge = spec.badge and spec.badge ~= 0 and (type(spec.badge) == "number"
         and (spec.badge > 9 and "9+" or tostring(spec.badge)) or tostring(spec.badge)) or ""
     ui.text(target, left, y + 1, ui.truncate((tostring(spec.detail or ""):gsub("%s+", " ")),
@@ -3269,7 +3301,7 @@ function ui.form(target, spec)
                     local on = values[entry.id]
                     ui.box(target, 2, boxY, width - 2, 1, ui.theme.panel)
                     ui.text(target, 3, boxY, on and "On" or "Off", ui.theme.ink)
-                    ui.fill(target, width - 5, boxY, 4, 1, on and ui.theme.success or ui.theme.background)
+                    ui.fill(target, width - 5, boxY, 4, 1, on and ui.theme.success or ui.theme.muted)
                     ui.fill(target, on and width - 3 or width - 5, boxY, 2, 1, ui.theme.ink)
                     scene:hotspot("set:" .. index, 2, boxY, width - 2, 1)
                 else
@@ -3288,12 +3320,16 @@ function ui.form(target, spec)
                             x = x + wide + 1
                         end
                     else
-                        local label = ""
+                        local label, swatch = "", nil
                         for _, option in ipairs(entry.spec.options) do
-                            if option.id == values[entry.id] then label = option.label end
+                            if option.id == values[entry.id] then
+                                label, swatch = option.label, option.color
+                            end
                         end
                         ui.box(target, 2, boxY, width - 2, 1, ui.theme.panel)
-                        ui.center(target, boxY, ui.truncate(label, width - 8), ui.theme.ink)
+                        if swatch then ui.fill(target, 5, boxY, width - 8, 1, swatch) end
+                        ui.center(target, boxY, ui.truncate(label, width - 8), swatch
+                            and ui.inkOn(swatch) or ui.theme.ink, swatch)
                         scene:button("turn:" .. index .. ":-1", 2, boxY, 3, 1, "\17",
                             { flash = false, background = ui.theme.panel, foreground = ui.theme.accent })
                         scene:button("turn:" .. index .. ":1", width - 3, boxY, 3, 1, "\16",
