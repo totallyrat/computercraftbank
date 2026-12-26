@@ -2857,6 +2857,94 @@ function Scene:field(id, field, x, bottom, width, most, slim)
 end
 
 -- The field typing goes to, and what it does with a key or a character.
+-- A chat, drawn from the newest up between `top` and `bottom`, `scroll`
+-- bubbles back from the end. Each item is { lines, mine, background, ink },
+-- or { lines, system = true } for a line in the middle; `by` goes over it,
+-- and `buttons` ({ id, label, color }) under it. Returns whether there is
+-- more above.
+function ui.bubbles(scene, items, top, bottom, scroll)
+    local target = scene.target
+    local width = target.getSize()
+    local y = bottom
+    local index = #items - (scroll or 0)
+    local newest = index
+    while index >= 1 and y >= top do
+        local item = items[index]
+        local lines = item.lines
+        if index < newest then y = y - 1 end
+        if item.system then
+            for line = #lines, 1, -1 do
+                if y >= top then ui.center(target, y, lines[line], ui.theme.muted) end
+                y = y - 1
+            end
+        else
+            local widest = item.buttons and 9 or 0
+            for _, line in ipairs(lines) do widest = math.max(widest, #line) end
+            local wide, tall = widest + 2, #lines + (item.buttons and 1 or 0)
+            local x = item.mine and (width - wide) or 2
+            local first = y - tall + 1
+            local background = item.background or (item.mine and ui.theme.accent or ui.theme.panel)
+            local ink = item.ink or ui.inkOn(background)
+            -- Rounded when all of it is on the screen; cut off at the top when not.
+            local round = first >= top and not item.buttons
+            if round then ui.box(target, x, first, wide, #lines, background) end
+            for line, text in ipairs(lines) do
+                local row = first + line - 1
+                if row >= top then
+                    if not round then ui.fill(target, x, row, wide, 1, background) end
+                    ui.text(target, x + 1, row, text, ink, background)
+                end
+            end
+            if item.buttons and y >= top then
+                local each = math.floor((wide - #item.buttons + 1) / #item.buttons)
+                local at = x
+                for number, button in ipairs(item.buttons) do
+                    local last = number == #item.buttons
+                    local w = last and x + wide - at or each
+                    scene:button(button.id, at, y, w, 1, button.label, { background = button.color,
+                        foreground = ui.inkOn(button.color) })
+                    at = at + w + 1
+                end
+            end
+            y = first - 1
+            if item.by and y >= top then
+                ui.text(target, 2, y, ui.truncate(tostring(item.by), width - 3),
+                    item.byInk or ui.theme.muted)
+                y = y - 1
+            end
+        end
+        index = index - 1
+    end
+    -- For the wheel: "older" is up, "newer" down.
+    if index >= 1 then scene:hotspot("older", width, top - 1, 1, 1) end
+    if (scroll or 0) > 0 then scene:hotspot("newer", width, top, 1, 1) end
+    return index >= 1
+end
+
+-- The box at the bottom of a chat: what you type is in it as you type it, it
+-- grows with it, and the button beside it sends. options: id ("message"),
+-- bottom, color, and with nothing typed another button (idle = { id, label }).
+-- Pressed is "send", Enter is "submit:<id>". Returns the last row left free.
+function Scene:composer(field, options)
+    options = options or {}
+    local target = self.target
+    local width, height = target.getSize()
+    local bottom = options.bottom or height - 1
+    local color = options.color or ui.theme.accent
+    local floor = self:field(options.id or "message", field, 2, bottom, width - 6,
+        options.lines or 5, true) - 1
+    local typed = util.trim(field.value) ~= ""
+    local idle = not typed and options.idle or nil
+    self:button(idle and idle[1] or "send", width - 3, bottom - 1, 3, 3,
+        idle and idle[2] or "\16", { slim = true, background = typed and color or ui.theme.panel,
+            foreground = typed and ui.inkOn(color) or idle and color or ui.theme.muted })
+    if #field.value >= field.maxLength - 20 then
+        local left = tostring(field.maxLength - #field.value)
+        ui.text(target, width - #left, floor, left, ui.theme.warning)
+    end
+    return floor
+end
+
 function Scene:focus()
     for _, entry in ipairs(self.fields or {}) do
         if entry.field.focused then return entry end
@@ -3058,6 +3146,8 @@ function ui.form(target, spec)
         entries[#entries + 1] = entry
     end
     local current, offset, problem = 1, 0, nil
+    -- spec.start: the field to begin at, when the ones before it are filled in.
+    for index, entry in ipairs(entries) do if entry.id == spec.start then current = index end end
     local function gather()
         for _, entry in ipairs(entries) do
             if entry.field then values[entry.id] = util.trim(entry.field.value) end
@@ -3127,16 +3217,17 @@ function ui.form(target, spec)
             local lit = index == current
             if at >= top and at <= floor then
                 ui.text(target, 2, at, ui.truncate(entry.spec.label .. (entry.spec.optional
-                    and "  (optional)" or ""), width - 2), lit and ui.theme.accent or ui.theme.muted)
+                    and " (optional)" or ""), width - 2), lit and ui.theme.accent or ui.theme.muted)
             end
             local boxY = at + 1
             if boxY >= top and boxY + tall[index] - 1 <= floor then
                 if entry.field then
                     scene:field(entry.id, entry.field, 2, boxY + tall[index] - 1, width - 2,
                         entry.spec.lines or 4)
-                    if lit and entry.field.maxLength >= 60 and at >= top then
+                    if lit and entry.field.maxLength >= 60 and at >= top
+                        and #entry.field.value > entry.field.maxLength * 0.6 then
                         local count = #entry.field.value .. "/" .. entry.field.maxLength
-                        ui.text(target, width - #count, at, count, ui.theme.muted)
+                        ui.text(target, width - #count - 1, at, " " .. count, ui.theme.muted)
                     end
                 elseif entry.kind == "switch" then
                     local on = values[entry.id]

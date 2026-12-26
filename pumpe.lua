@@ -3977,11 +3977,10 @@ local chat = { syncTicks = 10 }
 function chat.bubble(item, width)
     local mine = account and item.sender_id == account.account_id
     local textWidth = math.max(6, width - 10)
-    local lines, background, ink
     if item.kind == "system" then
         return { system = true, lines = ui.wrap(tostring(item.body or ""), width - 4) }
     elseif item.kind == "money_request" then
-        lines = { "Asks for " .. money(item.amount) }
+        local lines = { "Asks for " .. money(item.amount) }
         if item.body and item.body ~= "" then
             for _, line in ipairs(ui.wrap(item.body, textWidth)) do lines[#lines + 1] = line end
         end
@@ -3989,84 +3988,42 @@ function chat.bubble(item, width)
             or item.status == "declined" and "Declined"
             or (mine and "Waiting" or nil)
         if state then lines[#lines + 1] = state end
-        background = item.status == "paid" and ui.theme.success
-            or item.status == "declined" and ui.theme.panel or ui.theme.warning
-        ink = item.status == "declined" and ui.theme.muted or colors.black
+        -- Somebody else's request still waiting: Pay and No, under it.
+        return { mine = mine, lines = lines, buttons = item.status == "pending" and not mine
+                and { { id = "pay:" .. item.seq, label = "Pay", color = ui.theme.success },
+                    { id = "no:" .. item.seq, label = "No", color = ui.theme.danger } } or nil,
+            background = item.status == "paid" and ui.theme.success
+                or item.status == "declined" and ui.theme.panel or ui.theme.warning,
+            ink = item.status == "declined" and ui.theme.muted or colors.black }
     elseif item.kind == "money_sent" then
-        lines = ui.wrap(tostring(item.body or ("sent " .. money(item.amount))), textWidth)
-        background, ink = ui.theme.success, colors.black
-    else
-        lines = ui.wrap(tostring(item.body or ""), textWidth)
-        background = mine and ui.theme.accent or ui.theme.panel
-        ink = mine and (ui.theme.accentInk or ui.inkOn(ui.theme.accent)) or ui.theme.ink
+        return { mine = mine, lines = ui.wrap(tostring(item.body or ("sent "
+            .. money(item.amount))), textWidth), background = ui.theme.success,
+            ink = colors.black }
     end
-    local widest = 0
-    for _, line in ipairs(lines) do widest = math.max(widest, #line) end
-    -- Somebody else's request still waiting: Pay and No, under it.
-    local asking = item.kind == "money_request" and item.status == "pending" and not mine
-    if asking then widest = math.max(widest, 9) end
-    return { lines = lines, background = background, ink = ink, mine = mine,
-        width = widest + 2, asking = asking, item = item,
-        height = #lines + (asking and 1 or 0) }
+    return { mine = mine, lines = ui.wrap(tostring(item.body or ""), textWidth) }
 end
 
 -- Draws the chat from the newest up, `scroll` bubbles back from the end.
 -- Returns whether there is more above.
 function chat.draw(scene, items, conversation, top, bottom, scroll)
     local width = target.getSize()
-    local group = conversation.kind == "group"
-    local y = bottom
-    local index = #items - scroll
-    while index >= 1 and y >= top do
-        local item = items[index]
-        local bubble = chat.bubble(item, width)
-        if index < #items - scroll then y = y - 1 end
-        if bubble.system then
-            for line = #bubble.lines, 1, -1 do
-                if y >= top then
-                    ui.center(target, y, bubble.lines[line], ui.theme.muted)
-                end
-                y = y - 1
-            end
-        else
-            local x = bubble.mine and (width - bubble.width) or 2
-            local first = y - bubble.height + 1
-            -- Rounded when all of it is on the screen; cut off at the top when not.
-            if first >= top and not bubble.asking then
-                ui.box(target, x, first, bubble.width, #bubble.lines, bubble.background)
-            end
-            for line, text in ipairs(bubble.lines) do
-                local row = first + line - 1
-                if row >= top then
-                    if first < top or bubble.asking then
-                        ui.fill(target, x, row, bubble.width, 1, bubble.background)
-                    end
-                    ui.text(target, x + 1, row, text, bubble.ink, bubble.background)
-                end
-            end
-            if bubble.asking and y >= top then
-                local half = math.floor((bubble.width - 1) / 2)
-                scene:button("pay:" .. item.seq, x, y, half, 1, "Pay",
-                    { background = ui.theme.success, foreground = colors.black })
-                scene:button("no:" .. item.seq, x + half + 1, y, bubble.width - half - 1, 1,
-                    "No", { background = ui.theme.danger })
-            end
-            y = first - 1
-            -- In a group, who said it, over the first of theirs in a row.
-            local previous = items[index - 1]
-            if group and not bubble.mine and y >= top and (not previous
-                or previous.sender_id ~= item.sender_id or previous.kind == "system") then
-                ui.text(target, 2, y, ui.truncate(tostring(item.sender_name), width - 3),
-                    ui.theme.muted)
-                y = y - 1
-            end
-        end
-        index = index - 1
-    end
     if #items == 0 then
         ui.empty(target, top, bottom, "Say hello", "Just type: it goes in the box below.")
+        return false
     end
-    return index >= 1
+    local list = {}
+    for index, item in ipairs(items) do
+        local bubble = chat.bubble(item, width)
+        -- In a group, who said it, over the first of theirs in a row.
+        local previous = items[index - 1]
+        if conversation.kind == "group" and not bubble.mine and not bubble.system
+            and (not previous or previous.sender_id ~= item.sender_id
+                or previous.kind == "system") then
+            bubble.by = item.sender_name
+        end
+        list[index] = bubble
+    end
+    return ui.bubbles(scene, list, top, bottom, scroll)
 end
 
 -- The money tab: a keypad sliding up from the bottom, over the chat. Ask
@@ -4226,17 +4183,7 @@ conversationScreen = function(summary)
         scene = scene or ui.scene(target)
         local floor = height - 1
         if not silent then
-            floor = scene:field("message", field, 2, height - 1, width - 6, 5, true) - 1
-            local typed = util.trim(field.value) ~= ""
-            scene:button(typed and "send" or "money", width - 3, height - 2, 3, 3,
-                typed and "\16" or (config.currency or "$"), { slim = true,
-                    background = typed and ui.theme.accent or ui.theme.panel,
-                    foreground = typed and (ui.theme.accentInk or colors.black)
-                        or ui.theme.accent })
-            if #field.value >= field.maxLength - 20 then
-                local left = tostring(field.maxLength - #field.value)
-                ui.text(target, width - #left, floor, left, ui.theme.warning)
-            end
+            floor = scene:composer(field, { idle = { "money", config.currency or "$" } })
         end
         return chat.draw(scene, items, conversation, 5, floor, scroll)
     end
@@ -4259,11 +4206,9 @@ conversationScreen = function(summary)
         local more = draw(scene)
         scene:button("back", 1, height, 8, 1, "< Back",
             { background = ui.theme.background })
-        if more then scene:hotspot("older", width, 4, 1, 1) end
         if scroll > 0 then
             ui.text(target, width - 10, 3, "\31 newest", ui.theme.accent)
             scene:hotspot("newest", width - 10, 3, 9, 1)
-            scene:hotspot("newer", width, 5, 1, 1)
         end
         local action = scene:wait({ tickRate = 0.5 })
         if action == "back" or action == "__terminate" then return end
@@ -4511,13 +4456,9 @@ urgentCallScreen = function(call)
             or call.status, util.formatClock())
         local scene = ui.scene(target)
         scene:action("hang", "Hang up", { background = ui.theme.danger, foreground = colors.white })
-        local top = scene:field("say", field, 2, height - 3, width - 6, 4, true)
-        local typed = util.trim(field.value) ~= ""
-        scene:button(typed and "send" or "money", width - 3, height - 4, 3, 3,
-            typed and "\16" or (config.currency or "$"), { slim = true,
-                background = typed and ui.theme.accent or ui.theme.panel,
-                foreground = typed and (ui.theme.accentInk or colors.black) or ui.theme.accent })
-        chat.draw(scene, items, { kind = "urgent" }, 5, top - 1, 0)
+        local floor = scene:composer(field, { id = "say", bottom = height - 2, lines = 4,
+            idle = { "money", config.currency or "$" } })
+        chat.draw(scene, items, { kind = "urgent" }, 5, floor, 0)
         scene:button("save", 2, height, width - 2, 1, call.i_saved
             and ("Saved, " .. (call.save_votes or 1) .. " of 2") or "Keep this chat",
             { background = ui.theme.background, foreground = call.i_saved and ui.theme.success
@@ -6177,8 +6118,8 @@ local function notificationConsent(appName)
     while running and sessionToken do
         local width, height = target.getSize()
         local scene = ui.callout(target, { name = appName, title = appName
-            .. " wants to send you notifications", body = "Banners at the top of the screen. You"
-            .. " can change it in App Settings.", yes = { "yes", "Allow" },
+            .. " wants to send you notifications", body = "Change it any time in App"
+            .. " Settings.", yes = { "yes", "Allow" },
             no = { "no", "Not now" } })
         local action = scene:wait({ tickRate = 5 })
         if action == "yes" then return true end

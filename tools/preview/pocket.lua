@@ -167,6 +167,42 @@ PUMPE_DESK_TEST = nil
 assert(as(POCKET, pocket.signIn, "Ana Fox", "1234"), "signed in")
 pocket.device.onboarding_complete, pocket.device.desktop = true, false
 pocket.device.guide_done, pocket.device.guide_seen = true, true
+-- Already signed up to Yap!, so its pages can be looked at.
+do
+    local load = util.loadTable
+    util.loadTable = function(path, fallback)
+        if tostring(path):match("YAP%.dat$") then return { verified = { [ana.id] = true } } end
+        return load(path, fallback)
+    end
+end
+for _, who in ipairs({ ana, kit, noa, pia, lee }) do
+    try("FOXY_LOGIN_APPROVE", bank.as(who, { app_id = "YAP", app_name = "Yap!",
+        scopes = { "name", "friends" } }))
+end
+for who, name in pairs({ [ana] = "ana.fox", [kit] = "kit.wolf", [noa] = "noa" }) do
+    try("MAIL_CLAIM", bank.as(who, { name = name }))
+end
+try("MAIL_SEND", bank.as(kit, { from = "kit.wolf@foxy.com", to = "ana.fox@foxy.com",
+    subject = "The bridge", body = "Hi Ana! The bridge is finished and the town would like to pay"
+        .. " you for the wood. Can you come by before noon? Bring the receipt, and a hat, it is"
+        .. " very windy up there." }))
+try("MAIL_SEND", bank.as(noa, { from = "noa@foxy.com", to = "ana.fox@foxy.com",
+    subject = "Saddle", body = "Is it still for sale?" }))
+try("MAIL_SEND", bank.as(ana, { from = "ana.fox@foxy.com", to = "noa@foxy.com",
+    subject = "Re: Saddle", body = "Yes!" }))
+local function yap(who, body, collection, parent)
+    bank.advanceMs(70000)
+    local made = try("APP_DATA_PUT", bank.as(who, { app_id = "YAP", collection = collection or "posts",
+        parent = parent, data = { body = body } }))
+    return made and made.record and made.record.id or made and made.id
+end
+local cake = yap(kit, "Cake at the bakery until noon. Bring your own plate, we ran out again")
+yap(noa, "Any left?", "comments", cake)
+yap(pia, "I took the last two, sorry not sorry", "comments", cake)
+yap(lee, "The bridge is finished!")
+yap(noa, "Does anybody have a spare saddle? I will trade three diamonds or a very good dog")
+yap(ana, "Shop opens tomorrow")
+try("APP_DATA_REACT", bank.as(ana, { app_id = "YAP", collection = "posts", id = cake, on = true }))
 pocket.device.included = { YAP = true, CLOUD = true, MUSIC = true, RADIO = true, ARTISTS = true }
 
 local p = { bank = bank, world = world, server = server, pocket = pocket, ui = ui,
