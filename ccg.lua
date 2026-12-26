@@ -96,32 +96,15 @@ end
 
 local function chooser()
     while true do
-        local width, height = target.getSize()
-        ui.clear(target, colors.black)
-        ui.fill(target, 1, 1, width, 1, colors.magenta)
-        ui.center(target, 1, "CCG is two now", colors.white, colors.magenta)
-        ui.wrappedText(target, 2, 3, "Choose what this CCG is. You can only"
-            .. " change it again by installing.", width - 2, 2, colors.lightGray,
-            colors.black)
-        local scene = ui.scene(target)
-        local tall = math.max(3, math.floor((height - 7) / 2))
-        local y = 6
-        for _, id in ipairs({ "casino", "home" }) do
-            local choice = CHOICES[id]
-            local color = id == "casino" and colors.red or colors.cyan
-            scene:button(id, 2, y, width - 2, tall, choice.title .. "\n"
-                .. ui.truncate(choice.about, (width - 4) * math.max(1, tall - 1)),
-                { background = color, foreground = id == "casino" and colors.white
-                    or colors.black })
-            y = y + tall + 1
-        end
-        local action = scene:wait({ keys = { [keys.h] = "home", [keys.c] = "casino" } })
-        if action == "__terminate" then return end
-        local choice = CHOICES[action]
-        if choice and ui.confirm(target, choice.title .. "?", choice.about,
-            "Yes", "Back") then
-            if become(choice) then return end
-        end
+        local choice = ui.choose(target, { title = "CCG is two now",
+            hint = "Choose what this one is", items = { CHOICES.casino, CHOICES.home },
+            row = function(entry)
+                return { title = entry.title, detail = entry.about, right = "\16",
+                    mark = entry == CHOICES.casino and colors.red or colors.cyan }
+            end })
+        if not choice then return end
+        if ui.confirm(target, choice.title .. "?", choice.about, "Yes", "Back")
+            and become(choice) then return end
     end
 end
 

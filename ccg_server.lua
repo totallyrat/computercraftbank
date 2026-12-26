@@ -1731,12 +1731,12 @@ end
 function casino.nextLabel(t)
     if t.phase == "wheel" then return nil end
     if t.phase == "betting" then
-        return t.game == "roulette" and "SPIN" or t.game == "heads_tails" and "FLIP"
-            or t.game == "trivia" and "REVEAL" or "DEAL"
+        return t.game == "roulette" and "Spin" or t.game == "heads_tails" and "Flip"
+            or t.game == "trivia" and "Reveal" or "Deal"
     end
     if t.phase == "result" then return "Next game" end
-    local labels = { turns = "Dealer's turn", decide = "FLOP", flop = "TURN",
-        turn = "RIVER", river = "SHOWDOWN" }
+    local labels = { turns = "Dealer's turn", decide = "Flop", flop = "Turn",
+        turn = "River", river = "Showdown" }
     return t.phase == "playing" and labels[t.step] or nil
 end
 

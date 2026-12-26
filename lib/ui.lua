@@ -596,6 +596,42 @@ function ui.big(target, x, y, text, color, scale)
     end
 end
 
+-- A filled circle, or one seen from the side, drawn in sixths of a cell: `x`
+-- and `y` are its middle, `wide` and `high` how far it reaches, all in cells.
+-- `edge` is the colour of a thin rim.
+function ui.disc(target, x, y, wide, high, color, edge)
+    target = surface(target)
+    wide, high = math.max(0.3, wide), math.max(0.3, high)
+    local function inside(column, row, w, h)
+        local pixels, count = {}, 0
+        for dy = 0, 2 do
+            for dx = 0, 1 do
+                local px = (column + (dx + 0.5) / 2 - x) / w
+                local py = (row + (dy + 0.5) / 3 - y) / h
+                local on = px * px + py * py <= 1
+                pixels[#pixels + 1], count = on, count + (on and 1 or 0)
+            end
+        end
+        return pixels, count
+    end
+    for row = math.floor(y - high), math.ceil(y + high) do
+        for column = math.floor(x - wide), math.ceil(x + wide) do
+            local pixels, count = inside(column, row, wide, high)
+            if count == 6 and edge and wide > 1.2 then
+                -- Two colours are all a cell can have, so the face starts where
+                -- the rim fills it.
+                ui.fill(target, column, row, 1, 1, edge)
+                pixels, count = inside(column, row, wide - 0.8, high - 0.55)
+            elseif count > 0 and count < 6 then
+                block(target, column, row, pixels, edge or color)
+                count = 0
+            end
+            if count == 6 then ui.fill(target, column, row, 1, 1, color)
+            elseif count > 0 then block(target, column, row, pixels, color) end
+        end
+    end
+end
+
 -- Money as people read it: $2,340 -- and the pence only when there are some.
 -- The largest that fits in the middle of a row: scale 2, 1, or plain writing.
 -- Returns the row under it.
@@ -607,7 +643,7 @@ function ui.centerBig(target, y, value, color, background, most)
         local wide = ui.bigWidth(value, scale)
         if wide <= width - 2 then
             ui.big(target, math.floor((width - wide) / 2) + 1, y, value, color, scale)
-            return y + (scale == 2 and 3 or 2)
+            return y + (scale > 2 and scale + 2 or scale + 1)
         end
     end
     ui.center(target, y, ui.truncate(value, width), color, background)

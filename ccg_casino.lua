@@ -46,75 +46,10 @@ local function saveDevice() util.saveTable(devicePath, device) end
 local function now() return util.nowMs() end
 
 -- Drawing ------------------------------------------------------------------------------------
--- A 3x5 font for the code and the numbers that matter, drawn in blocks.
+-- FoxyOS 19: the letters, boxes and circles are lib/ui's, the same as
+-- everywhere else.
 
 local draw = {}
-draw.FONT = {
-    ["0"] = { "###", "#.#", "#.#", "#.#", "###" }, ["1"] = { ".#.", "##.", ".#.", ".#.", "###" },
-    ["2"] = { "###", "..#", "###", "#..", "###" }, ["3"] = { "###", "..#", ".##", "..#", "###" },
-    ["4"] = { "#.#", "#.#", "###", "..#", "..#" }, ["5"] = { "###", "#..", "###", "..#", "###" },
-    ["6"] = { "###", "#..", "###", "#.#", "###" }, ["7"] = { "###", "..#", ".#.", ".#.", ".#." },
-    ["8"] = { "###", "#.#", "###", "#.#", "###" }, ["9"] = { "###", "#.#", "###", "..#", "###" },
-    A = { ".#.", "#.#", "###", "#.#", "#.#" }, B = { "##.", "#.#", "##.", "#.#", "##." },
-    C = { ".##", "#..", "#..", "#..", ".##" }, D = { "##.", "#.#", "#.#", "#.#", "##." },
-    E = { "###", "#..", "##.", "#..", "###" }, F = { "###", "#..", "##.", "#..", "#.." },
-    G = { ".##", "#..", "#.#", "#.#", ".##" }, H = { "#.#", "#.#", "###", "#.#", "#.#" },
-    I = { "###", ".#.", ".#.", ".#.", "###" }, J = { "..#", "..#", "..#", "#.#", ".#." },
-    K = { "#.#", "#.#", "##.", "#.#", "#.#" }, L = { "#..", "#..", "#..", "#..", "###" },
-    M = { "#.#", "###", "###", "#.#", "#.#" }, N = { "##.", "#.#", "#.#", "#.#", "#.#" },
-    O = { "###", "#.#", "#.#", "#.#", "###" }, P = { "##.", "#.#", "##.", "#..", "#.." },
-    Q = { ".#.", "#.#", "#.#", "##.", ".##" }, R = { "##.", "#.#", "##.", "#.#", "#.#" },
-    S = { ".##", "#..", ".#.", "..#", "##." }, T = { "###", ".#.", ".#.", ".#.", ".#." },
-    U = { "#.#", "#.#", "#.#", "#.#", "###" }, V = { "#.#", "#.#", "#.#", "#.#", ".#." },
-    W = { "#.#", "#.#", "###", "###", "#.#" }, X = { "#.#", "#.#", ".#.", "#.#", "#.#" },
-    Y = { "#.#", "#.#", ".#.", ".#.", ".#." }, Z = { "###", "..#", ".#.", "#..", "###" },
-    [" "] = { "...", "...", "...", "...", "..." }, ["-"] = { "...", "...", "###", "...", "..." },
-    ["+"] = { "...", ".#.", "###", ".#.", "..." }, ["!"] = { ".#.", ".#.", ".#.", "...", ".#." },
-}
-
--- How wide `text` is in the big font at a scale (columns per block).
-function draw.bigWidth(text, scale)
-    return #text * 3 * scale + math.max(0, #text - 1) * scale
-end
-
--- The biggest scale (up to `most`) at which `text` fits in `room` columns.
-function draw.bigScale(text, room, most)
-    for scale = most or 3, 1, -1 do
-        if draw.bigWidth(text, scale) <= room then return scale end
-    end
-    return nil
-end
-
-function draw.big(target, x, y, text, color, scale, rows)
-    scale, rows = scale or 1, rows or 1
-    text = string.upper(text)
-    for index = 1, #text do
-        local glyph = draw.FONT[text:sub(index, index)] or draw.FONT[" "]
-        local left = x + (index - 1) * 4 * scale
-        for row = 1, 5 do
-            local line = glyph[row]
-            for column = 1, 3 do
-                if line:sub(column, column) == "#" then
-                    ui.fill(target, left + (column - 1) * scale, y + (row - 1) * rows,
-                        scale, rows, color)
-                end
-            end
-        end
-    end
-end
-
--- The big font, centred on a row.
-function draw.bigCenter(target, y, text, color, most)
-    local width = target.getSize()
-    local scale = draw.bigScale(text, width - 2, most)
-    if not scale then
-        ui.center(target, y + 2, text, color, colors.black)
-        return 5
-    end
-    draw.big(target, math.floor((width - draw.bigWidth(text, scale)) / 2) + 1, y, text,
-        color, scale, 1)
-    return 5
-end
 
 -- Cards: 1..52, rank 2..14 (J Q K A), suit 1..4 (hearts diamonds clubs
 -- spades). 0 is face down.
@@ -128,29 +63,32 @@ function draw.label(card)
         draw.suitOf(card) <= 2 and colors.red or colors.black
 end
 
--- A card 5 wide and 4 tall, or 3 by 2 when `small`. `fresh` lights its edge:
--- it has just been dealt.
+-- A card 5 wide and 4 tall, or 3 by 2 when `small`. `fresh` lights it: it has
+-- just been dealt.
 function draw.card(target, x, y, card, small, fresh)
     local w, h = small and 3 or 5, small and 2 or 4
     if card == 0 then
-        ui.fill(target, x, y, w, h, colors.blue)
-        for row = 0, h - 1 do
-            ui.text(target, x, y + row, string.rep(row % 2 == 0 and "\127" or " ", w),
-                colors.lightBlue, colors.blue)
+        ui.box(target, x, y, w, h, colors.blue)
+        if small then
+            ui.text(target, x + 1, y, "\127", colors.lightBlue, colors.blue)
+        else
+            ui.text(target, x + 1, y + 1, "\127\127\127", colors.lightBlue, colors.blue)
+            ui.text(target, x + 1, y + 2, "\127\127\127", colors.lightBlue, colors.blue)
         end
         return
     end
     local rank, suit, ink = draw.label(card)
-    ui.fill(target, x, y, w, h, fresh and colors.yellow or colors.white)
+    local face = fresh and colors.yellow or colors.white
     if small then
-        ui.text(target, x, y, rank, ink, fresh and colors.yellow or colors.white)
-        ui.text(target, x + w - 1, y + 1, suit, ink, fresh and colors.yellow or colors.white)
-    else
-        local face = fresh and colors.yellow or colors.white
+        ui.fill(target, x, y, w, h, face)
         ui.text(target, x, y, rank, ink, face)
+        ui.text(target, x + w - 1, y + 1, suit, ink, face)
+    else
+        ui.box(target, x, y, w, h, face)
+        ui.text(target, x + 1, y, rank, ink, face)
         ui.text(target, x + 2, y + 1, suit, ink, face)
         ui.text(target, x + 2, y + 2, suit, ink, face)
-        ui.text(target, x + w - #rank, y + h - 1, rank, ink, face)
+        ui.text(target, x + w - 1 - #rank, y + h - 1, rank, ink, face)
     end
 end
 
@@ -173,20 +111,21 @@ end
 
 -- The colours of the games, on the wheel and in their headers.
 draw.GAME = {
-    roulette = { color = colors.green, ink = colors.white, mark = "0-36", short = "ROULETTE" },
-    blackjack = { color = colors.gray, ink = colors.white, mark = "21", short = "BLACKJACK" },
-    heads_tails = { color = colors.yellow, ink = colors.black, mark = "H/T", short = "Heads or tails" },
-    poker = { color = colors.purple, ink = colors.white,
-        mark = draw.SUITS[4] .. draw.SUITS[1] .. draw.SUITS[2] .. draw.SUITS[3], short = "POKER" },
-    trivia = { color = colors.cyan, ink = colors.black, mark = "A B C D", short = "TRIVIA" },
+    roulette = { color = colors.green, ink = colors.black, mark = "0-36", short = "Roulette" },
+    blackjack = { color = colors.blue, ink = colors.white, mark = "21", short = "Blackjack" },
+    heads_tails = { color = colors.yellow, ink = colors.black, mark = "H-T", short = "Coin",
+        long = "Heads or tails" },
+    poker = { color = colors.purple, ink = colors.white, mark = "A-K", short = "Poker" },
+    trivia = { color = colors.cyan, ink = colors.black, mark = "A-D", short = "Trivia" },
 }
+function draw.game(id) return draw.GAME[id] or draw.GAME.roulette end
 
 -- FoxyOS 18.1: Trivia's four answers, each in its own colour.
 draw.ANSWERS = {
     { letter = "A", color = colors.red, ink = colors.white },
     { letter = "B", color = colors.blue, ink = colors.white },
     { letter = "C", color = colors.yellow, ink = colors.black },
-    { letter = "D", color = colors.green, ink = colors.white },
+    { letter = "D", color = colors.green, ink = colors.black },
 }
 
 -- Roulette's wheel, in the order the pockets go round it (single zero).
@@ -462,62 +401,114 @@ function show.tickAt(position)
     end
 end
 
-function show.header(t, view)
+-- The table's name, and what else is going on: its dealer, and its music.
+-- `look` is the colour of the game that is on, across the top.
+function show.header(t, view, look)
     local width = t.getSize()
-    ui.fill(t, 1, 1, width, 1, colors.red)
-    ui.text(t, 2, 1, ui.truncate(string.upper(view.name or "CCG Casino"), math.floor(width / 2)),
-        colors.white, colors.red)
-    local right = view.controlled and ("DEALER " .. string.upper(tostring(view.controller_name)))
-        or (view.auto and "AUTO" or "")
+    local back, ink = look and look.color or ui.theme.background, look and look.ink
+        or ui.theme.ink
+    ui.fill(t, 1, 1, width, 1, back)
+    local right = view.controlled and ("Dealer " .. tostring(view.controller_name)) or ""
     local music = view.music
     if music and music.playing and music.track then
-        right = string.char(14) .. " " .. ui.truncate(music.track:gsub("%.midi?$", ""), 12)
+        right = "\14 " .. ui.truncate(music.track:gsub("%.midi?$", ""), 14)
             .. (right ~= "" and "  " or "") .. right
     end
-    right = ui.truncate(right, math.max(1, width - 4 - math.min(#(view.name or ""),
-        math.floor(width / 2))))
-    ui.text(t, width - #right, 1, right, colors.yellow, colors.red)
+    local name = ui.truncate(view.name or "CCG Casino", math.floor(width / 2))
+    right = ui.truncate(right, math.max(0, width - 4 - #name))
+    ui.text(t, 2, 1, name, ink, back)
+    ui.text(t, width - #right, 1, right, look and look.ink or ui.theme.muted, back)
 end
 
--- The code, as big as there is room for, under "JOIN".
-function show.code(t, y, view, most)
-    local width = t.getSize()
-    ui.center(t, y, "Join in the CCG app", colors.lightGray, colors.black)
-    local scale = draw.bigScale(view.code or "", width - 2, most or 3)
-    if scale then
-        draw.big(t, math.floor((width - draw.bigWidth(view.code, scale)) / 2) + 1, y + 2,
-            view.code, colors.white, scale, 1)
+-- The game that is on, across the top in its own colour: big where there is
+-- the height for it. Returns the first free row.
+function show.band(t, view, tall, words)
+    local width, height = t.getSize()
+    local look = draw.game(view.game)
+    local name = words or look.long or look.short
+    if tall and height >= 22 and ui.bigWidth(name) <= width - 4 then
+        ui.fill(t, 1, 1, width, 5, look.color)
+        ui.centerBig(t, 3, name, look.ink, look.color, 1)
+        show.header(t, view, look)
         return 7
     end
-    ui.center(t, y + 1, view.code or "", colors.white, colors.black)
-    return 2
+    ui.fill(t, 1, 1, width, 2, look.color)
+    ui.center(t, 2, ui.truncate(name, width - 2), look.ink, look.color)
+    show.header(t, view, look)
+    return 4
+end
+
+-- The code, as big as there is room for, and what it is for.
+function show.code(t, y, view, most)
+    ui.center(t, y, "Join in the CCG app", ui.theme.muted)
+    return ui.centerBig(t, y + 2, view.code or "", ui.theme.ink, nil, most or 2) + 1
 end
 
 function show.footer(t, view)
     local width, height = t.getSize()
-    ui.fill(t, 1, height, width, 1, colors.gray)
-    local text = "CODE " .. tostring(view.code) .. "  //  CCG app > Bet"
-    ui.text(t, 2, height, ui.truncate(text, width - 2), colors.white, colors.gray)
+    ui.fill(t, 1, height, width, 1, ui.theme.panel)
+    local code = tostring(view.code)
+    ui.text(t, 2, height, "Join in the CCG app: ", ui.theme.muted, ui.theme.panel)
+    ui.text(t, math.min(23, width - #code), height, code, ui.theme.ink, ui.theme.panel)
     if view.round and view.round > 0 then
-        local round = "ROUND " .. view.round
-        if #text + #round + 4 < width then
-            ui.text(t, width - #round, height, round, colors.lightGray, colors.gray)
+        local round = "Round " .. view.round
+        if 24 + #code + #round < width then
+            ui.text(t, width - #round, height, round, ui.theme.muted, ui.theme.panel)
+        end
+    end
+end
+
+-- How long is left, as a bar that runs out and turns red.
+function show.clock(t, y, view)
+    local left = show.left(view, "left_ms")
+    if not left or not view.phase_ms then return false end
+    local width = t.getSize()
+    local wide = math.min(width - 4, 60)
+    ui.progress(t, math.floor((width - wide) / 2) + 1, y, wide, left, view.phase_ms,
+        left < 5000 and ui.theme.danger or ui.theme.success, ui.theme.panel)
+    return true
+end
+
+-- Who is at the table, in one column or two, down to the footer: `words` says
+-- what goes beside a name, and its colour.
+function show.people(t, y, bottom, players, words)
+    local width = t.getSize()
+    local columns = width >= 56 and 2 or 1
+    local each = math.floor((width - 1 - columns) / columns)
+    local tall = bottom - y + 1 >= 3 * math.ceil(#players / columns) - 1
+        and bottom - y + 1 >= 2
+    local pitch = tall and 3 or 1
+    for index, player in ipairs(players) do
+        local x = 2 + (index - 1) % columns * (each + 1)
+        local top = y + math.floor((index - 1) / columns) * pitch
+        if top + (tall and 1 or 0) > bottom then break end
+        local said, color = words(player)
+        local ink = player.playing and ui.theme.ink or ui.theme.muted
+        if tall then
+            ui.avatar(t, x, top, player.name)
+            ui.text(t, x + 4, top, ui.truncate(player.name, each - 5), ink)
+            ui.text(t, x + 4, top + 1, ui.truncate(said, each - 5), color or ui.theme.muted)
+        else
+            local name = ui.truncate(player.name, 14)
+            ui.text(t, x, top, name, ink)
+            said = ui.truncate(said, math.max(1, each - #name - 2))
+            ui.text(t, x + each - 1 - #said, top, said, color or ui.theme.muted)
         end
     end
 end
 
 function show.tile(t, x, y, w, h, game, lit)
-    local look = draw.GAME[game] or draw.GAME.roulette
-    ui.fill(t, x, y, w, h, look.color)
-    if lit then
-        ui.fill(t, x, y, w, 1, colors.yellow)
-        ui.fill(t, x, y + h - 1, w, 1, colors.yellow)
+    local look = draw.game(game)
+    local color = lit and look.color or ui.theme.panel
+    local ink = lit and look.ink or ui.theme.muted
+    ui.box(t, x, y, w, h, color)
+    local middle = y + math.floor((h - 1) / 2)
+    if h >= 7 and ui.bigWidth(look.mark) <= w - 2 then
+        ui.big(t, x + math.floor((w - ui.bigWidth(look.mark)) / 2), middle - 2, look.mark, ink)
+        middle = middle + 1
     end
     local name = ui.truncate(look.short, w - 2)
-    local middle = y + math.floor(h / 2) - 1
-    ui.text(t, x + math.floor((w - #name) / 2), middle, name, look.ink, look.color)
-    local mark = ui.truncate(look.mark, w - 2)
-    ui.text(t, x + math.floor((w - #mark) / 2), middle + 2, mark, look.ink, look.color)
+    ui.text(t, x + math.floor((w - #name) / 2), middle, name, ink, color)
 end
 
 -- The game wheel: the four games going by, stopping on the next. In Auto it
@@ -546,9 +537,10 @@ function show.wheel(t, view)
     end
     show.reel = p
     show.tickAt(p)
-    local tileW = math.max(10, math.min(22, math.floor((width - 6) / 3)))
-    local tileH = math.max(5, math.min(9, height - 14))
-    local y = 5
+    local tileW = math.max(11, math.min(22, math.floor((width - 6) / 3)))
+    local tileH = math.max(3, math.min(9, height - 14))
+    -- In the middle of a tall screen, the code under it.
+    local y = math.max(6, math.floor((height - tileH - 8) / 2))
     local center = math.floor(width / 2) + 1
     for k = -3, 3 do
         local index = math.floor(p) + k
@@ -556,65 +548,46 @@ function show.wheel(t, view)
         local x = center - math.floor(tileW / 2) + math.floor((index - p) * (tileW + 2) + 0.5)
         show.tile(t, x, y, tileW, tileH, game, math.abs(index - p) < 0.5)
     end
-    ui.text(t, center, y - 1, "v", colors.yellow, colors.black)
-    ui.text(t, center, y + tileH, "^", colors.yellow, colors.black)
+    ui.text(t, center, y - 1, "\31", ui.theme.ink)
+    ui.text(t, center, y + tileH, "\30", ui.theme.ink)
     local caption
     if progress and progress >= 1 or (progress and not show.left(view, "left_ms")) then
-        caption = "NEXT: " .. string.upper((view.names or {})[view.wheel_target] or "")
+        caption = "Next: " .. ((view.names or {})[view.wheel_target] or "")
     elseif progress then
-        caption = "The next game is..."
+        caption = "The next game is"
     else
         caption = "The dealer picks the game"
     end
-    ui.center(t, 3, caption, colors.white, colors.black)
+    ui.center(t, y - 3, caption, ui.theme.ink)
     if height - (y + tileH + 1) >= 8 then show.code(t, y + tileH + 2, view, 2) end
 end
 
 -- Bets open: the game, the big code, the clock, and who is in.
 function show.betting(t, view)
     local width, height = t.getSize()
-    local look = draw.GAME[view.game] or draw.GAME.roulette
-    ui.fill(t, 1, 2, width, 3, look.color)
-    ui.center(t, 3, string.upper(view.game_name or ""), look.ink, look.color)
-    local y = 6
-    y = y + show.code(t, y, view, 3)
+    local y = show.band(t, view, true)
+    y = show.code(t, y, view, height >= 32 and 3 or 2)
     local left = show.left(view, "left_ms")
-    local barW = width - 4
-    if left and view.phase_ms then
-        local filled = math.floor(barW * left / view.phase_ms + 0.5)
-        ui.fill(t, 3, y, barW, 1, colors.gray)
-        ui.fill(t, 3, y, filled, 1, left < 5000 and colors.red or colors.lime)
-        ui.center(t, y + 1, "Place your bets  " .. math.ceil(left / 1000) .. "s",
-            colors.white, colors.black)
-    else
-        ui.center(t, y + 1, "Place your bets", colors.white, colors.black)
-        if view.controlled then
-            ui.center(t, y + 2, "The dealer deals when ready", colors.lightGray, colors.black)
-        end
-    end
-    y = y + 3
-    for _, player in ipairs(view.players or {}) do
-        if y >= height then break end
-        local line = ui.truncate(player.name, 14)
-        local bet = player.playing and (draw.money(player.total) .. "  " .. show.betWords(player))
-            or "..."
-        ui.text(t, 3, y, line, player.playing and colors.lime or colors.lightGray, colors.black)
-        ui.text(t, math.min(width - #bet, 19), y, ui.truncate(bet, width - 19), colors.white,
-            colors.black)
-        y = y + 1
-    end
+    if show.clock(t, y, view) then y = y + 1 end
+    ui.center(t, y, left and ("Place your bets, " .. math.ceil(left / 1000) .. "s")
+        or view.controlled and "Place your bets. The dealer deals when ready"
+        or "Place your bets", ui.theme.ink)
+    show.people(t, y + 2, height - 1, view.players or {}, function(player)
+        if not player.playing then return "Looking on" end
+        return draw.money(player.total) .. "  " .. show.betWords(player), ui.theme.success
+    end)
 end
 
--- A player's bets in a few words: RED, 17, 1ST 12, HEADS, HAND.
+-- A player's bets in a few words: red, 17, 1-12, heads.
 function show.betWords(player)
     local words = {}
     for _, bet in ipairs(player.bets or {}) do
         if bet.kind == "straight" then words[#words + 1] = tostring(bet.pick)
         elseif bet.kind == "dozen" then words[#words + 1] = ({ "1-12", "13-24", "25-36" })[bet.pick]
-        elseif bet.kind == "column" then words[#words + 1] = "COL " .. tostring(bet.pick)
+        elseif bet.kind == "column" then words[#words + 1] = "column " .. tostring(bet.pick)
         elseif bet.kind == "answer" then
             words[#words + 1] = (draw.ANSWERS[bet.pick] or {}).letter or "?"
-        elseif bet.pick then words[#words + 1] = string.upper(tostring(bet.pick)) end
+        elseif bet.pick then words[#words + 1] = tostring(bet.pick) end
     end
     return table.concat(words, " ")
 end
@@ -643,28 +616,40 @@ function show.roulette(t, view, settled)
         p = show.roll + 0.15
     end
     show.roll = p
-    local pocketW, y = 4, 6
+    local y = show.band(t, view, true) + 1
+    y = y + math.max(0, math.min(6, math.floor((height - y - 19) / 2)))
+    local pocketW = 5
     local center = math.floor(width / 2) + 1
-    for k = -math.ceil(width / pocketW), math.ceil(width / pocketW) do
+    for k = -math.ceil(width / pocketW / 2) - 1, math.ceil(width / pocketW / 2) + 1 do
         local index = math.floor(p) + k
         local number = draw.WHEEL[index % 37 + 1]
-        local x = center - 1 + math.floor((index - p) * pocketW + 0.5)
+        local x = center - 2 + math.floor((index - p) * pocketW + 0.5)
         local colour = draw.pocketColor(number)
+        if colour == colors.black then colour = ui.theme.panel end
         ui.fill(t, x, y, pocketW - 1, 3, colour)
         local label = tostring(number)
-        ui.text(t, x + math.floor((pocketW - 1 - #label) / 2), y + 1, label, colors.white, colour)
+        ui.text(t, x + math.floor((pocketW - #label) / 2), y + 1, label, colors.white, colour)
     end
-    ui.text(t, center, y - 1, "o", colors.white, colors.black)
-    ui.text(t, center, y + 3, "^", colors.yellow, colors.black)
+    ui.text(t, center, y - 1, "\31", ui.theme.ink)
+    ui.text(t, center, y + 3, "\30", ui.theme.ink)
+    y = y + 5
     if settled and view.outcome then
         local number = view.outcome
-        local words = number == 0 and "ZERO" or ((draw.RED[number] and "RED" or "BLACK")
-            .. "  " .. (number % 2 == 1 and "ODD" or "EVEN"))
-        draw.bigCenter(t, 11, tostring(number), draw.pocketColor(number) == colors.black
-            and colors.white or draw.pocketColor(number), 3)
-        ui.center(t, 17, words, colors.white, colors.black)
+        local colour = draw.pocketColor(number)
+        if colour == colors.black then colour = ui.theme.panel end
+        local words = number == 0 and "Zero" or ((draw.RED[number] and "Red" or "Black")
+            .. ", " .. (number % 2 == 1 and "odd" or "even"))
+        local scale = height - y >= 13 and 2 or 1
+        local wide, tall = ui.bigWidth(tostring(number), scale) + 6, scale == 2 and 6 or 4
+        if height - y >= 9 then
+            ui.box(t, center - math.floor(wide / 2), y, wide, tall, colour)
+            ui.big(t, center - math.floor(wide / 2) + 3, y + 1, tostring(number), colors.white,
+                scale)
+            y = y + tall + 1
+        else words = number .. ". " .. words end
+        ui.center(t, y, words, ui.theme.ink)
     else
-        ui.center(t, 11, "No more bets", colors.white, colors.black)
+        ui.center(t, y, "No more bets", ui.theme.muted)
     end
 end
 
@@ -683,19 +668,21 @@ function show.coin(t, view, settled)
     elseif not settled then
         squash = math.abs(math.cos(now() / 300))
     end
-    local radius = math.max(3, math.min(math.floor((height - 8) / 2), 7))
-    local cx, cy = math.floor(width / 2) + 1, 4 + radius
-    local rx = math.max(0.6, radius * 2 * squash)
-    local colour = face == "heads" and colors.yellow or colors.orange
-    for dy = -radius, radius do
-        local half = math.floor(rx * math.sqrt(math.max(0, 1 - (dy / radius) ^ 2)) + 0.5)
-        if half > 0 then ui.fill(t, cx - half, cy + dy, half * 2, 1, colour) end
-    end
+    local top = show.band(t, view, true)
+    local radius = math.max(2.5, math.min((height - top - 6) / 2, 9))
+    local cx, cy = math.floor(width / 2) + 1, top + radius
+    -- Its edge, then its face: a cell is half as wide again as it is tall.
+    local wide = radius * 1.5 * squash
+    ui.disc(t, cx, cy, wide, radius, face == "heads" and colors.yellow or ui.theme.panel,
+        face == "heads" and colors.orange or ui.theme.muted)
     if squash > 0.55 then
-        draw.big(t, cx - 2, cy - 2, face == "heads" and "H" or "T", colors.black, 1, 1)
+        local scale = radius >= 7 and 3 or radius >= 4 and 2 or 1
+        ui.big(t, cx - scale, math.floor(cy - scale * 5 / 6 + 0.5), face == "heads" and "H" or "T",
+            face == "heads" and colors.black or ui.theme.ink, scale)
     end
     if settled then
-        ui.center(t, cy + radius + 2, string.upper(face), colors.white, colors.black)
+        ui.center(t, math.floor(cy + radius) + 2, face == "heads" and "Heads" or "Tails",
+            ui.theme.ink)
     end
 end
 
@@ -717,49 +704,51 @@ end
 function show.status(player, settled)
     local result = settled and player.result
     if result then
-        if (result.payout or 0) > 0 then return "WIN " .. draw.money(result.payout), colors.lime end
-        if (result.pushed or 0) > 0 then return "PUSH", colors.yellow end
-        return "LOSE", colors.red
+        if (result.payout or 0) > 0 then
+            return "Wins " .. draw.money(result.payout), ui.theme.success
+        end
+        if (result.pushed or 0) > 0 then return "Push", ui.theme.warning end
+        return "Loses", ui.theme.danger
     end
-    local words = { bust = "BUST", blackjack = "BLACKJACK", stood = "STAND", doubled = "DOUBLE",
-        raised = "RAISE", checked = "CHECK", folded = "FOLD", playing = "" }
-    return words[player.status or ""] or (player.playing and draw.money(player.total) or "WATCHING"),
-        player.status == "bust" and colors.red or colors.white
+    local words = { bust = "Bust", blackjack = "Blackjack", stood = "Stands", doubled = "Doubled",
+        raised = "Raised", checked = "Checked", folded = "Folded", playing = "" }
+    return words[player.status or ""] or (player.playing and draw.money(player.total)
+        or "Looking on"), player.status == "bust" and ui.theme.danger or ui.theme.muted
 end
 
 function show.cards(t, view, settled)
     local width, height = t.getSize()
-    local small = width < 46
+    local small = width < 46 or height < 22
     local cardH = small and 2 or 4
+    local top = show.band(t, view, height >= 36)
     -- The dealer.
     local dealer = view.dealer or { cards = {} }
-    ui.text(t, 2, 3, "Dealer", colors.lightGray, colors.black)
+    ui.text(t, 2, top, "Dealer", ui.theme.muted)
     if dealer.total then
-        ui.text(t, 9, 3, tostring(dealer.total), dealer.total > 21 and colors.red or colors.white,
-            colors.black)
+        ui.text(t, 9, top, tostring(dealer.total), dealer.total > 21 and ui.theme.danger
+            or ui.theme.ink)
     elseif dealer.hand_name then
-        ui.text(t, 9, 3, string.upper(dealer.hand_name), colors.white, colors.black)
+        ui.text(t, 9, top, dealer.hand_name, ui.theme.ink)
     end
-    draw.hand(t, 2, 4, dealer.cards or {}, small, math.floor(width / 2) - 3,
+    draw.hand(t, 2, top + 1, dealer.cards or {}, small, math.floor(width / 2) - 3,
         show.freshFrom("dealer", dealer.cards))
     -- Poker: the board, beside the dealer.
     if view.board then
         local boardX = math.floor(width / 2) + 1
-        ui.text(t, boardX, 3, "Board", colors.lightGray, colors.black)
+        ui.text(t, boardX, top, width - boardX > 32 and "Board, ties go to the dealer" or "Board",
+            ui.theme.muted)
         local board = {}
         for index = 1, 5 do board[index] = view.board.cards[index] or 0 end
-        draw.hand(t, boardX, 4, board, small, width - boardX, show.freshFrom("board", view.board.cards))
-        if not small and width - boardX > 32 then
-            ui.text(t, boardX, 4 + cardH, "Ties go to the dealer", colors.gray, colors.black)
-        end
+        draw.hand(t, boardX, top + 1, board, small, width - boardX,
+            show.freshFrom("board", view.board.cards))
     end
-    -- The players: in columns, as many as fit.
+    -- The players: in columns, as many as fit, each on a panel of their own.
     local players = {}
     for _, player in ipairs(view.players or {}) do
         if player.playing then players[#players + 1] = player end
     end
-    local top = 6 + cardH
-    local columns = math.max(1, math.min(4, math.floor(width / (small and 14 or 20))))
+    top = top + cardH + 2
+    local columns = math.max(1, math.min(4, math.floor(width / (small and 14 or 24))))
     local panelW = math.floor((width - 1) / columns)
     local panelH = cardH + 3
     for index, player in ipairs(players) do
@@ -767,16 +756,16 @@ function show.cards(t, view, settled)
         local row = math.floor((index - 1) / columns)
         local x, y = 2 + column * panelW, top + row * (panelH + 1)
         if y + panelH - 1 >= height then break end
-        ui.text(t, x, y, ui.truncate(string.upper(player.name), panelW - 2), colors.white,
-            colors.black)
+        ui.box(t, x, y, panelW - 1, panelH, ui.theme.panel)
+        ui.text(t, x + 1, y, ui.truncate(player.name, panelW - 3), ui.theme.ink, ui.theme.panel)
         local words, colour = show.status(player, settled)
         local extra = player.hand_total and (tostring(player.hand_total) .. " ") or ""
-        if player.hand_name and settled then extra = string.upper(player.hand_name) .. " " end
-        ui.text(t, x, y + 1, ui.truncate(extra .. words, panelW - 2), colour, colors.black)
-        draw.hand(t, x, y + 2, player.cards or {}, small, panelW - 2,
+        if player.hand_name and settled then extra = player.hand_name .. " " end
+        ui.text(t, x + 1, y + 1, ui.truncate(extra .. words, panelW - 3), colour, ui.theme.panel)
+        draw.hand(t, x + 1, y + 2, player.cards or {}, small, panelW - 3,
             show.freshFrom("p" .. player.seat, player.cards))
     end
-    if #players == 0 then ui.center(t, top + 1, "Nobody is playing", colors.gray, colors.black) end
+    if #players == 0 then ui.center(t, top + 1, "Nobody is playing", ui.theme.muted) end
 end
 
 -- Trivia, FoxyOS 18.1: the question, its four answers in their colours, and
@@ -785,33 +774,40 @@ end
 function show.trivia(t, view, settled)
     local width, height = t.getSize()
     local q = view.question or { text = "...", choices = {} }
-    local look = draw.GAME.trivia
-    ui.fill(t, 1, 2, width, 1, look.color)
-    ui.center(t, 2, ui.truncate("Trivia  " .. string.upper(q.topic or "")
-        .. (q.number and ("  Q" .. q.number) or ""), width - 2), look.ink, look.color)
-    local lines = ui.wrap(q.text or "", width - 4)
-    local y = 4
-    for index = 1, math.min(#lines, height >= 26 and 5 or 4) do
-        ui.center(t, y, lines[index], colors.white, colors.black)
+    local y = show.band(t, view, false, (q.topic or "Trivia") .. (q.number
+        and (", question " .. q.number) or ""))
+    -- On a wall the question is written big, when it is made of letters that can be.
+    local large = height >= 34 and not (q.text or ""):find("[^%w%s%$%-%+%%/%?%.,:!']")
+        and ui.wrap(q.text or "", math.floor((width - 4) / 2)) or {}
+    if #large > 0 and #large <= 3 then
         y = y + 1
+        for _, line in ipairs(large) do y = ui.centerBig(t, y, line, ui.theme.ink, nil, 1) + 1 end
+    else
+        local lines = ui.wrap(q.text or "", width - 4)
+        for index = 1, math.min(#lines, height >= 26 and 5 or 4) do
+            ui.center(t, y, lines[index], ui.theme.ink)
+            y = y + 1
+        end
     end
     y = y + 1
     -- The answers, two by two, as tall as there is room for.
     local tileW = math.floor((width - 3) / 2)
-    local tileH = math.max(1, math.min(3, math.floor((height - 5 - y) / 2)))
+    local tileH = math.max(1, math.min(height >= 34 and 5 or 3,
+        math.floor((height - 5 - y) / 2)))
     local shown = q.answer
     for index = 1, 4 do
         local answer = draw.ANSWERS[index]
         local x = index % 2 == 1 and 2 or 3 + tileW
         local top = y + (index > 2 and tileH + 1 or 0)
         local color, ink = answer.color, answer.ink
-        if shown and shown ~= index then color, ink = colors.gray, colors.lightGray end
-        ui.fill(t, x, top, tileW, tileH, color)
+        if shown and shown ~= index then color, ink = ui.theme.panel, ui.theme.muted end
+        if tileH > 1 then ui.box(t, x, top, tileW, tileH, color)
+        else ui.fill(t, x, top, tileW, 1, color) end
         local count = q.counts and q.counts[index] and q.counts[index] > 0
-            and (" x" .. q.counts[index]) or ""
+            and tostring(q.counts[index]) or ""
         local label = answer.letter .. " " .. ui.truncate(q.choices[index] or "",
-            tileW - 3 - #count - (shown == index and 2 or 0))
-        if shown == index then label = "> " .. label end
+            tileW - 4 - #count - (shown == index and 2 or 0))
+        if shown == index then label = "\16 " .. label end
         local middle = top + math.floor((tileH - 1) / 2)
         ui.text(t, x + 1, middle, label, ink, color)
         if count ~= "" then ui.text(t, x + tileW - #count - 1, middle, count, ink, color) end
@@ -819,58 +815,51 @@ function show.trivia(t, view, settled)
     y = y + tileH * 2 + 2
     if view.phase == "betting" then
         local left = show.left(view, "left_ms")
-        if left and view.phase_ms and y < height then
-            local barW = width - 4
-            ui.fill(t, 3, y, barW, 1, colors.gray)
-            ui.fill(t, 3, y, math.floor(barW * left / view.phase_ms + 0.5), 1,
-                left < 5000 and colors.red or colors.lime)
-            y = y + 1
-        end
-        ui.center(t, y, ui.truncate("Answer in the CCG app" .. (left and ("  "
-            .. math.ceil(left / 1000) .. "s") or ""), width - 2), colors.white, colors.black)
+        if y < height and show.clock(t, y, view) then y = y + 1 end
+        ui.center(t, y, ui.truncate("Answer in the CCG app" .. (left and (", "
+            .. math.ceil(left / 1000) .. "s") or ""), width - 2), ui.theme.ink)
         ui.center(t, y + 1, ui.truncate("Code " .. tostring(view.code)
-            .. "  //  All or nothing, 1.5x a right answer", width - 2), colors.lightGray, colors.black)
-        y = y + 3
-        for _, player in ipairs(view.players or {}) do
-            if y >= height then break end
-            local streak = player.pot and (player.streak .. " RIGHT  " .. draw.money(player.pot))
-                or ""
-            ui.text(t, 3, y, ui.truncate(player.name, 14), player.playing and colors.lime
-                or colors.lightGray, colors.black)
-            local said = ui.truncate(streak .. (player.playing and "  IN" or ""), width - 20)
-            ui.text(t, width - #said - 1, y, said, colors.white, colors.black)
-            y = y + 1
-        end
+            .. ". All or nothing, 1.5x a right answer", width - 2), ui.theme.muted)
+        show.people(t, y + 3, height - 1, view.players or {}, function(player)
+            local streak = player.pot and (player.streak .. " right, " .. draw.money(player.pot))
+            return (streak or (player.playing and "" or "Looking on"))
+                .. (player.playing and (streak and "  In" or "In") or ""),
+                player.playing and ui.theme.success or nil
+        end)
     elseif not settled and y < height - 1 then
         ui.center(t, y, shown and ("The answer: " .. (draw.ANSWERS[shown] or {}).letter or "?")
-            or "The answer is...", colors.yellow, colors.black)
+            or "The answer is", ui.theme.ink)
     end
 end
 
 -- Who won, under whichever game it was.
 function show.winners(t, view)
     local width, height = t.getSize()
-    local y = height - 3
-    ui.fill(t, 1, y, width, 2, colors.black)
     local winners = view.winners or {}
     local trivia = view.game == "trivia"
+    local color = #winners > 0 and ui.theme.success or ui.theme.panel
+    local ink = #winners > 0 and ui.inkOn(color) or ui.theme.ink
+    local tall = height >= 22
+    local y = height - (tall and 4 or 2)
+    ui.fill(t, 1, y, width, tall and 4 or 2, color)
+    if tall then y = y + 1 end
     if #winners == 0 then
-        ui.center(t, y, trivia and "Nobody got it" or "The house wins", colors.red, colors.black)
+        ui.center(t, y, trivia and "Nobody got it" or "The house wins", ink, color)
     else
         local words = {}
         for _, winner in ipairs(winners) do
             -- Trivia: a streak and what it is worth now, not a payout.
-            words[#words + 1] = string.upper(winner.name) .. (trivia
+            words[#words + 1] = winner.name .. (trivia
                 and (" " .. tostring(winner.streak or 1) .. "x " .. draw.money(winner.payout))
                 or (" +" .. draw.money(winner.payout)))
         end
-        ui.center(t, y, ui.truncate(table.concat(words, "  "), width - 2), colors.lime, colors.black)
+        ui.center(t, y, ui.truncate(table.concat(words, "   "), width - 2), ink, color)
     end
     local left = show.left(view, "left_ms")
     ui.center(t, y + 1, left and ((trivia and "Next question in " or "Next game in ")
         .. math.ceil(left / 1000) .. "s")
-        or (view.controlled and "The dealer starts the next game" or ""), colors.lightGray,
-        colors.black)
+        or (view.controlled and "The dealer starts the next game" or ""),
+        #winners > 0 and ink or ui.theme.muted, color)
 end
 
 -- Everything on the monitor, once a frame.
@@ -878,16 +867,13 @@ function show.render(t)
     local width, height = t.getSize()
     ui.fill(t, 1, 1, width, height, colors.black)
     local view = show.table
-    if not device.console_id then
-        draw.bigCenter(t, 3, "CCG", colors.red, 3)
-        ui.center(t, 10, "CCG Casino", colors.white, colors.black)
-        ui.center(t, 12, "Set me up on the computer", colors.lightGray, colors.black)
-        return
-    end
-    if not view then
-        show.header(t, { name = device.name })
-        ui.center(t, math.floor(height / 2), show.online and "..." or "Looking for the CCG Server",
-            colors.lightGray, colors.black)
+    if not device.console_id or not view then
+        local middle = math.max(2, math.floor(height / 2) - 3)
+        middle = ui.centerBig(t, middle, "CCG", ui.theme.danger, nil, 2) + 1
+        ui.center(t, middle, ui.truncate(device.console_id and (device.name or "CCG Casino")
+            or "CCG Casino", width - 2), ui.theme.ink)
+        ui.center(t, middle + 1, not device.console_id and "Set me up on the computer"
+            or show.online and "One moment" or "Looking for the CCG Server", ui.theme.muted)
         return
     end
     show.header(t, view)
@@ -909,7 +895,8 @@ function show.render(t)
     if phase == "result" then show.winners(t, view) end
     if phase ~= "betting" and not (phase == "wheel" and height >= 26) then show.footer(t, view) end
     if not show.online then
-        ui.text(t, width - 8, 2, "Offline", colors.red, colors.black)
+        ui.fill(t, width - 9, 2, 9, 1, ui.theme.danger)
+        ui.text(t, width - 8, 2, "Offline", ui.inkOn(ui.theme.danger), ui.theme.danger)
     end
 end
 
@@ -928,61 +915,47 @@ function console.ask(action, payload, timeout)
 end
 
 function console.setup()
-    local width, height = screen.getSize()
-    ui.clear(screen)
-    ui.header(screen, "CCG Casino", "Set up", util.formatClock())
-    ui.wrappedText(screen, 2, 5, "This table belongs to a company. Sign in with the Foxy"
-        .. " Account that owns it; you run the table from the CCG app's My Casino tab.",
-        width - 2, 5, ui.theme.muted)
-    local scene = ui.scene(screen)
-    scene:button("start", 2, height - 4, width - 2, 3, "Sign in with Foxy",
-        { background = colors.orange, foreground = colors.black })
-    local action = scene:wait()
+    local action = ui.callout(screen, { color = ui.theme.danger, big = "CCG",
+        kicker = "CCG Casino", title = "Whose table is this?",
+        body = "It belongs to a company. Its owner signs in once, and runs it from here or"
+            .. " from My Casino in the CCG app.",
+        yes = { "start", "Set it up", ui.theme.danger } }):wait()
     if action == "__terminate" then running = false return end
     if action ~= "start" then return end
-    local name = ui.input(screen, "Foxy Account", { hint = "The company's owner",
-        maxLength = 20, allowSpace = true })
-    if not name then return end
-    local pin = ui.pin(screen, "PIN for " .. ui.truncate(name, 14), true)
-    if not pin then return end
-    local signed, err = bank:request("LOGIN", { name = name, pin = pin }, 6)
-    if not signed then
-        ui.message(screen, "error", "Not signed in", err, 2)
-        return
-    end
-    local session = signed.session_token
-    local owned, ownedError = console.ask("CASINO_COMPANIES", { session_token = session })
-    if not owned then
-        ui.message(screen, "error", "No CCG Server", ownedError, 2.4)
-        return
-    end
-    if #owned.companies == 0 then
-        ui.message(screen, "warning", "No company", "Start one in the Company app first", 2.6)
-        return
-    end
-    local company
-    while not company do
-        ui.clear(screen)
-        ui.header(screen, "CCG Casino", "Which company?", util.formatClock())
-        local pick = ui.scene(screen)
-        for index, entry in ipairs(owned.companies) do
-            if index > math.floor((height - 6) / 3) then break end
-            pick:button("company:" .. index, 2, 2 + index * 3, width - 2, 2,
-                ui.truncate(entry.name, width - 4), { background = ui.theme.panel })
-        end
-        pick:button("back", 1, height, 8, 1, "< Back", { background = ui.theme.panel })
-        local chosen = pick:wait()
-        if chosen == "back" or chosen == "__terminate" then return end
-        company = owned.companies[tonumber(chosen:match("^company:(%d+)$") or "")]
-    end
-    local tableName = ui.input(screen, "Name this table", { hint = "Shown in its top left corner",
-        initial = "Table 1", maxLength = 16, minLength = 2, allowSpace = true })
-    if not tableName then return end
-    local made, madeError = console.ask("CASINO_REGISTER", { session_token = session,
-        company_id = company.company_id, name = tableName })
+    local session, owned, name
+    ui.form(screen, { title = "Set up the table", hint = "Whoever owns the company",
+        submit = "Next", fields = {
+            { id = "name", label = "Foxy Account", mode = "text", maxLength = 20 },
+            { id = "pin", label = "PIN", kind = "integer", maxLength = 4, minLength = 4, mask = true },
+        }, check = function(values)
+            local signed, err = bank:request("LOGIN", { name = values.name, pin = values.pin }, 6)
+            if not signed then return err or "The Bank is not answering" end
+            local companies, why = console.ask("CASINO_COMPANIES",
+                { session_token = signed.session_token })
+            if not companies then return why or "The CCG Server is not answering" end
+            if #companies.companies == 0 then
+                return "Start a company in the Company app first"
+            end
+            session, owned, name = signed.session_token, companies, values.name
+        end })
+    if not session then return end
+    local company = #owned.companies == 1 and owned.companies[1]
+        or ui.choose(screen, { title = "Which company?", hint = "The table is its",
+            items = owned.companies, row = function(entry)
+                return { title = entry.name, avatar = entry.name, right = "\16" }
+            end })
+    if not company then return end
+    local made
+    ui.form(screen, { title = "Name the table", hint = company.name, submit = "Open the table",
+        fields = { { id = "name", label = "Shown at the top of its screen", mode = "text",
+            maxLength = 16, minLength = 2, value = "Table 1" } }, check = function(values)
+                local why
+                made, why = console.ask("CASINO_REGISTER", { session_token = session,
+                    company_id = company.company_id, name = values.name })
+                return not made and (why or "The CCG Server is not answering") or nil
+            end })
     if not made then
         pcall(bank.request, bank, "LOGOUT", { session_token = session }, 2)
-        ui.message(screen, "error", "Not set up", madeError, 2.4)
         return
     end
     -- Whose PIN unlocks it: the owner who set it up, already signed in.
@@ -1037,13 +1010,17 @@ end
 -- who that is: it asks once, and keeps the name the CCG Server agrees owns it.
 function console.unlock()
     local name = device.owner_name
-    if not name then
-        name = ui.input(screen, "Foxy Account", { hint = "Who owns "
-            .. ui.truncate(device.company_name or "this table", 20), maxLength = 20,
-            allowSpace = true })
-        if not name then return false end
+    local pin
+    if name then
+        pin = ui.pin(screen, "Unlock " .. ui.truncate(device.name or "table", 12), true)
+    else
+        local values = ui.form(screen, { title = "Unlock " .. (device.name or "the table"),
+            hint = "Whoever owns " .. (device.company_name or "this table"), submit = "Unlock",
+            fields = { { id = "name", label = "Foxy Account", mode = "text", maxLength = 20 },
+                { id = "pin", label = "PIN", kind = "integer", maxLength = 4, minLength = 4,
+                    mask = true } } })
+        name, pin = values and values.name, values and values.pin
     end
-    local pin = ui.pin(screen, "Unlock " .. ui.truncate(device.name or "table", 12), true)
     if not pin then return false end
     local signed, err = bank:request("LOGIN", { name = name, pin = pin }, 6)
     if not signed then
@@ -1069,32 +1046,27 @@ function console.unlock()
     return true
 end
 
--- The lock screen: the time, the table and its code, and the PIN pill.
+-- The lock screen: the time, the table and its code, and how to open it.
 function console.drawLock(blink)
     local width, height = screen.getSize()
     ui.clear(screen)
-    ui.text(screen, 2, 1, ui.truncate(device.company_name or "CCG Casino", width - 12),
-        ui.theme.muted, ui.theme.background)
-    ui.text(screen, width - 9, 1, "CCG Casino", ui.theme.muted, ui.theme.background)
-    local clock = util.formatClock(blink)
-    if not ui.wordmark(screen, 3, clock, nil, ui.theme.accent) then
-        ui.center(screen, 4, clock, ui.theme.ink)
-    end
-    ui.center(screen, 9, ui.truncate(device.name or "CCG Casino", width - 4), ui.theme.ink)
+    ui.text(screen, 2, 1, ui.truncate(device.company_name or "CCG Casino", width - 4),
+        ui.theme.muted)
+    local y = ui.centerBig(screen, math.max(3, math.floor(height / 2) - 5),
+        util.formatClock():gsub(" ", ":"), ui.theme.accent, nil, 2) + 2
+    ui.center(screen, y, ui.truncate(device.name or "CCG Casino", width - 4), ui.theme.ink)
     local view = show.table
     local now = not show.online and "Looking for the CCG Server"
         or (view and view.game_name and (view.game_name .. ", round " .. tostring(view.round or 0)))
         or "Connected"
-    ui.center(screen, 10, ui.truncate("Code " .. tostring(device.code or "-") .. "  -  " .. now,
+    ui.center(screen, y + 1, ui.truncate("Code " .. tostring(device.code or "-") .. ". " .. now,
         width - 2), ui.theme.muted)
     if console.dropped then
-        ui.center(screen, 12, ui.truncate(console.dropped, width - 2), ui.theme.muted)
+        ui.center(screen, y + 3, ui.truncate(console.dropped, width - 2), ui.theme.muted)
     end
-    local prompt = "PIN to unlock"
-    local pillWidth = math.min(width - 4, #prompt + 6)
-    local x = math.floor((width - pillWidth) / 2) + 1
-    ui.fill(screen, x, height - 2, pillWidth, 1, ui.theme.accent)
-    ui.center(screen, height - 2, prompt, ui.inkOn(ui.theme.accent), ui.theme.accent)
+    local wide = math.min(width - 4, 24)
+    ui.scene(screen):button("unlock", math.floor((width - wide) / 2) + 1, height - 2, wide, 2,
+        "PIN to unlock", { background = ui.theme.accent, foreground = ui.inkOn(ui.theme.accent) })
 end
 
 function console.lockScreen()
@@ -1114,94 +1086,112 @@ function console.lockScreen()
     end
 end
 
--- A row of buttons across the screen, each as wide as its words and the
--- room left over shared between them.
-function console.row(scene, y, items)
-    local width = screen.getSize()
-    local room = width - 2 - (#items - 1)
-    local needed = 0
-    for _, item in ipairs(items) do needed = needed + #item.label + 2 end
-    local spare = math.max(0, room - needed)
-    local x = 2
-    for index, item in ipairs(items) do
-        local w = needed <= room and (#item.label + 2 + math.floor(spare / #items))
-            or math.floor(room / #items)
-        if index == #items then w = width - x end
-        scene:button(item.id, x, y, w, 1, item.label, {
-            background = item.on and ui.theme.accent or ui.theme.panel,
-            foreground = item.on and ui.inkOn(ui.theme.accent) or nil })
-        x = x + w + 1
-    end
-end
-
 -- What the table is doing, in a few words.
 function console.doing(view)
     if not view then return show.online and "Waiting for the table" or "CCG Server offline" end
-    local words = { wheel = "the wheel", betting = "bets open", playing = "playing",
-        settling = "paying out", result = "result" }
+    local words = { wheel = "The wheel is turning", betting = "Bets are open",
+        playing = "Playing", settling = "Paying out", result = "Next one soon" }
     local left = show.left(show.table, "left_ms")
-    return (view.game_name or "-") .. ", " .. (words[view.phase] or tostring(view.phase))
-        .. (left and view.phase == "betting" and (" " .. math.ceil(left / 1000) .. "s") or "")
+    return (words[view.phase] or tostring(view.phase))
+        .. (left and view.phase == "betting" and (", " .. math.ceil(left / 1000) .. "s") or "")
+end
+
+console.TABS = { { id = "table", label = "Table" }, { id = "games", label = "Games" },
+    { id = "music", label = "Music" }, { id = "more", label = "More" } }
+console.tab, console.seen, console.pages = "table", {}, {}
+
+-- What is on, big in its own colour, and who deals.
+function console.pages.table(scene, view, live, width)
+    local look = draw.game(live.game)
+    ui.box(screen, 2, 5, width - 2, 4, look.color)
+    ui.text(screen, 3, 5, console.doing(live), look.ink, look.color)
+    local round = "Round " .. tostring(live.round or 0)
+    ui.text(screen, width - 1 - #round, 5, round, look.ink, look.color)
+    ui.big(screen, 3, 7, look.long and ui.bigWidth(look.long) <= width - 4 and look.long
+        or look.short, look.ink)
+    local rows = {
+        { id = "auto", title = "Auto", detail = "It deals by itself, game after game",
+            on = view.auto == true },
+        { id = "dealer", title = "Be the dealer", detail = console.mine and "You are"
+            or view.controller_name and (view.controller_name .. " is") or "Nobody is",
+            on = console.mine },
+    }
+    if console.mine then
+        table.insert(rows, 1, { id = "next", title = view.next_label or "Nothing to do now",
+            detail = "Your move", mark = ui.theme.success, strong = true })
+    end
+    scene:rows(rows, { top = 10, state = console.seen.table })
+end
+
+-- The games, the one that is on lit; and Trivia Mode.
+function console.pages.games(scene, view)
+    local rows = {}
+    for _, game in ipairs(view.games or {}) do
+        local look = draw.game(game)
+        rows[#rows + 1] = { id = "game:" .. game, title = look.long or look.short,
+            mark = look.color, right = view.game == game and "On now" or "\16",
+            rightInk = view.game == game and ui.theme.success or nil, slim = true }
+    end
+    local trivia = view.trivia or {}
+    rows[#rows + 1] = { id = "trivia", title = "Trivia Mode, nothing but questions",
+        on = trivia.mode == true, slim = true }
+    rows[#rows + 1] = { id = "topic", title = "Questions about", slim = true,
+        right = ui.truncate(trivia.topic_name or "Every topic", 20) .. " \16" }
+    scene:rows(rows, { state = console.seen.games, slim = true })
+end
+
+function console.pages.music(scene, view, _, width)
+    local music = view.music or {}
+    local playing = music.playing and music.track
+    ui.box(screen, 2, 5, width - 2, 4, ui.theme.panel)
+    ui.text(screen, 4, 6, "\14", playing and ui.theme.accent or ui.theme.muted, ui.theme.panel)
+    ui.text(screen, 6, 6, ui.truncate(playing and tostring(music.track):gsub("%.midi?$", "")
+        or "Nothing is playing", width - 8), ui.theme.ink, ui.theme.panel)
+    ui.text(screen, 6, 7, #midi.library() .. " songs here, more in My Casino", ui.theme.muted,
+        ui.theme.panel)
+    local half = math.floor((width - 3) / 2)
+    scene:button("music:next", 2, 10, half, 2, playing and "Next song" or "Play",
+        { background = ui.theme.accent, foreground = ui.inkOn(ui.theme.accent) })
+    scene:button("music:stop", 3 + half, 10, width - 3 - half, 2, "Stop",
+        { disabled = not playing })
+    local volume = tonumber(music.volume) or 5
+    ui.text(screen, 2, 13, "Volume", ui.theme.muted)
+    scene:button("music:down", 10, 13, 3, 1, "-", {})
+    ui.progress(screen, 14, 13, width - 18, volume, 10, ui.theme.accent, ui.theme.panel)
+    scene:button("music:up", width - 3, 13, 3, 1, "+", {})
+    ui.wrappedText(screen, 2, 15, console.dropped or "Drop .mid files on this computer for"
+        .. " music, or a .txt of questions: Question | right | wrong | wrong | wrong", width - 2, 2,
+        console.dropped and ui.theme.success or ui.theme.muted)
+end
+
+function console.pages.more(scene, view)
+    scene:rows({
+        { id = "speakers", title = "Speakers", detail = "Look for them again, and try them",
+            right = tostring(#sound.speakers) },
+        { id = "color", title = "Main colour", detail = "How this computer looks" },
+        { id = "beta", title = "Beta Updates", detail = "Get what is next first",
+            right = util.betaJoined(ROOT) and "On" or "Off" },
+        { id = "lock", title = "Lock", detail = "It locks by itself after a minute" },
+        { id = "unlink", title = "Unlink the table", detail = "It leaves the company",
+            danger = true },
+    }, { state = console.seen.more })
 end
 
 function console.controls()
-    local width, height = screen.getSize()
+    local width = screen.getSize()
     local view = console.owner
-    local live = show.table or view
     ui.clear(screen)
-    ui.header(screen, ui.truncate(device.name or "CCG Casino", width - 9),
-        ui.truncate((device.company_name or "") .. "  -  Code " .. tostring(device.code or "-"),
-            width - 3), util.formatClock())
-    ui.text(screen, 2, 4, ui.truncate("Now     " .. console.doing(live), width - 2), ui.theme.ink)
-    local dealer = view and (console.mine and "you" or (view.controller_name or "nobody")) or "-"
-    ui.text(screen, 2, 5, ui.truncate("Dealer  " .. dealer .. "   Speakers " .. #sound.speakers
-        .. "   v" .. PROGRAM_VERSION, width - 2), ui.theme.muted)
+    ui.header(screen, device.name or "CCG Casino", (device.company_name or "") .. ", code "
+        .. tostring(device.code or "-") .. ", v" .. PROGRAM_VERSION, util.formatClock())
     local scene = ui.scene(screen)
-    if view then
-        console.row(scene, 7, {
-            { id = "auto", label = "AUTO " .. (view.auto and "ON" or "OFF"), on = view.auto },
-            { id = "dealer", label = console.mine and "RELEASE" or "Be the dealer",
-                on = console.mine },
-            { id = "next", label = console.mine and (view.next_label or "-") or "NEXT" },
-        })
-        local games = {}
-        for _, game in ipairs(view.games or {}) do
-            games[#games + 1] = { id = "game:" .. game, on = view.game == game,
-                label = game == "heads_tails" and "COIN" or (draw.GAME[game] or {}).short or game }
-        end
-        console.row(scene, 9, games)
-        local trivia = view.trivia or {}
-        console.row(scene, 11, {
-            { id = "trivia", label = "Trivia Mode " .. (trivia.mode and "ON" or "OFF"),
-                on = trivia.mode },
-            { id = "topic:-1", label = "<" },
-            { id = "topic:0", label = ui.truncate(trivia.topic_name or "All topics", 20) },
-            { id = "topic:1", label = ">" },
-        })
-        local music = view.music or {}
-        console.row(scene, 13, {
-            { id = "music:stop", label = "Stop music" },
-            { id = "music:down", label = "Vol -" },
-            { id = "music:up", label = "Vol +" },
-            { id = "music:next", label = "Next song" },
-        })
-        ui.text(screen, 2, 14, ui.truncate((music.playing and music.track and ("Playing "
-            .. music.track) or "Nothing playing") .. "  -  volume " .. tostring(music.volume or 5)
-            .. "  -  " .. #midi.library() .. " songs here", width - 2), ui.theme.muted)
+    console.seen[console.tab] = console.seen[console.tab] or { offset = 0 }
+    if view or console.tab == "more" then
+        console.pages[console.tab](scene, view, show.table or view, width)
     else
-        ui.wrappedText(screen, 2, 7, "The CCG Server is not answering. The table's controls"
-            .. " come back when it does.", width - 2, 3, ui.theme.muted)
+        ui.empty(screen, 5, ui.contentBottom(screen), "The CCG Server is not answering",
+            "The table's controls come back when it does.")
     end
-    ui.wrappedText(screen, 2, 15, console.dropped or ("Drop .mid files here for music, or a"
-        .. " .txt of questions: Question | right | wrong | wrong | wrong"), width - 2, 2,
-        console.dropped and ui.theme.success or ui.theme.muted)
-    local quarter = math.floor((width - 5) / 4)
-    scene:button("speakers", 2, height - 1, quarter, 2, "Speakers", { background = ui.theme.panel })
-    scene:button("beta", 3 + quarter, height - 1, quarter, 2, "Beta", { background = ui.theme.panel })
-    scene:button("lock", 4 + quarter * 2, height - 1, quarter, 2, "Lock",
-        { background = ui.theme.panel })
-    scene:button("unlink", 5 + quarter * 3, height - 1, width - 4 - quarter * 3, 2, "Unlink",
-        { background = ui.theme.danger })
+    ui.tabBar(scene, screen, console.TABS, console.tab, nil, { home = false })
     local action = scene:wait({ tickRate = 1 })
     console.act(action, view)
 end
@@ -1211,6 +1201,8 @@ function console.act(action, view)
     local result, err = true, nil
     if action == "__terminate" then
         running = false
+    elseif action:match("^tab:") then
+        console.tab = action:sub(5)
     elseif action == "__tick" or action == "__wake" or action == "__idle" then
         if console.session then console.look() end
     elseif action == "lock" then
@@ -1218,7 +1210,9 @@ function console.act(action, view)
     elseif action == "speakers" then
         ui.message(screen, "success", sound.find() .. " speakers", "Found and in use", 1.2)
         sound.effect("win")
-    elseif action == "beta" and type(ui.betaUpdates) == "function" then
+    elseif action == "color" then
+        ui.pickMainColor(screen, ROOT, "Table colour")
+    elseif action == "beta" then
         ui.betaUpdates(screen, ROOT, { kind = "CCG Casino", version = config.version })
     elseif action == "unlink" then
         console.unlink()
@@ -1238,15 +1232,14 @@ function console.act(action, view)
         result, err = console.control("game", { game = action:sub(6) })
     elseif action == "trivia" then
         result, err = console.control("trivia", { mode = not (view.trivia or {}).mode })
-    elseif action:match("^topic:") then
-        local step = tonumber(action:sub(7)) or 0
-        local topics, at = view.trivia_topics or {}, 1
-        for index, topic in ipairs(topics) do
-            if topic.id == (view.trivia or {}).topic then at = index end
-        end
-        if step ~= 0 and #topics > 0 then
-            result, err = console.control("trivia", { topic = topics[(at - 1 + step) % #topics + 1].id })
-        end
+    elseif action == "topic" then
+        local topic = ui.choose(screen, { title = "Questions about", hint = "In Trivia",
+            items = view.trivia_topics or {}, row = function(entry)
+                local now = entry.id == (view.trivia or {}).topic
+                return { title = entry.name, right = now and "Now" or "\16",
+                    rightInk = now and ui.theme.success or nil }
+            end })
+        if topic then result, err = console.control("trivia", { topic = topic.id }) end
     elseif action:match("^music:") then
         local music, what = view.music or {}, action:sub(7)
         if what == "stop" then
