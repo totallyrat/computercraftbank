@@ -6510,7 +6510,7 @@ function webpage.api(domain)
         util = util,
         target = target,
         colors = colors,
-        money = money,
+        money = money, currency = config.currency,
         domain = domain,
         running = function() return running and sessionToken ~= nil end,
         -- The one thing a page shares with an app: it can ask who you are,
@@ -6665,7 +6665,7 @@ local function runInstalledApp(entry, wantedAction)
     end
     local ok, err = pcall(factory, {
         ui = ui, util = util, target = target, config = config,
-        colors = colors, money = money,
+        colors = colors, money = money, currency = config.currency,
         -- Every Bank call an app makes is stamped with the id it was
         -- installed under. Copied rather than mutated so the app cannot
         -- name itself, and so it never sees the session token either.

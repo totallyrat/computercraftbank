@@ -19,6 +19,7 @@ return function(api)
     local colors = api.colors
 
     local FOX = colors.orange
+    local currency = api.currency or "$"
     local INK = colors.white
     local TABS = { { id = "bank", label = "Bank" },
         { id = "security", label = "Security", short = "Safe" },
@@ -60,24 +61,35 @@ return function(api)
     end
 
     -- `clip` is the first row the card may draw on: it slides down from
-    -- under the header rather than over it.
+    -- under the header rather than over it. FoxyOS 19: what is on the account
+    -- is on the card, big, where the eye goes first.
+    local CARD = 6
     local function drawCard(overview, y, clip)
         local width = target.getSize()
         local cardWidth = width - 2
         clip = clip or 1
         local top = math.max(y, clip)
-        if y + 5 >= top then
-            ui.fill(target, 2, top, cardWidth, y + 6 - top, colors.brown)
+        if y >= clip then
+            ui.box(target, 2, y, cardWidth, CARD, colors.brown)
+        elseif y + CARD - 1 >= top then
+            ui.fill(target, 2, top, cardWidth, y + CARD - top, colors.brown)
         end
         local function at(row, x, text, color)
             if row >= clip then ui.text(target, x, row, text, color, colors.brown) end
         end
-        at(y, 3, "FOXY", FOX)
-        at(y, cardWidth - 2, "[]", colors.yellow)
-        at(y + 2, 3, cardNumber(overview), INK)
-        at(y + 4, 3, ui.truncate(string.upper(overview.name or ""), cardWidth - 8), INK)
-        at(y + 4, cardWidth - 4, ui.truncate(tostring(overview.personal_number or ""), 5),
-            ui.theme.muted)
+        at(y, 4, "FOXY", FOX)
+        at(y, cardWidth - 2, "\7\7", colors.yellow)
+        if y + 2 >= clip then
+            local balance = ui.amount(overview.balance, currency)
+            if ui.bigWidth(balance) > cardWidth - 4 then
+                at(y + 2, 4, money(overview.balance), INK)
+            else
+                ui.big(target, 4, y + 2, balance, INK)
+            end
+        end
+        at(y + CARD - 1, 4, cardNumber(overview), colors.lightGray)
+        at(y + CARD - 1, cardWidth - 5, ui.truncate(tostring(overview.personal_number or ""), 5),
+            FOX)
     end
 
     -- FoxyOS 15: the card comes down from the top, eases in, dips a row and
@@ -95,12 +107,12 @@ return function(api)
             else
                 fall = 1 + math.sin((t - 0.7) / 0.3 * math.pi) * 0.15
             end
-            local y = math.floor(rest - 6 + 6 * fall + 0.5)
-            ui.fill(target, 1, rest, width, 7, ui.theme.background)
+            local y = math.floor(rest - CARD + CARD * fall + 0.5)
+            ui.fill(target, 1, rest, width, CARD, ui.theme.background)
             drawCard(overview, y, rest)
             sleep(0.05)
         end
-        ui.fill(target, 1, rest, width, 7, ui.theme.background)
+        ui.fill(target, 1, rest, width, CARD, ui.theme.background)
         drawCard(overview, rest)
         cardDropped = true
     end
@@ -120,43 +132,41 @@ return function(api)
         return amount
     end
 
-    local function pickAccount(title, options)
-        local width, height = target.getSize()
-        local page = 1
+    -- Rows to pick from: { id, name, detail, right, avatar, mark }. Returns
+    -- the id, or nil. `empty` is { title, words } for when there are none.
+    local function choose(title, hint, options, empty, back)
+        local state = { offset = 0 }
         while running() do
-            local shown, actualPage, pages = util.page(options, page, 4)
-            page = actualPage
+            local _, height = target.getSize()
             ui.clear(target)
-            ui.header(target, title, "Where to?", util.formatClock())
+            ui.header(target, title, hint, util.formatClock())
             local scene = ui.scene(target)
-            for index, option in ipairs(shown) do
-                scene:button("pick:" .. option.id, 2, 4 + (index - 1) * 3,
-                    width - 2, 2,
-                    option.name .. "\n" .. money(option.balance),
-                    { background = option.id == "main" and FOX
-                        or ui.theme.panel,
-                      foreground = option.id == "main" and colors.black
-                        or INK })
+            if #options == 0 and empty then
+                ui.empty(target, 5, height - 2, empty[1], empty[2])
             end
-            scene:button("back", 1, height, 8, 1, "< Back",
-                { background = ui.theme.panel })
-            if pages > 1 then
-                scene:button("prev", width - 11, height, 4, 1, "<",
-                    { background = ui.theme.panel, disabled = page <= 1 })
-                ui.text(target, width - 6, height, page .. "/" .. pages,
-                    ui.theme.muted)
-                scene:button("next", width - 2, height, 2, 1, ">",
-                    { background = ui.theme.panel, disabled = page >= pages })
-            end
+            scene:list({ items = options, top = 5, bottom = height - 2, pitch = 3, gap = 1,
+                state = state, draw = function(option, _, y, room)
+                    scene:row(option.id and ("pick:" .. option.id), 2, y, room - 2, {
+                        title = option.name, detail = option.detail, right = option.right,
+                        rightInk = option.rightInk, avatar = option.avatar,
+                        mark = option.mark })
+                end })
+            scene:button("back", 1, height, 8, 1, back or "< Bank",
+                { background = ui.theme.background })
             local action = scene:wait({ tickRate = 5 })
-            if action == "back" or action == "__terminate" then return nil
-            elseif action == "prev" then page = page - 1
-            elseif action == "next" then page = page + 1
-            else
-                local id = action and action:match("^pick:(.+)$")
-                if id then return id end
-            end
+            if action == "back" or action == "__terminate" then return nil end
+            local id = action and action:match("^pick:(.+)$")
+            if id then return id end
         end
+    end
+
+    local function pickAccount(title, options)
+        local rows = {}
+        for index, option in ipairs(options) do
+            rows[index] = { id = option.id, name = option.name, detail = money(option.balance),
+                mark = option.id == "main" and FOX or ui.theme.muted }
+        end
+        return choose(title, "Where to?", rows)
     end
 
     local function moveMoney(overview, fromId, fromName, available)
@@ -201,17 +211,16 @@ return function(api)
             local width, height = target.getSize()
             ui.clear(target)
             ui.header(target, pot.name, "Foxy account", util.formatClock())
-            ui.card(target, 2, 5, width - 2, 5, FOX)
-            ui.text(target, 4, 6, "Balance", ui.theme.muted, ui.theme.panel)
-            ui.text(target, 4, 8, money(pot.balance), INK, ui.theme.panel,
-                width - 6)
+            ui.box(target, 2, 5, width - 2, 5, ui.theme.panel)
+            ui.text(target, 4, 5, "On this account", ui.theme.muted, ui.theme.panel)
+            ui.big(target, 4, 7, ui.amount(pot.balance, currency), INK)
             local scene = ui.scene(target)
-            scene:button("move", 2, 11, width - 2, 3, "Move money",
-                { background = FOX, foreground = colors.black, shadow = true })
-            scene:button("close", 2, 15, width - 2, 2, "Close this account",
-                { background = ui.theme.panel })
+            scene:button("move", 2, 12, width - 2, 2, "Move money",
+                { background = FOX, foreground = colors.black })
+            scene:button("close", 2, height - 2, width - 2, 1, "Close this account",
+                { background = ui.theme.background, foreground = ui.theme.danger })
             scene:button("back", 1, height, 8, 1, "< Bank",
-                { background = ui.theme.panel })
+                { background = ui.theme.background })
             local action = scene:wait({ tickRate = 5 })
             if action == "back" or action == "__terminate" then return end
             if action == "move" then
@@ -234,57 +243,13 @@ return function(api)
     local function foxyCash(overview)
         local friends = request("FRIEND_OVERVIEW", {}, true)
         local list = friends and friends.friends or {}
-        if #list == 0 then
-            ui.clear(target)
-            ui.header(target, "Foxy Cash", "Friends only", util.formatClock())
-            local width, height = target.getSize()
-            ui.card(target, 2, 5, width - 2, 8, FOX)
-            ui.wrappedText(target, 4, 6,
-                "Foxy Cash only reaches your friends. Add someone in Friends"
-                    .. " first, then send instantly.",
-                width - 6, 5, ui.theme.muted, ui.theme.panel)
-            local scene = ui.scene(target)
-            scene:button("back", 1, height, 10, 1, "< Bank",
-                { background = ui.theme.panel })
-            scene:wait()
-            return
-        end
         local options = {}
         for _, friend in ipairs(list) do
-            options[#options + 1] = { id = friend.account_id,
-                name = friend.name, balance = 0 }
+            options[#options + 1] = { id = friend.account_id, name = friend.name,
+                avatar = friend.name, detail = "There in a second" }
         end
-        local width, height = target.getSize()
-        local page = 1
-        local chosen
-        while running() and not chosen do
-            local shown, actualPage, pages = util.page(options, page, 4)
-            page = actualPage
-            ui.clear(target)
-            ui.header(target, "Foxy Cash", "Send to a friend",
-                util.formatClock())
-            local scene = ui.scene(target)
-            for index, option in ipairs(shown) do
-                scene:button("pick:" .. option.id, 2, 4 + (index - 1) * 3,
-                    width - 2, 2, option.name,
-                    { background = ui.theme.panel })
-            end
-            scene:button("back", 1, height, 8, 1, "< Bank",
-                { background = ui.theme.panel })
-            if pages > 1 then
-                scene:button("prev", width - 11, height, 4, 1, "<",
-                    { background = ui.theme.panel, disabled = page <= 1 })
-                ui.text(target, width - 6, height, page .. "/" .. pages,
-                    ui.theme.muted)
-                scene:button("next", width - 2, height, 2, 1, ">",
-                    { background = ui.theme.panel, disabled = page >= pages })
-            end
-            local action = scene:wait({ tickRate = 5 })
-            if action == "back" or action == "__terminate" then return
-            elseif action == "prev" then page = page - 1
-            elseif action == "next" then page = page + 1
-            else chosen = action and action:match("^pick:(.+)$") end
-        end
+        local chosen = choose("Foxy Cash", "Send to a friend", options, { "Friends only",
+            "Foxy Cash only reaches your friends. Add somebody in Friends first." })
         if not chosen then return end
         local amount = amountPrompt("Send how much?", "No daily limit")
         if not amount then return end
@@ -294,22 +259,11 @@ return function(api)
             ui.message(target, "error", "Cannot send that", quoteError, 1.8)
             return
         end
-        ui.clear(target)
-        ui.header(target, "Foxy Cash", quote.recipient, util.formatClock())
-        ui.card(target, 2, 5, width - 2, 8, FOX)
-        ui.text(target, 4, 6, "They get", ui.theme.muted, ui.theme.panel)
-        ui.text(target, 4, 7, money(quote.amount), INK, ui.theme.panel,
-            width - 6)
-        ui.text(target, 4, 9, "Fee  " .. money(quote.fee) .. "  ("
-            .. math.floor(quote.fee_rate * 100) .. "%)",
-            ui.theme.muted, ui.theme.panel, width - 6)
-        ui.text(target, 4, 11, "You pay  " .. money(quote.total),
-            INK, ui.theme.panel, width - 6)
-        local scene = ui.scene(target)
-        scene:button("send", 2, 14, width - 2, 3, "Send instantly",
-            { background = FOX, foreground = colors.black, shadow = true })
-        scene:button("back", 1, height, 8, 1, "< Back",
-            { background = ui.theme.panel })
+        local scene = ui.callout(target, { big = ui.amount(quote.amount, currency), color = FOX,
+            kicker = "Foxy Cash to", title = quote.recipient, body = quote.fee > 0
+                and ("You pay " .. money(quote.total) .. ". " .. money(quote.fee) .. " is the fee, "
+                    .. math.floor(quote.fee_rate * 100) .. "%.") or "No fee.",
+            yes = { "send", "Send now" }, no = { "back", "Not now" } })
         if scene:wait() ~= "send" then return end
         local pin = ui.pin(target, "Confirm Foxy Cash", true)
         if not pin then return end
@@ -320,6 +274,7 @@ return function(api)
             return
         end
         -- The money "flies" across before the receipt lands.
+        local width = target.getSize()
         ui.clear(target)
         ui.header(target, "Foxy Cash", quote.recipient, util.formatClock())
         for step = 1, width - 4 do
@@ -342,7 +297,7 @@ return function(api)
     local function bankFooter(scene, page, pages)
         local width, height = scene.width, scene.height
         scene:button("back", 1, height, 8, 1, "< Bank",
-            { background = ui.theme.panel })
+            { background = ui.theme.background })
         if pages and pages > 1 then
             scene:button("prev", width - 15, height, 4, 1, "<",
                 { background = ui.theme.panel, disabled = page <= 1 })
@@ -381,25 +336,11 @@ return function(api)
                 ui.message(target, "warning", "That is a payment",
                     "Stand at the kiosk and pay with Foxy Pay instead", 2.6)
             else
-                local width, height = target.getSize()
-                ui.clear(target)
-                ui.header(target, "Cash out", preview.merchant,
-                    util.formatClock())
-                ui.card(target, 2, 5, width - 2, 6, FOX)
-                ui.text(target, 4, 6, "You receive", ui.theme.muted,
-                    ui.theme.panel)
-                ui.text(target, 4, 7, money(preview.amount), INK,
-                    ui.theme.panel)
-                ui.wrappedText(target, 4, 9,
-                    preview.description or "Kiosk withdrawal", width - 6, 2,
-                    ui.theme.muted, ui.theme.panel)
-                local scene = ui.scene(target)
-                scene:button("take", 2, height - 5, width - 2, 2,
-                    "Take " .. money(preview.amount),
-                    { background = ui.theme.success,
-                      foreground = colors.black })
-                scene:button("back", 1, height, 8, 1, "< Bank",
-                    { background = ui.theme.panel })
+                local scene = ui.callout(target, { big = ui.amount(preview.amount, currency),
+                    color = ui.theme.success, kicker = "You get this from",
+                    title = preview.merchant, body = preview.description or "Kiosk withdrawal",
+                    yes = { "take", "Take " .. money(preview.amount) },
+                    no = { "back", "Not now" } })
                 local action = scene:wait({ tickRate = 5 })
                 if action == "back" or action == "__terminate" then return end
                 if action == "take" then
@@ -426,113 +367,66 @@ return function(api)
     local function historyScreen()
         local result = request("HISTORY")
         if not result then return end
-        local items, page, blink = result.transactions, 1, true
-        while true do
-            local width, height = target.getSize()
+        -- FoxyOS 19: a list, where it was one payment a page. Tap one for all
+        -- of what it says.
+        local items, state = result.transactions, { offset = 0 }
+        while running() do
+            local _, height = target.getSize()
             ui.clear(target)
-            ui.header(target, "Activity", #items .. " transactions", util.formatClock(blink))
-            local pageItems, actualPage, pages = util.page(items, page, 1)
-            page = actualPage
-            for index, tx in ipairs(pageItems) do
-                local y = 4 + (index - 1) * 14
-                local color = tx.amount >= 0 and ui.theme.success or ui.theme.danger
-                ui.card(target, 2, y, width - 2, 14, color)
-                ui.wrappedText(target, 4, y, tx.description,
-                    width - 6, 11, ui.theme.ink, ui.theme.panel)
-                ui.text(target, 4, y + 11, "Day " .. tx.day .. " " .. tx.time,
-                    ui.theme.muted, ui.theme.panel)
-                local amountText = (tx.amount >= 0 and "+" or "") .. money(tx.amount)
-                ui.text(target, 4, y + 12, amountText, color, ui.theme.panel)
-            end
+            ui.header(target, "Activity", #items .. (#items == 1 and " payment" or " payments"),
+                util.formatClock())
             local scene = ui.scene(target)
-            bankFooter(scene, page, pages)
-            local action = scene:wait({ tickRate = 0.5 })
-            blink = not blink
-            if action == "back" or action == "__terminate" then return
-            elseif action == "prev" then page = page - 1
-            elseif action == "next" then page = page + 1 end
+            if #items == 0 then
+                ui.empty(target, 5, height - 2, "Nothing yet", "What comes in and goes out shows"
+                    .. " up here.")
+            end
+            scene:list({ items = items, top = 5, bottom = height - 2, pitch = 3, gap = 1,
+                state = state, draw = function(tx, index, y, room)
+                    local into = tx.amount >= 0
+                    scene:row("tx:" .. index, 2, y, room - 2, { title = (into and "+" or "-")
+                            .. money(math.abs(tx.amount)), ink = into and ui.theme.success or nil,
+                        right = "Day " .. tostring(tx.day), rightInk = ui.theme.muted,
+                        detail = tostring(tx.description or ""), mark = into and ui.theme.success
+                            or ui.theme.muted })
+                end })
+            bankFooter(scene)
+            local action = scene:wait({ tickRate = 5 })
+            if action == "back" or action == "__terminate" then return end
+            local tx = items[tonumber((action or ""):match("^tx:(%d+)$")) or 0]
+            if tx then
+                ui.callout(target, { big = (tx.amount >= 0 and "+" or "-")
+                        .. ui.amount(math.abs(tx.amount), currency),
+                    color = tx.amount >= 0 and ui.theme.success or ui.theme.panel,
+                    kicker = "Day " .. tostring(tx.day) .. ", " .. tostring(tx.time),
+                    title = "", body = tostring(tx.description or ""),
+                    no = { "back", "Back" } }):wait()
+            end
         end
     end
 
     local function betHoldingScreen(holds)
         local pending = {}
         for _, hold in ipairs(holds or {}) do
-            if hold.status == "holding" then pending[#pending + 1] = hold end
-        end
-        local page = 1
-        while true do
-            local width, height = target.getSize()
-            local visible, current, pages = util.page(pending, page, 2)
-            page = current
-            ui.clear(target)
-            ui.header(target, "Holding", #pending .. " CCG payouts",
-                util.formatClock())
-            if #visible == 0 then
-                ui.center(target, 8, "Nothing is holding", ui.theme.ink)
-                ui.center(target, 10, "Wins appear here for one day",
-                    ui.theme.muted)
+            if hold.status == "holding" then
+                pending[#pending + 1] = { name = money(hold.amount), mark = colors.purple,
+                    detail = "Yours " .. string.lower(heldReleaseText(hold)),
+                    right = ui.truncate(hold.game_name or "CCG", 10) }
             end
-            for index, hold in ipairs(visible) do
-                local y = 5 + (index - 1) * 6
-                ui.card(target, 2, y, width - 2, 5, colors.purple)
-                ui.text(target, 4, y, ui.truncate(
-                    hold.game_name or "CCG win", width - 6),
-                    ui.theme.muted, ui.theme.panel)
-                ui.text(target, 4, y + 1, money(hold.amount),
-                    ui.theme.ink, ui.theme.panel)
-                ui.text(target, 4, y + 3, "Unlocks " .. heldReleaseText(hold),
-                    ui.theme.warning, ui.theme.panel)
-            end
-            local scene = ui.scene(target)
-            scene:button("prev", 2, height - 2, 6, 1, "<",
-                { background = ui.theme.panel, disabled = page <= 1 })
-            scene:button("next", width - 7, height - 2, 6, 1, ">",
-                { background = ui.theme.panel, disabled = page >= pages })
-            scene:button("back", 1, height, 10, 1, "< Wallet",
-                { background = ui.theme.panel })
-            local action = scene:wait()
-            if action == "prev" then page = math.max(1, page - 1)
-            elseif action == "next" then page = math.min(pages, page + 1)
-            elseif action == "back" or action == "__terminate" then return end
         end
+        choose("Holding", "Wins wait here for a day", pending, { "Nothing is waiting",
+            "What you win on a CCG is held for one day, then it is yours." }, "< Wallet")
     end
 
     local function betActivityScreen(items)
-        local page = 1
-        while true do
-            local width, height = target.getSize()
-            local visible, current, pages = util.page(items or {}, page, 3)
-            page = current
-            ui.clear(target)
-            ui.header(target, "Bet Activity", #items .. " entries",
-                util.formatClock())
-            if #visible == 0 then
-                ui.center(target, 9, "No Bet Wallet activity", ui.theme.muted)
-            end
-            for index, item in ipairs(visible) do
-                local y = 5 + (index - 1) * 4
-                ui.text(target, 3, y, ui.truncate(item.description, width - 5),
-                    ui.theme.ink)
-                local amountText = money(math.abs(item.amount or 0))
-                if (item.amount or 0) < 0 then amountText = "-" .. amountText end
-                ui.text(target, 3, y + 1, amountText,
-                    (item.amount or 0) >= 0 and ui.theme.success
-                        or ui.theme.warning)
-                ui.text(target, width - 8, y + 1,
-                    "D" .. tostring(item.day or "?"), ui.theme.muted)
-            end
-            local scene = ui.scene(target)
-            scene:button("prev", 2, height - 2, 6, 1, "<",
-                { background = ui.theme.panel, disabled = page <= 1 })
-            scene:button("next", width - 7, height - 2, 6, 1, ">",
-                { background = ui.theme.panel, disabled = page >= pages })
-            scene:button("back", 1, height, 10, 1, "< Wallet",
-                { background = ui.theme.panel })
-            local action = scene:wait()
-            if action == "prev" then page = math.max(1, page - 1)
-            elseif action == "next" then page = math.min(pages, page + 1)
-            elseif action == "back" or action == "__terminate" then return end
+        local rows = {}
+        for index, item in ipairs(items or {}) do
+            local into = (item.amount or 0) >= 0
+            rows[index] = { name = (into and "+" or "-") .. money(math.abs(item.amount or 0)),
+                detail = tostring(item.description or ""), right = "Day " .. tostring(item.day or "?"),
+                rightInk = ui.theme.muted, mark = into and ui.theme.success or ui.theme.muted }
         end
+        choose("Bet activity", #rows .. " so far", rows, { "Nothing yet",
+            "What you bet and win on a CCG shows up here." }, "< Wallet")
     end
 
     local function betWalletMove(action, available)
@@ -571,27 +465,23 @@ return function(api)
             local width, height = target.getSize()
             ui.clear(target)
             ui.header(target, "Bet Wallet", "CCG game balance", util.formatClock())
-            ui.card(target, 2, 4, width - 2, 4, colors.magenta)
-            ui.text(target, 4, 4, "Available", ui.theme.muted, ui.theme.panel)
-            ui.text(target, 4, 6, money(wallet.available),
-                ui.theme.ink, ui.theme.panel)
-            ui.card(target, 2, 9, width - 2, 3, colors.purple)
-            ui.text(target, 4, 9, "Holding for 1 day", ui.theme.muted,
-                ui.theme.panel)
-            ui.text(target, 4, 10, money(wallet.held),
-                ui.theme.warning, ui.theme.panel)
+            ui.box(target, 2, 5, width - 2, 5, colors.purple)
+            ui.text(target, 4, 5, "To play with", colors.white, colors.purple)
+            ui.big(target, 4, 7, ui.amount(wallet.available, currency), INK)
             local scene = ui.scene(target)
-            scene:button("add", 2, 13, 11, 2, "+ Add",
+            local half = math.floor((width - 3) / 2)
+            scene:button("add", 2, 11, half, 2, "Add",
                 { background = ui.theme.success, foreground = colors.black })
-            scene:button("withdraw", width - 12, 13, 11, 2, "Cash out",
-                { background = ui.theme.accentDark })
-            scene:button("holding", 2, 16, 11, 2,
-                "Holding " .. tostring(wallet.hold_count or 0),
-                { background = colors.purple })
-            scene:button("activity", width - 12, 16, 11, 2, "Activity",
+            scene:button("withdraw", 3 + half, 11, width - 3 - half, 2, "Take out",
                 { background = ui.theme.panel })
-            scene:button("back", 1, height, 8, 1, "< Home",
-                { background = ui.theme.panel })
+            scene:row("holding", 2, 14, width - 2, { title = "Holding for a day",
+                right = money(wallet.held), detail = (wallet.hold_count or 0) == 0
+                    and "Nothing is waiting" or (wallet.hold_count .. " waiting"),
+                mark = ui.theme.warning })
+            scene:row("activity", 2, 17, width - 2, { title = "Activity", right = "\16",
+                detail = "What you bet and won", mark = ui.theme.muted })
+            scene:button("back", 1, height, 8, 1, "< Bank",
+                { background = ui.theme.background })
             local action = scene:wait({ tickRate = 1 })
             if action == "add" then
                 wallet = betWalletMove("BET_WALLET_DEPOSIT",
@@ -628,24 +518,11 @@ return function(api)
 
         -- Everything moves, and this account closes behind it. Said plainly,
         -- before the PIN rather than after.
-        local width, height = target.getSize()
-        ui.clear(target)
-        ui.header(target, "Move your money", quote.bank_name, util.formatClock())
-        ui.card(target, 2, 5, width - 2, 7, ui.theme.warning)
-        ui.text(target, 4, 5, "To", ui.theme.muted, ui.theme.panel)
-        ui.text(target, 4, 6, ui.truncate(quote.name, width - 6),
-            ui.theme.ink, ui.theme.panel)
-        ui.text(target, 4, 7, ui.truncate(quote.bank_name, width - 6),
-            ui.theme.muted, ui.theme.panel)
-        ui.text(target, 4, 9, "Amount", ui.theme.muted, ui.theme.panel)
-        ui.text(target, 4, 10, money(quote.amount), ui.theme.ink, ui.theme.panel)
-        ui.wrappedText(target, 2, 13, "All of it goes, and your Bank here closes"
-            .. " until you transfer money back.", width - 2, 3, ui.theme.muted)
-        local scene = ui.scene(target)
-        scene:button("go", 2, height - 5, width - 2, 2, "Move it all",
-            { background = ui.theme.danger })
-        scene:button("no", 2, height - 2, width - 2, 2, "Keep it here",
-            { background = ui.theme.panel })
+        local scene = ui.callout(target, { big = ui.amount(quote.amount, currency),
+            color = ui.theme.warning, kicker = "Move your money to", title = quote.name .. " at "
+                .. quote.bank_name, body = "All of it goes, and your bank here closes until you"
+                .. " transfer money back.", yes = { "go", "Move it all", ui.theme.danger },
+            no = { "no", "Keep it here" } })
         if scene:wait({ tickRate = 5 }) ~= "go" then return false end
 
         local pin = ui.pin(target, "Confirm with PIN", true)
@@ -673,31 +550,24 @@ return function(api)
             ui.clear(target)
             ui.header(target, "Account ID", identity.bank_name,
                 util.formatClock())
-            ui.card(target, 2, 5, width - 2, 5, ui.theme.accent)
-            ui.text(target, 4, 5, "Your account ID", ui.theme.muted,
-                ui.theme.panel)
-            -- Two halves on a narrow screen, so all sixteen digits are readable
-            -- rather than trailing off into an ellipsis.
-            ui.text(target, 4, 7, identity.formatted:sub(1, 9),
-                ui.theme.ink, ui.theme.panel)
-            ui.text(target, 4, 8, identity.formatted:sub(11),
-                ui.theme.ink, ui.theme.panel)
-            ui.wrappedText(target, 2, 11, "Give this to another bank to have"
-                .. " money sent here. It works at every bank on the network.",
-                width - 2, 4, ui.theme.muted)
+            -- Two halves, so all sixteen digits are readable at a glance.
+            ui.box(target, 2, 5, width - 2, 7, ui.theme.panel)
+            ui.big(target, 4, 6, identity.formatted:sub(1, 9), INK)
+            ui.big(target, 4, 9, identity.formatted:sub(11), INK)
             local scene = ui.scene(target)
             if identity.bank_closed then
-                ui.wrappedText(target, 2, 15, "Your money is at "
+                ui.wrappedText(target, 2, 13, "Your money is at "
                     .. tostring(identity.moved_to_name or "another bank")
                     .. ". Transfer it back from there.", width - 2, 3,
                     ui.theme.warning)
             else
-                scene:button("move", 2, height - 5, width - 2, 2,
-                    "Move my money to another bank",
-                    { background = ui.theme.warning, foreground = colors.black })
+                ui.wrappedText(target, 2, 13, "Give it to another bank to have"
+                    .. " money sent here.", width - 2, 3, ui.theme.muted)
+                scene:button("move", 2, height - 3, width - 2, 2, "Move to another bank",
+                    { background = ui.theme.panel })
             end
             scene:button("back", 1, height, 8, 1, "< Back",
-                { background = ui.theme.panel })
+                { background = ui.theme.background })
             local action = scene:wait({ tickRate = 5 })
             if action == "back" or action == "__terminate" then return end
             if action == "move" then
@@ -739,29 +609,12 @@ return function(api)
 
         local choice = banks[1]
         if #banks > 1 then
-            while running() do
-                local width, height = target.getSize()
-                ui.clear(target)
-                ui.header(target, "Bring it home", "Foxy", util.formatClock())
-                ui.wrappedText(target, 2, 5, "Open a bank and move everything"
-                    .. " it holds into this account.", width - 2, 4,
-                    ui.theme.muted)
-                local scene = ui.scene(target)
-                for index, bank in ipairs(banks) do
-                    if index > 3 then break end
-                    scene:button("bank:" .. index, 2, 10 + (index - 1) * 3,
-                        width - 2, 2, ui.truncate(bank.name, width - 4),
-                        { background = FOX, foreground = colors.black })
-                end
-                scene:button("back", 1, height, 8, 1, "< Back",
-                    { background = ui.theme.panel })
-                local action = scene:wait({ tickRate = 5 })
-                if action == "back" or action == "__terminate" then
-                    return false
-                end
-                local pick = tonumber(action and action:match("^bank:(%d+)$"))
-                if pick and banks[pick] then choice = banks[pick] break end
+            local rows = {}
+            for index, bank in ipairs(banks) do
+                rows[index] = { id = tostring(index), name = bank.name, avatar = bank.name,
+                    detail = "Move everything here" }
             end
+            choice = banks[tonumber(choose("Bring it home", "From which bank?", rows)) or 0]
             if not choice then return false end
         end
 
@@ -782,7 +635,7 @@ return function(api)
     end
 
     local function bankScreen()
-        local offset = 0
+        local state = { offset = 0 }
         while running() do
             -- An account whose money has moved to another bank keeps its
             -- Foxy identity and its friends, but there is nothing here to
@@ -792,18 +645,14 @@ return function(api)
                 local width, height = target.getSize()
                 ui.clear(target)
                 ui.header(target, "Foxy Bank", "Closed", util.formatClock())
-                ui.card(target, 2, 5, width - 2, 6, ui.theme.warning)
-                ui.wrappedText(target, 4, 6, "Your money is at "
-                    .. tostring(here.moved_to_name or "another bank") .. ".",
-                    width - 6, 3, ui.theme.ink, ui.theme.panel)
-                ui.wrappedText(target, 4, 9, "Transfer it back from there to"
-                    .. " use this account again.", width - 6, 2,
-                    ui.theme.muted, ui.theme.panel)
+                ui.empty(target, 5, height - 7, "Your money is at "
+                    .. tostring(here.moved_to_name or "another bank"), "Transfer it back to use"
+                    .. " this account again.")
                 local closed = ui.scene(target)
-                closed:button("bringback", 2, height - 8, width - 2, 2,
+                closed:button("bringback", 2, height - 7, width - 2, 2,
                     "Bring it back here",
                     { background = FOX, foreground = colors.black })
-                closed:button("id", 2, height - 5, width - 2, 2,
+                closed:button("id", 2, height - 4, width - 2, 2,
                     "Show my Account ID", { background = ui.theme.panel })
                 ui.tabBar(closed, target, TABS, "bank", FOX)
                 local closedAction = closed:wait({ tickRate = 5 })
@@ -817,113 +666,53 @@ return function(api)
             else
             local overview = request("FOXY_OVERVIEW", {}, true)
             if not overview then return end
-            local width, height = target.getSize()
+            local width = target.getSize()
             ui.clear(target)
-            ui.header(target, "Foxy Bank", overview.name, util.formatClock())
-            if cardDropped then drawCard(overview, 4) end
-            ui.text(target, 2, 11, "Balance", ui.theme.muted)
-            ui.text(target, 2, 12, money(overview.balance), INK)
-            if overview.saved > 0 then
-                local saved = "SAVED " .. money(overview.saved)
-                ui.text(target, math.max(2, width - #saved), 12, saved,
-                    ui.theme.muted)
-            end
+            ui.header(target, "Foxy Bank", overview.saved > 0 and (money(overview.saved)
+                .. " saved") or overview.name, util.formatClock())
+            if cardDropped then drawCard(overview, 5) end
 
-            -- One scrolling column: your accounts, then a way to make
-            -- another, then Foxy Cash at the bottom.
-            local rows = { { kind = "main", name = "Main account",
-                balance = overview.balance } }
-            for _, pot in ipairs(overview.pots) do
-                rows[#rows + 1] = { kind = "pot", pot = pot,
-                    name = pot.name, balance = pot.balance }
-            end
-            rows[#rows + 1] = { kind = "new" }
-            rows[#rows + 1] = { kind = "cash" }
-            rows[#rows + 1] = { kind = "wallet" }
-            rows[#rows + 1] = { kind = "activity" }
-            rows[#rows + 1] = { kind = "cashout" }
-            rows[#rows + 1] = { kind = "bringin" }
-            rows[#rows + 1] = { kind = "id" }
+            -- What is done most, right under the card; the rest in a list.
+            local scene = ui.scene(target)
+            local y = 6 + CARD
+            local each = math.floor((width - 14) / 2)
+            scene:button("cash", 2, y, each, 1, "Send",
+                { background = FOX, foreground = colors.black })
+            scene:button("main", 3 + each, y, each, 1, "Move", { background = ui.theme.panel })
+            scene:button("cashout", 4 + each * 2, y, width - 4 - each * 2, 1, "Cash out",
+                { background = ui.theme.panel })
+            local rows = {}
             -- A tax demand is not a menu item you can ignore: it comes
             -- first, and while one is open the account cannot spend.
             local demand = request("TAX_DEMAND_STATUS", {}, true)
             demand = demand and demand.demand or nil
             if demand then
-                table.insert(rows, 1, { kind = "demand", demand = demand })
+                rows[#rows + 1] = { "demand", "Tax demand", money(demand.amount),
+                    ui.theme.warning }
             end
-            -- 12.0 Final: an account takes two lines, everything else one,
-            -- so most of the bank is on the screen without scrolling -- it
-            -- used to be behind More as well.
-            local bottom = type(ui.contentBottom) == "function"
-                and ui.contentBottom(target) or height - 2
-            offset = math.max(0, math.min(offset, #rows - 1))
-            local scene = ui.scene(target)
-            local y, lastShown = 13, offset
-            for index = offset + 1, #rows do
-                local row = rows[index]
-                local tall = (row.kind == "main" or row.kind == "pot") and 2 or 1
-                if y + tall - 1 > bottom then break end
-                lastShown = index
-                local function line(text) return ui.truncate(text, width - 4) end
-                do
-                    if row.kind == "new" then
-                        scene:button("new", 2, y, width - 2, 1,
-                            "+  New account",
-                            { background = ui.theme.panel })
-                    elseif row.kind == "cash" then
-                        scene:button("cash", 2, y, width - 2, 1,
-                            line("Foxy Cash  "
-                                .. math.floor(overview.fee_rate * 100)
-                                .. "%  friends"),
-                            { background = FOX, foreground = colors.black })
-                    elseif row.kind == "demand" then
-                        scene:button("demand", 2, y, width - 2, 1,
-                            line("Tax demand " .. money(row.demand.amount) .. ": MyID"),
-                            { background = ui.theme.warning,
-                              foreground = colors.black })
-                    elseif row.kind == "wallet" then
-                        scene:button("wallet", 2, y, width - 2, 1,
-                            "Bet Wallet", { background = colors.purple })
-                    elseif row.kind == "activity" then
-                        scene:button("activity", 2, y, width - 2, 1,
-                            "Activity", { background = ui.theme.panel })
-                    elseif row.kind == "cashout" then
-                        scene:button("cashout", 2, y, width - 2, 1,
-                            "Cash out with a code",
-                            { background = ui.theme.panel })
-                    elseif row.kind == "bringin" then
-                        scene:button("bringin", 2, y, width - 2, 1,
-                            "Bring money in", { background = ui.theme.panel })
-                    elseif row.kind == "id" then
-                        scene:button("id", 2, y, width - 2, 1,
-                            "Account ID + Transfer",
-                            { background = ui.theme.accentDark })
-                    else
-                        scene:button(row.kind == "main" and "main"
-                            or ("pot:" .. row.pot.pot_id), 2, y,
-                            width - 2, 2,
-                            ui.truncate(row.name, width - 11)
-                                .. "\n" .. money(row.balance),
-                            { background = ui.theme.panel })
-                    end
-                end
-                y = y + tall
+            for _, pot in ipairs(overview.pots) do
+                rows[#rows + 1] = { "pot:" .. pot.pot_id, pot.name, money(pot.balance), FOX }
             end
-            -- 12.0: the scroll arrows sit beside BALANCE, clear of the bar.
-            scene:button("up", width - 8, 11, 3, 1, "^",
-                { background = ui.theme.panel, disabled = offset <= 0 })
-            scene:button("down", width - 4, 11, 3, 1, "v",
-                { background = ui.theme.panel,
-                  disabled = lastShown >= #rows })
+            rows[#rows + 1] = { "activity", "Activity", "\16", ui.theme.success }
+            rows[#rows + 1] = { "wallet", "Bet Wallet", "\16", colors.purple }
+            rows[#rows + 1] = { "new", "New account", "+", ui.theme.muted }
+            rows[#rows + 1] = { "bringin", "Bring money in", "\16", ui.theme.muted }
+            rows[#rows + 1] = { "id", "Account ID", "\16", ui.theme.muted }
+            scene:list({ items = rows, top = y + 2, bottom = ui.contentBottom(target), pitch = 1,
+                state = state, draw = function(row, _, at, room)
+                    ui.text(target, 2, at, "\149", row[4])
+                    ui.text(target, 4, at, ui.truncate(row[2], room - 5 - #row[3]), INK)
+                    ui.text(target, room - #row[3], at, row[3], row[1] == "demand"
+                        and ui.theme.warning or ui.theme.muted)
+                    scene:hotspot(row[1], 2, at, room - 2, 1)
+                end })
             ui.tabBar(scene, target, TABS, "bank", FOX)
             -- The rest of the page is already there when the card comes down.
-            if not cardDropped then dropCard(overview, 4) end
+            if not cardDropped then dropCard(overview, 5) end
             local action = scene:wait({ tickRate = 5 })
             if action == "home" or action == "__terminate"
                 or (action or ""):match("^tab:") then
                 return action
-            elseif action == "up" then offset = offset - 1
-            elseif action == "down" then offset = offset + 1
             elseif action == "cash" then foxyCash(overview)
             elseif action == "demand" then
                 -- FoxyOS 12: tax demands are MyID's, with the rest of what
@@ -1018,41 +807,35 @@ return function(api)
     end
 
     local function securityScreen()
+        local state = { offset = 0 }
         while running() do
             local listed = request("SECURITY_LIST", {}, true)
             local parcels = listed and listed.parcels or {}
             local minutes = math.floor((listed and listed.preconfirm_ms
                 or 1800000) / 60000)
-            local width, height = target.getSize()
+            local bottom = ui.contentBottom(target)
             ui.clear(target)
-            ui.header(target, "Foxy Security", listed and (#parcels
-                .. " at pickup points") or "Offline", util.formatClock())
+            ui.header(target, "Foxy Security", listed and (#parcels == 0 and "Your parcels"
+                or #parcels .. " to pick up") or "Offline", util.formatClock())
             local scene = ui.scene(target)
             if #parcels == 0 then
-                ui.wrappedText(target, 2, 5, listed and ("Nothing waiting."
-                    .. " When a parcel reaches a pickup point, whoever types"
-                    .. " its code is checked with you here first.")
-                    or "Cannot reach the Bank.", width - 2, 6, ui.theme.muted)
+                ui.empty(target, 5, bottom, listed and "Nothing to pick up" or "Offline",
+                    listed and "At a pickup point, whoever types your code is checked with you"
+                        .. " here first." or "The Bank is not answering.")
             end
-            local per = math.max(1, math.floor((height - 6) / 3))
-            for slot = 1, math.min(per, #parcels) do
-                local parcel = parcels[slot]
-                local status = parcel.security and parcel.security.status
-                local left = parcel.security and math.ceil(
-                    (parcel.security.expires_in_ms or 0) / 60000) or 0
-                scene:button("parcel:" .. slot, 2, 2 + slot * 3, width - 2, 2,
-                    ui.truncate(tostring(parcel.company_name) .. ", "
-                        .. tostring(parcel.point_name), width - 4) .. "\n"
-                        .. ui.truncate(status == "asked"
-                            and "Somebody is there now"
-                            or status == "confirmed" and ("Pre-confirmed, "
-                                .. left .. " min") or "Tap to pre-confirm",
-                            width - 4),
-                    { background = status == "asked" and ui.theme.warning
-                        or status == "confirmed" and ui.theme.success
-                        or ui.theme.panel,
-                      foreground = status and colors.black or colors.white })
-            end
+            scene:list({ items = parcels, top = 5, bottom = bottom, pitch = 3, gap = 1,
+                state = state, draw = function(parcel, index, y, room)
+                    local status = parcel.security and parcel.security.status
+                    local left = parcel.security and math.ceil(
+                        (parcel.security.expires_in_ms or 0) / 60000) or 0
+                    local color = status == "asked" and ui.theme.warning
+                        or status == "confirmed" and ui.theme.success or ui.theme.muted
+                    scene:row("parcel:" .. index, 2, y, room - 2, { mark = color,
+                        title = tostring(parcel.company_name), right = status == "asked" and "!"
+                            or status == "confirmed" and (left .. "m") or "\16", rightInk = color,
+                        detail = status == "asked" and "Somebody is there now"
+                            or tostring(parcel.point_name) })
+                end })
             ui.tabBar(scene, target, TABS, "security", FOX)
             local action = scene:wait({ tickRate = 3 })
             if action == "home" or action == "__terminate"
@@ -1074,21 +857,16 @@ return function(api)
             local width, height = target.getSize()
             ui.clear(target)
             ui.header(target, "Your Account", account.name, util.formatClock())
-            ui.card(target, 2, 5, width - 2, 6, FOX)
-            ui.text(target, 4, 5, "Foxy Account", ui.theme.muted, ui.theme.panel)
-            ui.text(target, 4, 6, ui.truncate(account.name, width - 6),
-                INK, ui.theme.panel)
-            ui.text(target, 4, 8, "ID  " .. tostring(account.account_id),
-                ui.theme.muted, ui.theme.panel)
-            ui.text(target, 4, 9, "No  " .. tostring(account.personal_number),
-                ui.theme.muted, ui.theme.panel)
+            ui.portrait(target, 2, 5, account.name)
+            ui.wrappedText(target, 11, 5, account.name, width - 11, 2, INK)
+            ui.text(target, 11, 7, "Personal number", ui.theme.muted)
+            ui.text(target, 11, 8, tostring(account.personal_number), FOX)
             local scene = ui.scene(target)
-            scene:button("name", 2, 12, width - 2, 2, "Change your name",
-                { background = ui.theme.panel })
-            scene:button("pin", 2, 14, width - 2, 2, "Change your PIN",
-                { background = ui.theme.panel })
-            ui.wrappedText(target, 2, 17, "More coming to your account soon.",
-                width - 2, 2, ui.theme.muted)
+            scene:row("name", 2, 11, width - 2, { title = "Change your name", right = "\16",
+                detail = "What everybody sees", mark = FOX })
+            scene:row("pin", 2, 14, width - 2, { title = "Change your PIN", right = "\16",
+                detail = "Four digits, only yours", mark = ui.theme.danger })
+            ui.text(target, 2, 17, "Account " .. tostring(account.account_id), ui.theme.muted)
             ui.tabBar(scene, target, TABS, "account", FOX)
             local action = scene:wait({ tickRate = 5 })
             if action == "home" or action == "__terminate"
@@ -1096,42 +874,40 @@ return function(api)
                 return action
             end
             if action == "name" then
-                local name = ui.input(target, "Change your name", {
-                    hint = "2-20 characters", initial = account.name,
-                    maxLength = 20, allowSpace = true, minLength = 2,
-                })
-                if name then
-                    local pin = ui.pin(target, "Confirm with PIN", true)
-                    if pin then
+                local filled = ui.form(target, { title = "Change your name", submit = "Change",
+                    fields = { { id = "name", label = "New name", value = account.name,
+                            maxLength = 20, minLength = 2 },
+                        { id = "pin", label = "Your PIN", kind = "integer", mask = true,
+                            maxLength = 4, minLength = 4 } },
+                    check = function(values)
                         local ok, err = request("FOXY_SET_ACCOUNT",
-                            { name = name, pin = pin }, true)
-                        if ok then
-                            api.refresh()
-                            ui.message(target, "success", "Name changed",
-                                name, 1.2)
-                        else
-                            ui.message(target, "error", "Not changed",
-                                err, 1.6)
-                        end
-                    end
+                            { name = values.name, pin = values.pin }, true)
+                        return not ok and tostring(err or "Not changed") or nil
+                    end })
+                if filled then
+                    api.refresh()
+                    ui.message(target, "success", "Name changed", filled.name, 1.2)
                 end
             elseif action == "pin" then
-                local current = ui.pin(target, "Your current PIN", true)
-                if current then
-                    local fresh = ui.pin(target, "Your new PIN", true)
-                    if fresh then
-                        local again = ui.pin(target, "Repeat new PIN", true)
-                        if again ~= fresh then
-                            ui.message(target, "error", "PINs do not match",
-                                "Nothing changed", 1.4)
-                        else
-                            local ok, err = request("FOXY_SET_ACCOUNT",
-                                { pin = current, new_pin = fresh }, true)
-                            ui.message(target, ok and "success" or "error",
-                                ok and "PIN changed" or "Not changed",
-                                ok and "Use it from now on" or err, 1.4)
+                local digits = { kind = "integer", mask = true, maxLength = 4, minLength = 4 }
+                local function field(id, label)
+                    local made = { id = id, label = label }
+                    for key, value in pairs(digits) do made[key] = value end
+                    return made
+                end
+                local filled = ui.form(target, { title = "Change your PIN", submit = "Change",
+                    fields = { field("pin", "Now"), field("fresh", "New PIN"),
+                        field("again", "New PIN again") },
+                    check = function(values)
+                        if values.again ~= values.fresh then
+                            return "The two do not match", "again"
                         end
-                    end
+                        local ok, err = request("FOXY_SET_ACCOUNT",
+                            { pin = values.pin, new_pin = values.fresh }, true)
+                        return not ok and tostring(err or "Not changed") or nil, "pin"
+                    end })
+                if filled then
+                    ui.message(target, "success", "PIN changed", "Use it from now on", 1.4)
                 end
             end
         end
