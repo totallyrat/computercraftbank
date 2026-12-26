@@ -2989,7 +2989,7 @@ function Scene:composer(field, options)
     self:button(idle and idle[1] or "send", width - 3, bottom - 1, 3, 3,
         idle and idle[2] or "\16", { slim = true, background = typed and color or ui.theme.panel,
             foreground = typed and ui.inkOn(color) or idle and color or ui.theme.muted })
-    if #field.value >= field.maxLength - 20 then
+    if field.maxLength >= 60 and #field.value >= field.maxLength - 20 then
         local left = tostring(field.maxLength - #field.value)
         ui.text(target, width - #left, floor, left, ui.theme.warning)
     end

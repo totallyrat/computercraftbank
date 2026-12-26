@@ -239,6 +239,17 @@ yap(ana, "Shop opens tomorrow")
 try("APP_DATA_REACT", bank.as(ana, { app_id = "YAP", collection = "posts", id = cake, on = true }))
 pocket.device.included = { YAP = true, CLOUD = true, MUSIC = true, RADIO = true, ARTISTS = true }
 
+-- What apps keep on the phone, kept for as long as the preview runs.
+local kept, realRead, realWrite, realExists = {}, util.readFile, util.writeFile, fs.exists
+util.writeFile = function(path, body)
+    if tostring(path):match("%.dat$") then kept[path] = body return end
+    return realWrite(path, body)
+end
+util.readFile = function(path)
+    if kept[path] then return kept[path] end
+    return realRead(path)
+end
+fs.exists = function(path) return kept[path] ~= nil or realExists(path) end
 textutils = textutils or {}
 textutils.serialize = textutils.serialize or function(value)
     local function put(item)

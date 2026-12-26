@@ -167,148 +167,81 @@ return function(api)
         ui.center(target, middle - 2,
             ui.truncate("You're in, " .. name, width - 2), ui.theme.ink,
             ui.theme.background)
-        ui.card(target, 2, middle, width - 2, 5, WC)
-        ui.text(target, 4, middle, "Your domain", ui.theme.muted,
-            ui.theme.panel)
-        ui.text(target, 4, middle + 2, ui.truncate(domain, width - 6),
-            ui.theme.ink, ui.theme.panel)
-        ui.text(target, 4, middle + 3, "Live in two hours", ui.theme.muted,
-            ui.theme.panel)
+        ui.box(target, 2, middle, width - 2, 4, WC)
+        ui.center(target, middle + 1, ui.truncate(domain, width - 6), colors.black, WC)
+        ui.center(target, middle + 2, "Live in two hours", colors.black, WC)
         sleep(2.2)
     end
 
-    local function pickTemplate()
-        local width, height = target.getSize()
-        ui.clear(target)
-        ui.header(target, "Start from", "Change it after", util.formatClock())
-        ui.wrappedText(target, 2, 5, "A website is a program. Start from one"
-            .. " that works and change the words.", width - 2, 4,
-            ui.theme.muted)
-        local scene = ui.scene(target)
-        for index, template in ipairs(TEMPLATES) do
-            scene:button("pick:" .. index, 2, 9 + (index - 1) * 3,
-                width - 2, 2, template.name,
-                { background = index == 1 and ui.theme.panel or WC,
-                  foreground = index == 1 and colors.white or colors.black })
-        end
-        scene:button("back", 1, height, 8, 1, "< Back",
-            { background = ui.theme.panel })
-        local action = scene:wait({ tickRate = 5 })
-        local index = tonumber(action and action:match("^pick:(%d+)$"))
-        if index and TEMPLATES[index] then
-            return templateLines(TEMPLATES[index].id)
-        end
-        return nil
-    end
-
+    -- FoxyOS 19: a name and what to start from, on one page. A website is a
+    -- program; both starts work as they are, and the words are yours to change.
     local function reserveScreen()
-        local wanted = ui.input(target, "Your domain", {
-            hint = "3-20 letters, numbers or -",
-            maxLength = 20, minLength = 3,
-        })
-        if not wanted then return false end
-        local made, err = request("WEB_RESERVE", { domain = wanted }, true)
-        if not made then
-            ui.message(target, "error", "Not reserved", err, 2.2)
-            return false
+        local starts, made = {}, nil
+        for index, template in ipairs(TEMPLATES) do
+            starts[index] = { id = template.id, label = template.name }
         end
+        local filled = ui.form(target, { title = "New website", submit = "Reserve it", fields = {
+            { id = "domain", label = "Its name", placeholder = "Letters, numbers, -",
+                mode = "domain", maxLength = 20, minLength = 3 },
+            { id = "start", label = "Start from", kind = "choice", options = starts } },
+            check = function(values)
+                local err
+                made, err = request("WEB_RESERVE", { domain = values.domain }, true)
+                if not made then return err or "The Bank is not answering" end
+            end })
+        if not filled then return false end
         local draft = draftFor(made.domain)
-        local lines = pickTemplate()
-        if lines then draft.lines = lines end
+        draft.lines = templateLines(filled.start)
         remember()
         youAreIn(made.domain)
         return true
     end
 
     -- Writing ------------------------------------------------------------------
-    -- One line at a time. A screen this size cannot show a cursor moving
-    -- through a paragraph, so it does not pretend to: you pick a line and
-    -- you replace it.
+    -- FoxyOS 19: the whole program, in one editor. It was one line at a time.
 
     local function editSource(draft)
-        local offset = 0
+        local field = ui.field({ value = sourceOf(draft), maxLength = 8000, breaks = true,
+            mode = "text", placeholder = "return function(api)" })
+        field.cursor, field.auto = 0, true
+        local kept = field.value
+        local function put()
+            local lines = {}
+            for line in (field.value .. "\n"):gmatch("(.-)\n") do lines[#lines + 1] = line end
+            draft.lines = lines
+            remember()
+            kept = field.value
+        end
         while running() do
             local width, height = target.getSize()
-            local lines = draft.lines
+            local count = select(2, field.value:gsub("\n", "\n")) + 1
             ui.clear(target)
-            ui.header(target, ui.truncate(draft.domain, 12),
-                #lines .. " lines", util.formatClock())
-            local top = 5
-            local rows = math.max(1, height - top - 6)
-            offset = math.max(0, math.min(offset, #lines - rows))
+            ui.header(target, draft.domain, count .. " lines" .. (field.value ~= kept
+                and ", changed" or ""), util.formatClock())
             local scene = ui.scene(target)
-            for slot = 1, rows do
-                local index = offset + slot
-                local line = lines[index]
-                if not line then break end
-                ui.text(target, 2, top + slot - 1,
-                    ui.truncate(string.format("%2d ", index) .. line,
-                        width - 6),
-                    line:match("^%s*%-%-") and ui.theme.muted or ui.theme.ink)
-                scene:hotspot("line:" .. index, 2, top + slot - 1,
-                    width - 6, 1)
-            end
-            if #lines > rows then
-                scene:button("up", width - 4, top, 3, 1, "^",
-                    { background = ui.theme.panel, disabled = offset <= 0 })
-                scene:button("down", width - 4, top + rows - 1, 3, 1, "v",
-                    { background = ui.theme.panel,
-                      disabled = offset + rows >= #lines })
-            end
-            local half = math.floor((width - 3) / 2)
-            scene:button("add", 2, height - 4, half, 1, "+ Line",
-                { background = ui.theme.panel })
-            scene:button("check", 3 + half, height - 4, width - 3 - half, 1,
-                "Check", { background = ui.theme.panel })
+            scene:action("check", "Check", { background = WC, foreground = colors.black })
+            scene:editor("code", field, 2, 5, width - 2, height - 6)
             scene:button("back", 1, height, 8, 1, "< Back",
-                { background = ui.theme.panel })
-            local action = scene:wait({ tickRate = 5 })
+                { background = ui.theme.background })
+            local action = scene:wait({ tickRate = 0.5 })
+            field.clock = action == "__tick" and field.clock + 1 or 0
             if action == "back" or action == "__terminate" then
-                remember()
+                put()
                 return
             end
-            if action == "up" then offset = math.max(0, offset - rows)
-            elseif action == "down" then offset = offset + rows
-            elseif action == "add" then
-                local typed = ui.input(target, "New line", {
-                    hint = "Lua, one line", maxLength = 90, allowSpace = true })
-                if typed then
-                    draft.lines[#draft.lines + 1] = typed
-                    remember()
-                end
-            elseif action == "check" then
+            if action == "check" then
+                put()
                 local checked = api.web("WEB_CHECK",
                     { source = sourceOf(draft) })
                 if not checked then
                     ui.message(target, "error", "No Internet Server",
                         "Nothing can check it from here", 2.2)
                 elseif checked.ok then
-                    ui.message(target, "success", "It parses",
+                    ui.message(target, "success", "It runs",
                         checked.bytes .. " bytes", 1.6)
                 else
                     ui.message(target, "error", "Will not run",
                         ui.truncate(tostring(checked.error), 60), 3)
-                end
-            else
-                local index = tonumber(action
-                    and action:match("^line:(%d+)$"))
-                if index and draft.lines[index] then
-                    local typed = ui.input(target, "Line " .. index, {
-                        initial = draft.lines[index], maxLength = 90,
-                        allowSpace = true })
-                    if typed == nil then
-                        -- Cancelled. Offer the other thing somebody wants
-                        -- from a line they tapped.
-                        if ui.confirm(target, "Remove line " .. index .. "?",
-                            ui.truncate(draft.lines[index], 60),
-                            "Remove", "Keep") then
-                            table.remove(draft.lines, index)
-                            remember()
-                        end
-                    else
-                        draft.lines[index] = typed
-                        remember()
-                    end
                 end
             end
         end
@@ -354,33 +287,28 @@ return function(api)
         while running() do
             local width, height = target.getSize()
             ui.clear(target)
-            ui.header(target, ui.truncate(site.domain, 12),
-                site.live and "Live" or "Preparing", util.formatClock())
-            ui.card(target, 2, 5, width - 2, 5,
-                site.live and ui.theme.success or ui.theme.warning)
-            ui.text(target, 4, 5, site.live and "On the web" or "Getting ready",
-                ui.theme.muted, ui.theme.panel)
-            ui.text(target, 4, 6, ui.truncate(site.domain, width - 6),
-                ui.theme.ink, ui.theme.panel)
-            ui.wrappedText(target, 4, 8, site.live
-                and "Anyone can open this in the Internet app."
-                or ("Opens in about " .. math.max(1,
-                    math.ceil(site.hours_left or 0)) .. " hour(s)."),
-                width - 6, 2, ui.theme.muted, ui.theme.panel)
-            ui.text(target, 2, 11, #draft.lines .. " lines of code",
-                ui.theme.muted)
+            ui.header(target, "Website", site.live and "Live" or "Preparing",
+                util.formatClock())
+            local back = site.live and ui.theme.success or ui.theme.warning
+            ui.box(target, 2, 5, width - 2, 4, back)
+            ui.centerBig(target, 6, #site.domain <= 10 and site.domain or "", colors.black, back, 1)
+            if #site.domain > 10 then
+                ui.center(target, 6, site.domain, colors.black, back)
+            end
+            ui.center(target, 8, site.live and "Anybody can open it"
+                or ("Opens in about " .. math.max(1, math.ceil(site.hours_left or 0)) .. "h"),
+                colors.black, back)
             local scene = ui.scene(target)
-            scene:button("edit", 2, 13, width - 2, 2, "Edit the code",
-                { background = ui.theme.panel })
-            scene:button("publish", 2, height - 5, width - 2, 2, "Publish",
+            scene:row("edit", 2, 10, width - 2, { title = "Write it", detail = #draft.lines
+                .. " lines of code", mark = WC, right = "\16" })
+            scene:row("domain", 2, 13, width - 2, { title = "Change its name", detail =
+                "Off for half an hour", mark = ui.theme.muted, right = "\16" })
+            scene:button("delete", 2, 16, width - 2, 1, "Delete it",
+                { background = ui.theme.background, foreground = ui.theme.danger })
+            scene:button("publish", 2, height - 2, width - 2, 2, "Publish",
                 { background = WC, foreground = colors.black })
-            local half = math.floor((width - 3) / 2)
-            scene:button("domain", 2, height - 2, half, 2, "Domain",
-                { background = ui.theme.panel })
-            scene:button("delete", 3 + half, height - 2, width - 3 - half, 2,
-                "Delete", { background = ui.theme.danger })
             scene:button("back", 1, height, 8, 1, "< Back",
-                { background = ui.theme.panel })
+                { background = ui.theme.background })
             local action = scene:wait({ tickRate = 5 })
             if action == "back" or action == "__terminate" then return end
             if action == "edit" then
@@ -389,20 +317,20 @@ return function(api)
                 publish(draft, site.live)
                 return
             elseif action == "domain" then
-                local typed = ui.input(target, "Change the domain", {
-                    initial = site.domain, maxLength = 20, minLength = 3,
-                })
-                if typed and typed ~= site.domain then
-                    local moved, err = request("WEB_RENAME",
-                        { domain = site.domain, new_domain = typed }, true)
-                    if moved then
+                local filled = ui.form(target, { title = "Change its name", submit = "Change it",
+                    hint = "Off for half an hour", fields = { { id = "domain", label = "New name",
+                        mode = "domain", maxLength = 20, minLength = 3, value = site.domain } },
+                    check = function(values)
+                        if values.domain == site.domain then return "That is its name now" end
+                        local moved, err = request("WEB_RENAME",
+                            { domain = site.domain, new_domain = values.domain }, true)
+                        if not moved then return err or "The Bank is not answering" end
                         draft.domain = moved.domain
-                        remember()
-                        ui.message(target, "success", "Renamed",
-                            "Back up in half an hour", 2)
-                        return
-                    end
-                    ui.message(target, "error", "Not renamed", err, 2.2)
+                    end })
+                if filled then
+                    remember()
+                    ui.message(target, "success", "Renamed", "Back up in half an hour", 2)
+                    return
                 end
             elseif action == "delete" then
                 if ui.confirm(target, "Delete " .. site.domain,
@@ -440,50 +368,39 @@ return function(api)
         return
     end
 
+    local state = { offset = 0 }
     while running() do
-        local width, height = target.getSize()
+        local _, height = target.getSize()
         local mine = request("WEB_MINE", {}, true)
         ui.clear(target)
-        ui.header(target, "Website Crafter",
-            mine and (#mine.sites .. " of " .. mine.limit) or "Offline",
+        local sites = mine and mine.sites or {}
+        ui.header(target, "Websites",
+            mine and (#sites .. " of " .. mine.limit) or "Offline",
             util.formatClock())
         local scene = ui.scene(target)
+        scene:list({ items = sites, top = 5, bottom = height - 1, pitch = 3, gap = 1,
+            state = state, draw = function(site, index, y, room)
+                scene:row("site:" .. index, 2, y, room - 2, { avatar = site.domain,
+                    color = site.live and WC or ui.theme.panel, title = site.domain,
+                    detail = site.live and "Live" or ("Opens in about " .. math.max(1,
+                        math.ceil(site.hours_left or 0)) .. "h"), right = "\16" })
+            end })
         if not mine then
-            ui.center(target, 8, "The Bank is not answering", ui.theme.ink)
-            ui.wrappedText(target, 2, 10, "Your code is written here but your"
-                .. " domain is reserved at the Bank.", width - 2, 4,
-                ui.theme.muted)
-        elseif #mine.sites == 0 then
-            ui.card(target, 2, 5, width - 2, 5, WC)
-            ui.text(target, 4, 5, "Make a website", ui.theme.muted,
-                ui.theme.panel)
-            ui.wrappedText(target, 4, 7, "Tap New: pick a name, start from a"
-                .. " template, put it on the network.", width - 6, 3,
-                ui.theme.muted, ui.theme.panel)
-        else
-            local row = 5
-            for index, site in ipairs(mine.sites) do
-                if row > height - 8 then break end
-                scene:button("site:" .. index, 2, row, width - 2, 2,
-                    ui.truncate(site.domain, width - 4) .. "\n"
-                        .. (site.live and "Live" or "Preparing..."),
-                    { background = site.live and ui.theme.panel
-                        or ui.theme.warning,
-                      foreground = site.live and colors.white or colors.black })
-                row = row + 3
-            end
+            ui.empty(target, 5, height - 1, "Offline", "The code is on this Pocket, but names are"
+                .. " kept at the Bank.")
+        elseif #sites == 0 then
+            ui.empty(target, 5, height - 1, "Make a website", "Pick a name, start from one that"
+                .. " works, and put it on the web.")
         end
-        -- 11.0: the standard tab bar. Your sites, and a new one.
-        local tabs = { { id = "sites", label = "Sites" },
-            { id = "new", label = "New", hint = "Reserve a name" } }
-        ui.tabBar(scene, target, tabs, "sites", WC)
+        scene:action("new", "+ New", { background = WC, foreground = colors.black })
+        scene:button("home", 1, height, 8, 1, "< Home", { background = ui.theme.background })
         local action = scene:wait({ tickRate = 5 })
         if action == "home" or action == "__terminate" then return end
-        if action == "tab:new" then
+        if action == "new" then
             if not mine then
                 ui.message(target, "error", "Offline",
                     "The Bank is not answering", 1.6)
-            elseif #mine.sites >= mine.limit then
+            elseif #sites >= mine.limit then
                 ui.message(target, "info", "That is the most",
                     mine.limit .. " websites per account", 1.8)
             else
@@ -491,7 +408,7 @@ return function(api)
             end
         else
             local index = tonumber(action and action:match("^site:(%d+)$"))
-            local site = index and mine and mine.sites[index]
+            local site = index and sites[index]
             if site then siteScreen(site) end
         end
     end
