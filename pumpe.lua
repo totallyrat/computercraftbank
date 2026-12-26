@@ -2169,10 +2169,8 @@ do
         SHORT = { roulette = "Roulette", blackjack = "Blackjack", heads_tails = "Coin flip",
             poker = "Poker", trivia = "Trivia" },
         GAMES = { "roulette", "blackjack", "heads_tails", "poker", "trivia" },
-        COLORS = { roulette = colors.green, blackjack = colors.gray,
+        COLORS = { roulette = colors.green, blackjack = colors.blue,
             heads_tails = colors.yellow, poker = colors.purple, trivia = colors.cyan },
-        -- FoxyOS 18.1: dark writing on the light ones.
-        DARK = { heads_tails = true, trivia = true },
         -- Trivia's four answers, each in its own colour.
         ANSWERS = { { "A", colors.red, colors.white }, { "B", colors.blue, colors.white },
             { "C", colors.yellow, colors.black }, { "D", colors.green, colors.white } },
@@ -2249,126 +2247,180 @@ do
         return betRequest(action, payload, true)
     end
 
-    -- Building the bet slip for this round. Returns a list of bets, or nil.
-    function casino.slip(game, wallet)
-        local bets = {}
-        local function amountFor(title)
-            local text = ui.input(target, title, {
-                hint = "Bet Wallet " .. money(wallet and wallet.available or 0),
-                mode = "number", maxLength = 10 })
-            local amount = tonumber(text)
-            if not amount or amount <= 0 then return nil end
-            return amount
-        end
-        if game == "blackjack" or game == "poker" then
-            local amount = amountFor(game == "poker" and "Your ante" or "Your bet")
-            return amount and { { kind = "hand", amount = amount } } or nil
-        end
-        if game == "heads_tails" then
+    -- FoxyOS 19: what a table is dealing, the way its own screen says it: the
+    -- game written large on its colour, small print over it.
+    function casino.band(y, game, left, right)
+        local width = target.getSize()
+        local color = casino.COLORS[game] or ui.theme.panel
+        local ink = ui.inkOn(color)
+        right = right or ""
+        ui.box(target, 2, y, width - 2, 4, color)
+        ui.text(target, 3, y, ui.truncate(left or "", width - 5 - #right), ink, color)
+        ui.text(target, width - 1 - #right, y, right, ink, color)
+        ui.big(target, 3, y + 2, casino.SHORT[game] or "", ink)
+    end
+
+    -- How long is left of something, as a bar that runs out.
+    function casino.clock(y, remaining, total)
+        if not remaining or not total or total <= 0 then return end
+        local width = target.getSize()
+        ui.progress(target, 2, y, width - 2, remaining, total, remaining < 5000
+            and ui.theme.danger or ui.theme.success, ui.theme.panel)
+    end
+
+    -- How much, asked once: what was played last is offered again. `before`
+    -- are fields to ask first. Returns the amount and everything else asked.
+    function casino.stake(title, wallet, before)
+        local fields = before or {}
+        local free = wallet and wallet.available or 0
+        fields[#fields + 1] = { id = "amount", label = "How much?", kind = "number",
+            maxLength = 9, value = casino.last }
+        local values = ui.form(target, { title = title, hint = "Bet Wallet " .. money(free),
+            submit = "Play", start = #fields, fields = fields, check = function(given)
+                local amount = tonumber(given.amount) or 0
+                if amount <= 0 then return "More than nothing", "amount" end
+                if amount > free then return "Your Bet Wallet has " .. money(free), "amount" end
+            end })
+        if not values then return nil end
+        casino.last = values.amount
+        return tonumber(values.amount), values
+    end
+
+    -- The roulette table itself: say what each bet is worth, then tap where
+    -- they go. A second tap takes one off again. `closes` is when betting ends.
+    function casino.board(wallet, closes)
+        local bets, state = {}, { offset = 0 }
+        local stake = ui.field({ mode = "number", maxLength = 7, value = casino.last or "10" })
+        while running and sessionToken do
             local width, height = target.getSize()
-            ui.clear(target)
-            ui.header(target, "Heads or Tails", "Pays 2x", util.formatClock())
-            local scene = ui.scene(target)
-            scene:button("heads", 2, 5, width - 2, 5, "H\nHeads",
-                { background = colors.yellow, foreground = colors.black })
-            scene:button("tails", 2, 11, width - 2, 5, "T\nTails",
-                { background = colors.orange, foreground = colors.black })
-            scene:button("back", 1, height, 8, 1, "< Back", { background = ui.theme.panel })
-            local pick = scene:wait()
-            if pick ~= "heads" and pick ~= "tails" then return nil end
-            local amount = amountFor("On " .. pick)
-            return amount and { { kind = "pick", pick = pick, amount = amount } } or nil
-        end
-        -- Roulette: up to eight bets on one slip.
-        local CHOICES = {
-            { "Number", "straight" }, { "Red", "even", "red", colors.red },
-            { "Black", "even", "black", colors.black }, { "Odd", "even", "odd" },
-            { "Even", "even", "even" }, { "1-18", "even", "low" }, { "19-36", "even", "high" },
-            { "1-12", "dozen", 1 }, { "13-24", "dozen", 2 }, { "25-36", "dozen", 3 },
-            { "Col 1", "column", 1 }, { "Col 2", "column", 2 }, { "Col 3", "column", 3 },
-        }
-        while running do
-            local width, height = target.getSize()
-            ui.clear(target)
+            local remaining = closes and math.max(0, closes - util.nowMs())
+            if remaining == 0 then
+                ui.message(target, "warning", "Too late", "That round is closed", 1.2)
+                return nil
+            end
             local total = 0
             for _, bet in ipairs(bets) do total = total + bet.amount end
-            ui.header(target, "Roulette", #bets .. " bets  " .. money(total), util.formatClock())
+            local each = tonumber(stake.value) or 0
+            ui.clear(target)
+            ui.header(target, "Roulette", (remaining and (math.ceil(remaining / 1000)
+                .. "s left, ") or "") .. money((wallet and wallet.available or 0) - total)
+                .. " free", util.formatClock())
             local scene = ui.scene(target)
-            local columns, w = 3, math.floor((width - 4) / 3)
-            for index, choice in ipairs(CHOICES) do
-                local column = (index - 1) % columns
-                local row = math.floor((index - 1) / columns)
-                scene:button("choice:" .. index, 2 + column * (w + 1), 4 + row * 2, w, 1,
-                    choice[1], { background = choice[4] or ui.theme.panel,
-                        foreground = choice[4] and colors.white or nil,
-                        disabled = #bets >= 8 })
+            local left = math.max(1, math.floor((width - 26) / 2) + 1)
+            scene:field("stake", stake, 2, 5, math.max(8, width - 17), 1, true)
+            for index, chip in ipairs({ "10", "25", "50" }) do
+                scene:button("chip:" .. chip, width - 19 + index * 5, 5, 4, 1, chip,
+                    { background = stake.value == chip and ui.theme.accent or ui.theme.panel,
+                      foreground = stake.value == chip and ui.theme.accentInk or nil,
+                      flash = false })
             end
-            local listY = 4 + math.ceil(#CHOICES / columns) * 2
-            for index, bet in ipairs(bets) do
-                local y = listY + index - 1
-                if y > height - 4 then break end
-                ui.text(target, 2, y, ui.truncate(casino.betWords(bet) .. "  " .. money(bet.amount),
-                    width - 6), ui.theme.ink)
-                scene:button("drop:" .. index, width - 3, y, 3, 1, "x",
-                    { background = ui.theme.danger })
-            end
-            scene:button("place", 2, height - 2, width - 2, 2, #bets > 0
-                and ("Place " .. #bets .. (#bets == 1 and " bet" or " bets")) or "Pick a bet",
-                { background = #bets > 0 and ui.theme.success or ui.theme.panel,
-                  foreground = colors.black, disabled = #bets == 0 })
-            scene:button("back", 1, height, 8, 1, "< Back", { background = ui.theme.panel })
-            local action = scene:wait()
-            if action == "back" or action == "__terminate" then return nil end
-            if action == "place" then return bets end
-            local drop = tonumber(action and action:match("^drop:(%d+)$"))
-            if drop then table.remove(bets, drop) end
-            local index = tonumber(action and action:match("^choice:(%d+)$"))
-            local choice = index and CHOICES[index]
-            if choice then
-                local pick = choice[3]
-                if choice[2] == "straight" then
-                    pick = tonumber(ui.input(target, "Which number?", { hint = "0 to 36",
-                        mode = "integer", maxLength = 2 }) or "")
+            local spots = {}
+            local function spot(kind, pick, x, y, wide, high, label, color, ink)
+                local on = false
+                for _, bet in ipairs(bets) do
+                    on = on or bet.kind == kind and bet.pick == pick
                 end
-                if pick ~= nil and (choice[2] ~= "straight" or (pick >= 0 and pick <= 36)) then
-                    local amount = amountFor("On " .. (choice[2] == "straight"
-                        and tostring(pick) or choice[1]))
-                    if amount then
-                        bets[#bets + 1] = { kind = choice[2], pick = pick, amount = amount }
+                local shade = on and colors.yellow or color or ui.theme.panel
+                ui.fill(target, x, y, wide, high, shade)
+                ui.text(target, x + math.floor((wide - #label) / 2), y + math.floor(high / 2),
+                    label, not on and ink or ui.inkOn(shade), shade)
+                spots[#spots + 1] = { kind = kind, pick = pick, on = on }
+                scene:hotspot("spot:" .. #spots, x, y, wide, high)
+            end
+            spot("straight", 0, left, 7, 2, 3, "0", colors.green)
+            for number = 1, 36 do
+                -- Two cells each and no gaps: every other column in another ink.
+                local column, red = math.floor((number - 1) / 3), casino.RED[number]
+                spot("straight", number, left + 2 + column * 2, 9 - (number - 1) % 3, 2, 1,
+                    string.format("%2d", number), red and colors.red or ui.theme.panel,
+                    column % 2 == 0 and ui.theme.ink or red and colors.black or ui.theme.muted)
+            end
+            local step = height >= 20 and 2 or 1
+            for row, line in ipairs({
+                { { "dozen", 1, "1-12" }, { "dozen", 2, "13-24" }, { "dozen", 3, "25-36" } },
+                { { "column", 1, "Col 1" }, { "column", 2, "Col 2" }, { "column", 3, "Col 3" } },
+                { { "even", "red", "Red", colors.red }, { "even", "even", "Even" },
+                  { "even", "low", "1-18" } },
+                { { "even", "black", "Black" }, { "even", "odd", "Odd" },
+                  { "even", "high", "19-36" } },
+            }) do
+                for column, at in ipairs(line) do
+                    spot(at[1], at[2], left + (column - 1) * 9, 9 + step * row, 8, 1, at[3], at[4])
+                end
+            end
+            scene:button("place", 2, height - 1, width - 2, 2, #bets == 0 and "Tap where it goes"
+                or ("Place " .. #bets .. (#bets == 1 and " bet, " or " bets, ") .. money(total)),
+                { background = ui.theme.success, foreground = ui.inkOn(ui.theme.success),
+                  disabled = #bets == 0 })
+            scene:button("back", 1, height, 8, 1, "< Back", { background = ui.theme.background })
+            local action = scene:wait({ tickRate = 1 })
+            if action == "back" or action == "__terminate" then return nil end
+            if action == "place" then
+                casino.last = stake.value
+                return bets
+            end
+            local chip = action and action:match("^chip:(%d+)$")
+            if chip then
+                stake.value, stake.cursor = chip, #chip
+            end
+            local tapped = spots[tonumber(action and action:match("^spot:(%d+)$") or "")]
+            if tapped and tapped.on then
+                for index = #bets, 1, -1 do
+                    if bets[index].kind == tapped.kind and bets[index].pick == tapped.pick then
+                        table.remove(bets, index)
                     end
                 end
+            elseif tapped and each <= 0 then
+                ui.message(target, "warning", "How much?", "Type what each bet is worth", 1.2)
+            elseif tapped and #bets >= 8 then
+                ui.message(target, "warning", "Eight bets is the most", nil, 1.2)
+            elseif tapped then
+                bets[#bets + 1] = { kind = tapped.kind, pick = tapped.pick, amount = each }
             end
         end
     end
 
-    -- How a round went for you, in a card.
+    -- The bets for this round: a list of them, or nil.
+    function casino.slip(game, wallet, closes)
+        if game == "roulette" then return casino.board(wallet, closes) end
+        if game == "heads_tails" then
+            local amount, values = casino.stake("Heads or tails?", wallet, { { id = "pick",
+                label = "The coin lands on", kind = "choice", value = "heads", options = {
+                    { id = "heads", label = "Heads" }, { id = "tails", label = "Tails" } } } })
+            return amount and { { kind = "pick", pick = values.pick, amount = amount } } or nil
+        end
+        local amount = casino.stake(game == "poker" and "Your ante" or "Your bet", wallet)
+        return amount and { { kind = "hand", amount = amount } } or nil
+    end
+
+    -- How a round went for you: the money, large, and what the table did.
+    -- Returns the row under it.
     function casino.outcomeCard(y, result, view, last)
-        local width = target.getSize()
         local payout = result and result.payout or 0
         local pushed = result and result.pushed or 0
         local colour = payout > 0 and ui.theme.success or pushed > 0 and ui.theme.warning
             or ui.theme.danger
-        ui.card(target, 2, y, width - 2, 4, colour)
-        local words = payout > 0 and ("You won " .. money(payout))
-            or pushed > 0 and ("A tie: " .. money(pushed) .. " BACK") or "Not this time"
-        ui.center(target, y + 1, words, ui.theme.ink, ui.theme.panel)
+        ui.center(target, y, payout > 0 and "You won" or pushed > 0 and "A tie, back comes"
+            or "Not this time", ui.theme.ink)
+        y = ui.centerBig(target, y + 2, payout > 0 and money(payout) or pushed > 0
+            and money(pushed) or "Lost", colour, nil, 2) + 1
         local game, outcome = (last or view).game, (last or view).outcome
         local said
         if game == "roulette" and type(outcome) == "number" then
-            said = "The ball: " .. outcome .. (outcome == 0 and " (zero)"
-                or (casino.RED[outcome] and " red" or " black"))
+            said = "The ball: " .. outcome .. (outcome == 0 and ", zero"
+                or (casino.RED[outcome] and ", red" or ", black"))
         elseif game == "heads_tails" and outcome then
             said = "The coin: " .. outcome
         elseif game == "blackjack" then
             local total = last and last.dealer_total or (view.dealer and view.dealer.total)
-            said = total and ("Dealer: " .. total .. (total > 21 and " bust" or "")) or nil
+            said = total and ("Dealer: " .. total .. (total > 21 and ", bust" or "")) or nil
         elseif game == "poker" then
             local hand = last and last.dealer_hand or (view.dealer and view.dealer.hand_name)
             said = hand and ("Dealer: " .. hand) or nil
         end
-        if said then ui.center(target, y + 2, ui.truncate(said, width - 4), ui.theme.muted,
-            ui.theme.panel) end
-        if payout > 0 then ui.center(target, y + 3, "Held for a day", ui.theme.muted, ui.theme.panel) end
+        if said then ui.center(target, y, said, ui.theme.muted) end
+        if payout > 0 then ui.center(target, y + 1, "Held for a day", ui.theme.muted) end
+        return y + 3
     end
 
     -- Trivia, FoxyOS 18.1: the question and its four answers. All or
@@ -2378,29 +2430,35 @@ do
     function casino.trivia(view, me, scene, remaining)
         local width, height = target.getSize()
         local q = view.question or { text = "", choices = {} }
-        ui.text(target, 2, 4, ui.truncate((q.topic or "Trivia") .. (q.number and ("  Q" .. q.number)
-            or ""), width - 7), ui.theme.muted)
+        ui.text(target, 2, 5, ui.truncate((q.topic or "Trivia") .. (q.number
+            and (", no. " .. q.number) or ""), width - 7), ui.theme.muted)
         if remaining and view.phase == "betting" then
-            ui.text(target, width - 3, 4, math.ceil(remaining / 1000) .. "s",
+            local left = math.ceil(remaining / 1000) .. "s"
+            ui.text(target, width - #left, 5, left,
                 remaining < 5000 and ui.theme.danger or ui.theme.warning)
         end
         local lines = ui.wrap(q.text or "", width - 2)
         for index = 1, math.min(#lines, 4) do
-            ui.text(target, 2, 4 + index, lines[index], ui.theme.ink)
+            ui.text(target, 2, 5 + index, lines[index], ui.theme.ink)
         end
-        local y = 6 + math.min(#lines, 4)
-        local step = height - 6 - y >= 8 and 2 or 1
+        local run, result = me.run, view.phase == "result" and me.result or nil
+        local bottom = run and height - 2 or height
+        local y = 7 + math.min(#lines, 4)
+        local step = bottom - y >= 9 and 2 or 1
         local picked = me.bets and me.bets[1] and me.bets[1].pick
         for index = 1, 4 do
             local look = casino.ANSWERS[index]
-            local back, ink = look[2], look[3]
+            local back, ink = look[2], ui.inkOn(look[2])
             if q.answer and q.answer ~= index then back, ink = ui.theme.panel, ui.theme.muted end
-            scene:button("answer:" .. index, 2, y, width - 2, 1, ui.truncate((picked == index
-                and "> " or "") .. look[1] .. " " .. (q.choices[index] or ""), width - 2),
-                { background = back, foreground = ink, disabled = view.phase ~= "betting" })
+            ui.fill(target, 2, y, width - 2, 1, back)
+            ui.text(target, 3, y, ui.truncate(look[1] .. "  " .. (q.choices[index] or ""),
+                width - 6), ink, back)
+            if picked == index then ui.text(target, width - 2, y, "\7", ink, back) end
+            if view.phase == "betting" then
+                scene:hotspot("answer:" .. index, 2, y, width - 2, step)
+            end
             y = y + step
         end
-        local run, result = me.run, view.phase == "result" and me.result or nil
         local said, colour
         if result and result.ended == "top" then
             said, colour = "The top streak! " .. money(result.payout) .. " paid", ui.theme.success
@@ -2409,17 +2467,19 @@ do
         elseif result and result.said == "wrong" then
             said, colour = "Wrong. The pot is gone.", ui.theme.danger
         elseif run then
-            said, colour = "Pot " .. money(run.pot) .. ", " .. run.streak .. " right. Next "
+            said, colour = run.streak .. " right. The next one makes it "
                 .. money(run.next_pot), ui.theme.ink
         else
-            said, colour = view.phase == "betting" and "Pick an answer to play. 1.5x a right"
-                .. " answer, all or nothing." or "You are watching this one", ui.theme.muted
+            said, colour = view.phase == "betting" and "Tap an answer to play. 1.5x if it is"
+                .. " right, all or nothing." or "You are watching this one", ui.theme.muted
         end
-        ui.wrappedText(target, 2, y, said, width - 2, 2, colour)
+        ui.wrappedText(target, 2, math.min(y + (step == 2 and 0 or 1), bottom - 1), said,
+            width - 2, 2, colour)
         if run then
             local waiting = picked and (view.phase == "playing" or view.phase == "settling")
-            scene:button("takeit", 2, height - 3, width - 2, 1, "Take " .. money(run.pot),
-                { background = ui.theme.success, foreground = colors.black, disabled = waiting })
+            scene:button("takeit", 2, height - 1, width - 2, 2, "Take " .. money(run.pot),
+                { background = ui.theme.success, foreground = ui.inkOn(ui.theme.success),
+                  disabled = waiting })
         end
     end
 
@@ -2427,10 +2487,8 @@ do
     function casino.answer(code, me, pick, wallet)
         local bet = { kind = "answer", pick = pick }
         if not me.run then
-            bet.amount = tonumber(ui.input(target, "Play for how much?", {
-                hint = "Bet Wallet " .. money(wallet and wallet.available or 0),
-                mode = "number", maxLength = 10 }) or "")
-            if not bet.amount or bet.amount <= 0 then return nil end
+            bet.amount = casino.stake("Answer " .. casino.ANSWERS[pick][1], wallet)
+            if not bet.amount then return nil end
         end
         local placed, err = casino.ask(code, "TABLE_BET", { bets = { bet } })
         if not placed then ui.message(target, "error", "Not now", err, 1.6) end
@@ -2470,10 +2528,11 @@ do
             end
             local width, height = target.getSize()
             ui.clear(target)
-            ui.header(target, ui.truncate(view.name or "CCG Casino", width - 9),
-                view.phase == "wheel" and "Choosing a game" or (view.game_name or ""),
-                util.formatClock())
+            ui.header(target, view.name or "CCG Casino", tostring(view.code) .. ", seat "
+                .. tostring(me and me.seat or "-"), util.formatClock())
             local scene = ui.scene(target)
+            scene:action("leave", "Leave", { background = ui.theme.panel,
+                foreground = ui.theme.danger })
             local phase = view.phase
             me = me or {}
             if phase ~= "wheel" and view.game == "trivia" and view.question then
@@ -2492,142 +2551,148 @@ do
                 else
                     reel = reel + 0.06
                 end
-                local game = games[math.floor(reel) % #games + 1]
-                ui.center(target, 5, "The next game", ui.theme.muted)
-                ui.fill(target, 3, 7, width - 4, 5, casino.COLORS[game])
-                ui.center(target, 9, string.upper(casino.NAMES[game]),
-                    casino.DARK[game] and colors.black or colors.white, casino.COLORS[game])
-                ui.center(target, 13, view.controlled and "The dealer is choosing"
-                    or "Stopping...", ui.theme.muted)
-            elseif phase == "betting" then
-                ui.fill(target, 1, 4, width, 1, casino.COLORS[view.game] or ui.theme.accent)
-                local remaining = left("left_ms")
-                if remaining and view.phase_ms then
-                    ui.fill(target, 2, 6, width - 2, 1, ui.theme.panel)
-                    ui.fill(target, 2, 6, math.floor((width - 2) * remaining / view.phase_ms + 0.5), 1,
-                        remaining < 5000 and ui.theme.danger or ui.theme.success)
-                    ui.center(target, 7, "Bets close in " .. math.ceil(remaining / 1000) .. "s",
-                        ui.theme.ink)
-                else
-                    ui.center(target, 7, "The dealer deals when ready", ui.theme.muted)
+                -- The games going by, the one in the middle the next.
+                local middle = math.floor(height / 2) + 1
+                local at = math.floor(reel)
+                for offset = -1, 1 do
+                    local game = games[(at + offset) % #games + 1]
+                    if offset == 0 then
+                        casino.band(middle - 1, game, "Next game")
+                    else
+                        ui.center(target, middle + (offset < 0 and -3 or 4),
+                            casino.NAMES[game], ui.theme.muted)
+                    end
                 end
-                local y = 9
+                ui.center(target, height - 1, view.controlled and "The dealer is choosing"
+                    or "The wheel is turning", ui.theme.muted)
+            elseif phase == "betting" then
+                local remaining = left("left_ms")
+                casino.band(5, view.game, "Bets are open", remaining
+                    and math.ceil(remaining / 1000) .. "s" or nil)
+                casino.clock(10, remaining, view.phase_ms)
                 if (me.total or 0) > 0 then
-                    ui.text(target, 2, y, "Your bets  " .. money(me.total), ui.theme.ink)
+                    ui.text(target, 2, 12, "Your bets", ui.theme.muted)
+                    local total = money(me.total)
+                    ui.text(target, width - #total, 12, total, ui.theme.success)
                     for index, bet in ipairs(me.bets or {}) do
-                        if y + index > height - 5 then break end
-                        ui.text(target, 3, y + index, ui.truncate(casino.betWords(bet) .. "  "
-                            .. money(bet.amount), width - 4), ui.theme.muted)
+                        local y, worth = 12 + index, money(bet.amount)
+                        if y > height - 3 then break end
+                        ui.text(target, 2, y, casino.betWords(bet), ui.theme.ink)
+                        ui.text(target, width - #worth, y, worth, ui.theme.ink)
                     end
                 else
-                    ui.wrappedText(target, 2, y, "Place a bet to play this round. "
-                        .. (view.game == "roulette" and "Up to eight at once." or ""),
+                    ui.wrappedText(target, 2, 12, (remaining and "Bet to play this round."
+                        or "Bet to play. The dealer deals when ready.")
+                        .. (view.game == "roulette" and " Up to eight at once." or ""),
                         width - 2, 3, ui.theme.muted)
                 end
-                scene:button("bet", 2, height - 3, width - 2, 2,
-                    (me.total or 0) > 0 and "Change bets" or "Bet",
-                    { background = casino.COLORS[view.game] or ui.theme.accent,
-                      foreground = view.game == "heads_tails" and colors.black or colors.white })
+                scene:button("bet", 2, height - 1, width - 2, 2,
+                    (me.total or 0) > 0 and "Change it" or "Bet",
+                    { background = ui.theme.success, foreground = ui.inkOn(ui.theme.success) })
             elseif phase == "playing" and (view.game == "roulette" or view.game == "heads_tails") then
                 local progress = view.step_ms and left("step_left_ms")
                     and (1 - left("step_left_ms") / view.step_ms) or 1
+                local cx, turn = width / 2 + 0.5, casino.ease(progress) * 14
                 if view.game == "roulette" then
                     roll = roll + (1 - casino.ease(progress)) * 1.4 + 0.02
                     local number = casino.WHEEL[math.floor(roll) % 37 + 1]
-                    ui.fill(target, math.floor(width / 2) - 3, 6, 8, 5, casino.pocketColor(number))
-                    ui.center(target, 8, tostring(number), colors.white, casino.pocketColor(number))
-                    ui.center(target, 12, "No more bets", ui.theme.muted)
+                    local color = number == 0 and colors.green or casino.RED[number] and colors.red
+                        or ui.theme.panel
+                    ui.disc(target, cx, 8.5, 6, 4, color, ui.theme.muted)
+                    ui.centerBig(target, 8, number, colors.white, color, 1)
                 else
-                    local squash = math.abs(math.cos(casino.ease(progress) * 14 * math.pi))
-                    local half = math.max(1, math.floor(6 * squash + 0.5))
-                    ui.fill(target, math.floor(width / 2) + 1 - half, 6, half * 2, 5,
-                        math.floor(casino.ease(progress) * 14) % 2 == 0 and colors.yellow
-                            or colors.orange)
-                    ui.center(target, 12, "Flipping...", ui.theme.muted)
+                    local heads = math.floor(turn) % 2 == 0
+                    local color = heads and colors.yellow or colors.orange
+                    local wide = math.max(0.6, 6 * math.abs(math.cos(turn * math.pi)))
+                    ui.disc(target, cx, 8.5, wide, 4, color, colors.brown)
+                    if wide > 4 then
+                        ui.centerBig(target, 8, heads and "H" or "T", colors.black, color, 1)
+                    end
                 end
-                local y = 14
-                for _, bet in ipairs(me.bets or {}) do
-                    if y > height - 2 then break end
-                    ui.text(target, 2, y, ui.truncate(casino.betWords(bet) .. "  " .. money(bet.amount),
-                        width - 2), ui.theme.ink)
-                    y = y + 1
+                ui.center(target, 14, "No more bets", ui.theme.muted)
+                for index, bet in ipairs(me.bets or {}) do
+                    local y, worth = 15 + index, money(bet.amount)
+                    if y > height then break end
+                    ui.text(target, 2, y, casino.betWords(bet), ui.theme.ink)
+                    ui.text(target, width - #worth, y, worth, ui.theme.ink)
                 end
             elseif phase == "playing" then
                 local dealer = view.dealer or { cards = {} }
                 local mine
                 for _, player in ipairs(view.players or {}) do if player.me then mine = player end end
-                ui.text(target, 2, 4, "Dealer" .. (dealer.total and ("  " .. dealer.total) or ""),
-                    ui.theme.muted)
-                local boardY = 5
+                ui.text(target, 2, 5, "Dealer", ui.theme.muted)
+                if dealer.total then ui.text(target, 9, 5, tostring(dealer.total), ui.theme.ink) end
+                local y = 11
                 if view.game == "poker" then
-                    casino.hand(2, 5, dealer.cards or {}, true, 8, litFrom("dealer", dealer.cards))
+                    casino.hand(2, 6, dealer.cards or {}, true, 8, litFrom("dealer", dealer.cards))
                     local board = {}
                     for index = 1, 5 do board[index] = (view.board and view.board.cards[index]) or 0 end
-                    casino.hand(11, 5, board, true, width - 11, litFrom("board", view.board
+                    casino.hand(11, 6, board, true, width - 11, litFrom("board", view.board
                         and view.board.cards))
-                    boardY = 8
+                    y = 9
                 else
-                    casino.hand(2, 5, dealer.cards or {}, false, width - 2,
+                    casino.hand(2, 6, dealer.cards or {}, false, width - 2,
                         litFrom("dealer", dealer.cards))
-                    boardY = 10
                 end
                 local cards = mine and mine.cards or {}
-                ui.text(target, 2, boardY, "You", ui.theme.muted)
-                casino.hand(2, boardY + 1, cards, false, width - 2, litFrom("me", cards))
-                local words = mine and mine.hand_total and ("Total " .. mine.hand_total)
+                local words = mine and mine.hand_total and tostring(mine.hand_total)
                     or me.hand_name or ""
                 if me.status and me.status ~= "playing" then
-                    words = words .. ", " .. me.status
+                    words = words .. (words ~= "" and ", " or "") .. me.status
                 end
-                ui.text(target, 2, boardY + 5, ui.truncate(words, width - 2), ui.theme.ink)
+                ui.text(target, 2, y, "You", ui.theme.muted)
+                ui.text(target, 6, y, ui.truncate(words, width - 10), ui.theme.ink)
+                casino.hand(2, y + 1, cards, false, width - 2, litFrom("me", cards))
                 local options = me.options or {}
                 if #options > 0 then
                     local each = math.floor((width - 1 - #options) / #options)
                     for index, option in ipairs(options) do
                         local colour = (option == "hit" or option == "raise") and ui.theme.success
-                            or (option == "fold") and ui.theme.danger or ui.theme.accent
-                        scene:button("act:" .. option, 2 + (index - 1) * (each + 1), height - 3,
-                            each, 2, (option:gsub("^%l", string.upper)), { background = colour,
-                                foreground = colors.black })
+                            or option == "fold" and ui.theme.danger or ui.theme.accent
+                        local x = 2 + (index - 1) * (each + 1)
+                        scene:button("act:" .. option, x, height - 1,
+                            index == #options and width - x or each, 2,
+                            (option:gsub("^%l", string.upper)), { background = colour,
+                                foreground = ui.inkOn(colour) })
                     end
                     local remaining = left("step_left_ms")
                     if remaining then
-                        ui.text(target, width - 4, boardY + 5, math.ceil(remaining / 1000) .. "s",
-                            ui.theme.warning)
+                        local seconds = math.ceil(remaining / 1000) .. "s"
+                        ui.text(target, width - #seconds, y, seconds, ui.theme.warning)
                     end
-                elseif (me.total or 0) == 0 then
-                    ui.center(target, height - 3, "You are watching this one", ui.theme.muted)
                 else
-                    ui.center(target, height - 3, view.step == "dealer" and "The dealer plays"
-                        or "Waiting for the table", ui.theme.muted)
+                    ui.center(target, height - 1, (me.total or 0) == 0 and "You are watching this one"
+                        or view.step == "dealer" and "The dealer plays" or "Waiting for the table",
+                        ui.theme.muted)
                 end
             elseif phase == "settling" then
-                ui.center(target, 9, "Paying out...", ui.theme.muted)
+                ui.empty(target, 5, height - 1, "Paying out")
             elseif phase == "result" then
+                local y = 6
                 if (me.total or 0) > 0 or me.result then
-                    casino.outcomeCard(5, me.result, view)
+                    y = casino.outcomeCard(5, me.result, view)
                 else
-                    ui.center(target, 6, "You sat this one out", ui.theme.muted)
+                    ui.center(target, y, "You sat this one out", ui.theme.ink)
+                    y = y + 2
                 end
-                local remaining = left("left_ms")
-                ui.center(target, 11, remaining and ("Next game in " .. math.ceil(remaining / 1000)
-                    .. "s") or "Next game soon", ui.theme.muted)
                 local winners = {}
                 for _, winner in ipairs(view.winners or {}) do winners[#winners + 1] = winner.name end
-                ui.wrappedText(target, 2, 13, #winners > 0 and ("Won: " .. table.concat(winners, ", "))
-                    or "The house won this round", width - 2, 3, ui.theme.muted)
+                ui.wrappedText(target, 2, y, #winners > 0 and (table.concat(winners, ", ")
+                    .. " won") or "The house won this round", width - 2, 3, ui.theme.muted)
+                local remaining = left("left_ms")
+                ui.center(target, height - 2, remaining and ("Next game in "
+                    .. math.ceil(remaining / 1000) .. "s") or "Next game soon", ui.theme.muted)
+                casino.clock(height - 1, remaining, view.phase_ms)
             end
             -- A round you missed, when the next one has already started.
-            if status.last and phase ~= "result" and phase ~= "playing"
+            if status.last and phase == "betting" and (me.total or 0) == 0
                 and status.last.game ~= "trivia" then
                 local result = status.last.result or {}
-                local said = (result.payout or 0) > 0 and ("Last round: won " .. money(result.payout))
-                    or (result.pushed or 0) > 0 and "Last round: a tie" or "Last round: lost"
-                ui.text(target, 2, height - 5, ui.truncate(said, width - 2), ui.theme.muted)
+                local said = (result.payout or 0) > 0 and ("Last round you won " .. money(result.payout))
+                    or (result.pushed or 0) > 0 and "Last round was a tie" or "Last round was lost"
+                ui.text(target, 2, height - 3, ui.truncate(said, width - 2),
+                    (result.payout or 0) > 0 and ui.theme.success or ui.theme.muted)
             end
-            ui.text(target, 2, height - 1, ui.truncate("Code " .. tostring(view.code)
-                .. "  Seat " .. tostring(me.seat or "-"), width - 10), ui.theme.muted)
-            scene:button("leave", width - 7, height, 7, 1, "Leave", { background = ui.theme.danger })
             local action = scene:wait({ tickRate = 0.15 })
             if action == "__tick" then ticks = ticks + 1 end
             if action == "__terminate" then
@@ -2639,7 +2704,9 @@ do
                 if done then return end
                 ui.message(target, "warning", "Not yet", err, 1.4)
             elseif action == "bet" then
-                local bets = casino.slip(view.game, status.wallet)
+                local remaining = left("left_ms")
+                local bets = casino.slip(view.game, status.wallet,
+                    remaining and util.nowMs() + remaining)
                 if bets then
                     local placed, err = casino.ask(code, "TABLE_BET", { bets = bets })
                     if placed then
@@ -2678,30 +2745,28 @@ do
     end
 
     function casino.play()
-        local pin = ui.pin(target, "Unlock Bet", true)
-        if not pin then return end
-        local unlocked, unlockError = request("BET_UNLOCK", { pin = pin }, true)
-        if not unlocked then
-            ui.message(target, "error", "Bet locked", unlockError, 1.1)
-            return
-        end
-        betAccessToken = unlocked.bet_token
-        if (unlocked.wallet.available or 0) <= 0 then
-            ui.message(target, "warning", "Bet Wallet empty",
-                "Add money in Foxy > Bank > Bet Wallet", 1.4)
-        end
-        local filled = ui.form(target, { title = "Sit at a table", submit = "Sit down", fields = {
-            { id = "code", label = "Table code", kind = "code", maxLength = 12,
-                placeholder = "On its screen" },
-            { id = "name", label = "Your name there", maxLength = 14, minLength = 2,
-                value = ui.truncate(account.name, 14) } } })
-        if not filled then return end
-        local code, name = string.upper(filled.code), filled.name
-        local joined, err = casino.ask(code, "TABLE_JOIN", { display_name = name })
-        if not joined then
-            ui.message(target, "error", "Cannot sit down", err, 1.4)
-            return
-        end
+        local code, joined
+        ui.form(target, { title = "Sit at a table", hint = "Everything you need, once",
+            submit = "Sit down", fields = {
+                { id = "code", label = "The code on its screen", kind = "code", maxLength = 12 },
+                { id = "name", label = "Your name there", maxLength = 14, minLength = 2,
+                    value = ui.truncate(account.name, 14) },
+                { id = "pin", label = "Your PIN", kind = "integer", mask = true, minLength = 4,
+                    maxLength = 4 },
+            }, check = function(values)
+                local unlocked, unlockError = request("BET_UNLOCK", { pin = values.pin }, true)
+                if not unlocked then return unlockError or "The Bank is not answering", "pin" end
+                betAccessToken = unlocked.bet_token
+                if (unlocked.wallet.available or 0) <= 0 then
+                    ui.message(target, "warning", "Your Bet Wallet is empty",
+                        "Put money in it in Foxy, under Bank", 2)
+                end
+                code = string.upper(values.code)
+                local err
+                joined, err = casino.ask(code, "TABLE_JOIN", { display_name = values.name })
+                if not joined then return err or "That table is not answering", "code" end
+            end })
+        if not joined then return end
         casino.sit(code, joined)
     end
 
@@ -2810,96 +2875,71 @@ do
     -- A table's music: MIDI -- songs on the console and in your FoxyCloud --
     -- or DFPWM, songs and radios from the Music Library.
     function casino.musicPage(consoleId)
-        local page, mode = 1, nil
+        local state = { offset = 0 }
         while running and sessionToken do
             local seen = casino.ownerAsk("CASINO_VIEW", { console_id = consoleId })
             if not seen then return end
             local view = seen.table
-            local music = view.music or {}
-            local library = view.library or {}
-            local features = view.features or {}
-            mode = mode or (music.mode == "dfpwm" and "dfpwm" or "midi")
+            local music, library, features = view.music or {}, view.library or {},
+                view.features or {}
             local width, height = target.getSize()
+            local volume = music.volume or 5
             ui.clear(target)
-            ui.header(target, "Music", ui.truncate(view.name, width - 3), util.formatClock())
+            ui.header(target, "Music", view.name, util.formatClock())
             local scene = ui.scene(target)
-            local half = math.floor((width - 3) / 2)
-            for index, option in ipairs({ { "midi", "MIDI" }, { "dfpwm", "DFPWM" } }) do
-                local on = mode == option[1]
-                scene:button("mode:" .. option[1], 2 + (index - 1) * (half + 1), 4,
-                    index == 1 and half or width - 2 - half, 1, option[2],
-                    { background = on and ui.theme.accent or ui.theme.panel,
-                      foreground = on and (ui.theme.accentInk or colors.black) or ui.theme.ink })
+            local problem = tostring(view.music_status or ""):match("^Cannot.*")
+            ui.box(target, 2, 5, width - 2, 3, ui.theme.panel, { slim = true })
+            ui.text(target, 4, 6, music.playing and "\14" or "\7", music.playing
+                and ui.theme.accent or ui.theme.muted, ui.theme.panel)
+            ui.text(target, 6, 6, ui.truncate(problem or music.playing and tostring(music.track)
+                or "Nothing playing", width - 8), problem and ui.theme.warning or music.playing
+                and ui.theme.ink or ui.theme.muted, ui.theme.panel)
+            local each = math.floor((width - 11) / 3)
+            for index, key in ipairs({ { "stop", "Stop" }, { "next", "\16\16" }, { "down", "-" },
+                { "up", "+" } }) do
+                local x = index == 1 and 2 or 9 + (index - 2) * (each + 1)
+                scene:button(key[1], x, 9, index == 1 and 6 or index == 4 and width - x
+                    or each, 2, key[2], { flash = false,
+                        background = ui.theme.panel, disabled = index < 3 and not music.playing
+                            or key[1] == "next" and music.mode == "dfpwm" })
             end
-            ui.text(target, 2, 5, ui.truncate((music.playing and ("Playing " .. tostring(music.track))
-                or "Not playing"), width - 2), music.playing and ui.theme.success or ui.theme.muted)
-            local status = view.music_status
-            ui.text(target, 2, 6, ui.truncate(status and status:match("^Cannot") and status
-                or ("Volume " .. tostring(music.volume or 5) .. "/10"), width - 2),
-                status and status:match("^Cannot") and ui.theme.warning or ui.theme.muted)
-            local needs = mode == "dfpwm" and not features.dfpwm
-                or mode == "midi" and not features.cloud_midi
-            if mode == "dfpwm" then
-                scene:button("songs", 2, 8, half, 2, "Songs", { background = colors.pink,
-                    foreground = colors.black, disabled = needs })
-                scene:button("radios", 3 + half, 8, width - 3 - half, 2, "Radios",
-                    { background = colors.pink, foreground = colors.black, disabled = needs })
-                ui.wrappedText(target, 2, 11, needs and "This CCG Casino needs the FoxyOS 17"
-                    .. " update to play these." or "From the Music Library: a song on repeat,"
-                    .. " or a radio live. Needs your FoxyCloud+.", width - 2, 4,
-                    needs and ui.theme.warning or ui.theme.muted)
-            else
-                scene:button("cloud", 2, 8, width - 2, 1, needs and "Update the CCG first"
-                    or "From FoxyCloud", { background = colors.lightBlue,
-                    foreground = colors.black, disabled = needs })
-                local perPage = math.max(1, math.floor((height - 14) / 2))
-                local items, actual, pages = util.page(library, page, perPage)
-                page = actual
-                for index, name in ipairs(items) do
-                    scene:button("play:" .. ((page - 1) * perPage + index), 2, 8 + index * 2,
-                        width - 2, 1, ui.truncate(name, width - 4), { background = name
-                            == music.track and music.playing and ui.theme.accent or ui.theme.panel })
-                end
-                if #library == 0 then
-                    ui.wrappedText(target, 2, 10, "No songs on it yet. Drop .mid files onto the"
-                        .. " CCG Casino computer's screen, or play one from FoxyCloud.",
-                        width - 2, 4, ui.theme.muted)
-                end
-                if pages > 1 then
-                    scene:button("more", width - 6, height, 6, 1, page .. "/" .. pages,
-                        { background = ui.theme.panel })
-                end
+            ui.text(target, 2, 12, "Volume", ui.theme.muted)
+            ui.progress(target, 9, 12, width - 9, volume, 10, ui.theme.accent, ui.theme.panel)
+            local rows = {
+                { id = features.dfpwm and "songs" or nil, title = "A song", mark = colors.pink,
+                    right = not features.dfpwm and "Update it" or nil },
+                { id = features.dfpwm and "radios" or nil, title = "A radio, live",
+                    mark = colors.pink, right = not features.dfpwm and "Update it" or nil },
+                { id = features.cloud_midi and "cloud" or nil, title = "From FoxyCloud",
+                    mark = colors.lightBlue, right = not features.cloud_midi and "Update it" or nil },
+            }
+            for index, name in ipairs(library) do
+                local on = name == music.track and music.playing
+                rows[#rows + 1] = { id = "play:" .. index, title = name, right = on and "\14" or nil,
+                    ink = on and ui.theme.accent or nil, mark = ui.theme.muted }
             end
-            local quarter = math.floor((width - 5) / 4)
-            scene:button("stop", 2, height - 3, quarter, 2, "Stop", { background = ui.theme.danger })
-            scene:button("down", 3 + quarter, height - 3, quarter, 2, "Vol-", { background = ui.theme.panel })
-            scene:button("up", 4 + quarter * 2, height - 3, quarter, 2, "Vol+", { background = ui.theme.panel })
-            scene:button("next", 5 + quarter * 3, height - 3, width - 4 - quarter * 3, 2, "Next",
-                { background = ui.theme.panel, disabled = mode == "dfpwm" })
-            scene:button("back", 1, height, 8, 1, "< Back", { background = ui.theme.panel })
+            scene:rows(rows, { top = 14, bottom = height, state = state, slim = true })
+            scene:button("back", 1, height, 8, 1, "< Back", { background = ui.theme.background })
             local action = scene:wait({ tickRate = 2 })
             if action == "back" or action == "__terminate" then return end
             local payload = { console_id = consoleId, op = "music" }
             local index = tonumber(action and action:match("^play:(%d+)$"))
-            local switched = action and action:match("^mode:(.+)$")
-            if switched then mode = switched
-            elseif action == "cloud" then casino.cloudMusic(consoleId)
+            if action == "cloud" then casino.cloudMusic(consoleId)
             elseif action == "songs" then casino.streamMusic(consoleId, "track")
             elseif action == "radios" then casino.streamMusic(consoleId, "radio")
             elseif index then payload.action, payload.track = "play", library[index]
-            elseif action == "stop" then payload.action = "stop"
-            elseif action == "next" then payload.action = "next"
+            elseif action == "stop" or action == "next" then payload.action = action
             elseif action == "down" or action == "up" then
                 payload.action = "volume"
-                payload.volume = (music.volume or 5) + (action == "up" and 1 or -1)
-            elseif action == "more" then page = page + 1 end
+                payload.volume = volume + (action == "up" and 1 or -1)
+            end
             if payload.action then casino.ownerAsk("CASINO_CONTROL", payload) end
         end
     end
 
     -- One table's controls.
     function casino.control(consoleId)
-        local data, polledAt, ticks = nil, 0, 2
+        local data, ticks, state = nil, 2, { offset = 0 }
         while running and sessionToken do
             if ticks >= 2 then
                 ticks = 0
@@ -2908,61 +2948,40 @@ do
                     ui.message(target, "error", "CCG Casino", err, 1.4)
                     return
                 end
-                data, polledAt = seen, util.nowMs()
+                data = seen
             end
             local view, mine = data.table, data.you_control
             local width, height = target.getSize()
             ui.clear(target)
-            ui.header(target, ui.truncate(view.name, width - 9), ui.truncate(view.company_name or "",
-                width - 3), util.formatClock())
-            local phaseWords = { wheel = "choosing the game", betting = "taking bets",
-                playing = "playing", settling = "paying out", result = "showing the result" }
-            ui.text(target, 2, 4, ui.truncate((view.game_name or "-") .. ", "
-                .. (phaseWords[view.phase or ""] or ""), width - 2), ui.theme.ink)
-            local seated = 0
-            for _ in ipairs(view.players or {}) do seated = seated + 1 end
-            ui.text(target, 2, 5, ui.truncate("Code " .. tostring(view.code) .. "  " .. seated
-                .. " at the table", width - 2), ui.theme.muted)
-            local scene = ui.scene(target)
-            local half = math.floor((width - 3) / 2)
-            scene:button("auto", 2, 7, half, 2, view.auto and "Auto: on" or "Auto: off",
-                { background = view.auto and ui.theme.success or ui.theme.panel,
-                  foreground = view.auto and colors.black or nil })
-            scene:button(mine and "release" or "take", 3 + half, 7, width - 3 - half, 2,
-                mine and "Release" or "Be the dealer", { background = mine and ui.theme.warning
-                    or ui.theme.accent, foreground = colors.black })
+            ui.header(target, view.name, "Code " .. tostring(view.code) .. ", " .. #(view.players
+                or {}) .. " playing", util.formatClock())
+            local phaseWords = { wheel = "Choosing the game", betting = "Bets are open",
+                playing = "Playing", settling = "Paying out", result = "The result" }
+            casino.band(5, view.game, phaseWords[view.phase or ""] or "")
+            local rows, choosing = {}, mine and view.phase == "wheel"
+            if mine and not choosing then
+                rows[1] = { id = view.next_label and "next" or nil, title = view.next_label
+                    or "Dealing", strong = view.next_label ~= nil, mark = ui.theme.success }
+            end
+            rows[#rows + 1] = { id = "auto", title = "Auto", on = view.auto == true }
+            rows[#rows + 1] = { id = mine and "release" or "take", title = "Be the dealer",
+                on = mine == true }
             if not mine and view.controlled then
-                ui.text(target, 2, 10, ui.truncate("Dealer: " .. tostring(view.controller_name),
-                    width - 2), ui.theme.warning)
+                rows[#rows + 1] = { title = tostring(view.controller_name), right = "Dealer",
+                    mark = ui.theme.warning }
             end
-            local y = 11
-            if mine and view.phase ~= "wheel" and view.next_label then
-                scene:button("next", 2, 10, width - 2, 3, view.next_label,
-                    { background = ui.theme.success, foreground = colors.black })
-                y = 14
-            elseif mine and view.phase ~= "wheel" then
-                ui.center(target, 11, "Dealing...", ui.theme.muted)
-                y = 13
+            for _, game in ipairs(casino.GAMES) do
+                rows[#rows + 1] = { id = "game:" .. game, title = casino.SHORT[game],
+                    mark = casino.COLORS[game], right = not choosing and view.game == game
+                        and "On now" or nil,
+                    rightInk = view.game == game and not choosing and ui.theme.success or nil }
             end
-            ui.text(target, 2, y, mine and view.phase == "wheel" and "Pick the game:"
-                or "Next game:", ui.theme.muted)
-            local each = math.floor((width - 3) / 2)
-            for index, game in ipairs(casino.GAMES) do
-                local column = (index - 1) % 2
-                local row = math.floor((index - 1) / 2)
-                scene:button("game:" .. game, 2 + column * (each + 1), y + 1 + row * 2, each, 1,
-                    casino.SHORT[game], { background = casino.COLORS[game],
-                        foreground = casino.DARK[game] and colors.black or colors.white })
-            end
-            -- Side by side with no gap, Trivia in its own colour between: a
-            -- Pocket is too narrow for three gaps and three whole words.
-            local third = math.floor((width - 2) / 3)
-            scene:button("music", 2, height - 2, third, 1, "Music", { background = ui.theme.panel })
-            scene:button("trivia", 2 + third, height - 2, width - 2 - third * 2, 1, "Trivia",
-                { background = colors.cyan, foreground = colors.black })
-            scene:button("rename", width - third, height - 2, third, 1, "Rename",
-                { background = ui.theme.panel })
-            scene:button("back", 1, height, 8, 1, "< Back", { background = ui.theme.panel })
+            rows[#rows + 1] = { id = "music", title = "Music" }
+            rows[#rows + 1] = { id = "trivia", title = "Trivia questions" }
+            rows[#rows + 1] = { id = "rename", title = "Name it" }
+            local scene = ui.scene(target)
+            scene:rows(rows, { top = 10, bottom = height, state = state, slim = true })
+            scene:button("back", 1, height, 8, 1, "< Back", { background = ui.theme.background })
             local action = scene:wait({ tickRate = 0.35 })
             if action == "__tick" then ticks = ticks + 1 end
             if action == "back" or action == "__terminate" then
@@ -2983,7 +3002,7 @@ do
             end
             if payload.op then
                 local done, err = casino.ownerAsk("CASINO_CONTROL", payload)
-                if done then data, polledAt = done, util.nowMs()
+                if done then data = done
                 else ui.message(target, "warning", "Not now", err, 1.2) end
             end
         end
@@ -3007,20 +3026,19 @@ do
             local trivia = view.trivia or {}
             local width, height = target.getSize()
             ui.clear(target)
-            ui.header(target, "Trivia", ui.truncate(view.name, width - 3), util.formatClock())
-            ui.text(target, 2, 4, ui.truncate(tostring(view.trivia_status), width - 2), ui.theme.muted)
+            ui.header(target, "Trivia", view.name, util.formatClock())
             local scene = ui.scene(target)
-            scene:button("mode", 2, 6, width - 2, 2, "Trivia Mode: " .. (trivia.mode and "On" or "Off"),
-                { background = trivia.mode and colors.cyan or ui.theme.panel,
-                  foreground = trivia.mode and colors.black or nil })
-            ui.text(target, 2, 9, "Asks about", ui.theme.muted)
-            scene:button("topic", 2, 10, width - 2, 1, ui.truncate(trivia.topic_name or "All topics",
-                width - 4), { background = ui.theme.panel })
-            scene:button("ours", 2, 12, width - 2, 1, "Our questions", { background = ui.theme.panel })
-            ui.wrappedText(target, 2, 14, "All or nothing: a right answer makes a player's pot"
-                .. " 1.5x, a wrong one loses it. Off, Trivia is one of the wheel's games.",
-                width - 2, 4, ui.theme.muted)
-            scene:button("back", 1, height, 8, 1, "< Back", { background = ui.theme.panel })
+            scene:rows({
+                { id = "mode", title = "Trivia Mode", detail = "Nothing but questions",
+                    on = trivia.mode == true, mark = colors.cyan },
+                { id = "topic", title = "Asks about", detail = trivia.topic_name or "Every topic" },
+                { id = "ours", title = "Our questions", detail = "Your company's own" },
+            }, { bottom = 13, state = { offset = 0 } })
+            ui.wrappedText(target, 2, 15, "All or nothing: right makes a player's pot 1.5x,"
+                .. " wrong loses it.", width - 2, 3, ui.theme.muted)
+            ui.text(target, 2, height - 1, ui.truncate(tostring(view.trivia_status), width - 2),
+                ui.theme.muted)
+            scene:button("back", 1, height, 8, 1, "< Back", { background = ui.theme.background })
             local action = scene:wait({ tickRate = 3 })
             if action == "back" or action == "__terminate" then return end
             local payload = { console_id = consoleId, op = "trivia" }
@@ -3065,21 +3083,20 @@ do
                 local q = picked.question
                 local width, height = target.getSize()
                 ui.clear(target)
-                ui.header(target, ui.truncate(q.topic, width - 9), "Right answer first",
-                    util.formatClock())
-                local lines = ui.wrap(q.text, width - 2)
-                for index = 1, math.min(#lines, 5) do ui.text(target, 2, 3 + index, lines[index], ui.theme.ink) end
+                ui.header(target, q.topic, "A question of yours", util.formatClock())
+                local y = 6 + ui.wrappedText(target, 2, 5, q.text, width - 2, 6, ui.theme.ink)
                 for index, choice in ipairs(q.choices) do
-                    ui.text(target, 2, 9 + index, ui.truncate((index == 1 and "+ " or "- ") .. choice,
-                        width - 2), index == 1 and ui.theme.success or ui.theme.muted)
+                    ui.text(target, 2, y, index == 1 and "\7" or "\215", index == 1
+                        and ui.theme.success or ui.theme.danger)
+                    ui.text(target, 4, y, ui.truncate(choice, width - 5), index == 1
+                        and ui.theme.ink or ui.theme.muted)
+                    y = y + 1
                 end
                 local scene = ui.scene(target)
-                local half = math.floor((width - 3) / 2)
-                scene:button("edit", 2, height - 3, half, 2, "Edit", { background = ui.theme.accent,
-                    foreground = colors.black })
-                scene:button("delete", 3 + half, height - 3, width - 3 - half, 2, "Delete",
-                    { background = ui.theme.danger })
-                scene:button("back", 1, height, 8, 1, "< Back", { background = ui.theme.panel })
+                scene:action("edit", "Change")
+                scene:button("delete", 2, height - 1, width - 2, 2, "Delete it",
+                    { background = ui.theme.background, foreground = ui.theme.danger })
+                scene:button("back", 1, height, 8, 1, "< Back", { background = ui.theme.background })
                 local action = scene:wait()
                 if action == "edit" then
                     casino.editQuestion(companyId, q)
@@ -3131,146 +3148,119 @@ do
             end
             if not row then return end
             local width, height = target.getSize()
-            ui.clear(target)
-            ui.header(target, ui.truncate(row.name, width - 9), "Casino money", util.formatClock())
             local inDebt = row.balance < 0
-            ui.card(target, 2, 4, width - 2, 3, inDebt and ui.theme.danger or ui.theme.success)
-            ui.center(target, 5, inDebt and ("Loan " .. money(row.loan)) or money(row.balance),
-                inDebt and ui.theme.danger or ui.theme.success, ui.theme.panel)
-            local lines = {
-                { "Players lost", money(row.earned) },
-                { "Paid out", money(row.paid) },
-                { "Borrowed, all", money(row.borrowed) },
-                { "Free to take out", money(row.free) },
-                { "Rounds", tostring(row.rounds) },
-            }
-            for index, line in ipairs(lines) do
-                ui.text(target, 2, 7 + index, line[1], ui.theme.muted)
-                ui.text(target, width - #line[2], 7 + index, line[2], ui.theme.ink)
-            end
+            ui.clear(target)
+            ui.header(target, row.name, inDebt and "On loan" or "Casino money", util.formatClock())
+            local y = 5
+            ui.big(target, 2, y, money(row.balance), inDebt and ui.theme.danger or ui.theme.success)
+            y = y + 3
             if inDebt then
-                ui.wrappedText(target, 2, 14, "Its earnings repay the loan first.",
+                ui.wrappedText(target, 2, y, "What it earns pays the loan back first.",
                     width - 2, 2, ui.theme.muted)
+                y = y + 3
+            end
+            for _, line in ipairs({
+                { "Free to take out", money(row.free) }, { "Players lost", money(row.earned) },
+                { "Paid out", money(row.paid) }, { "Borrowed, ever", money(row.borrowed) },
+                { "Rounds", tostring(row.rounds) } }) do
+                ui.text(target, 2, y, line[1], ui.theme.muted)
+                ui.text(target, width - #line[2], y, line[2], ui.theme.ink)
+                y = y + 1
             end
             local scene = ui.scene(target)
             local half = math.floor((width - 3) / 2)
-            scene:button("out", 2, height - 3, half, 2, "Take out", { background = ui.theme.success,
-                foreground = colors.black, disabled = (row.free or 0) <= 0 })
-            scene:button("in", 3 + half, height - 3, width - 3 - half, 2, "Put in",
-                { background = ui.theme.accent, foreground = ui.theme.accentInk or colors.black })
-            scene:button("back", 1, height, 8, 1, "< Back", { background = ui.theme.panel })
+            scene:button("out", 2, height - 1, half, 2, "Take out", { background = ui.theme.success,
+                foreground = ui.inkOn(ui.theme.success), disabled = (row.free or 0) <= 0 })
+            scene:button("in", 3 + half, height - 1, width - 3 - half, 2, "Put in",
+                { background = ui.theme.panel })
+            scene:button("back", 1, height, 8, 1, "< Back", { background = ui.theme.background })
             local action = scene:wait()
             if action == "back" or action == "__terminate" then return end
             if action == "out" or action == "in" then
-                local amount = tonumber(ui.input(target, action == "out" and "Take out"
-                    or "Put in", { hint = action == "out" and ("Up to " .. money(row.free))
-                    or ("From your account, " .. money(account.balance)),
-                    mode = "number", maxLength = 10 }) or "")
-                if amount and amount > 0 then
-                    local pin = ui.pin(target, (action == "out" and "Take out " or "Put in ")
-                        .. money(amount), true)
-                    if pin then
-                        local done, err = request(action == "out" and "CASINO_CASHOUT"
-                            or "CASINO_DEPOSIT", { company_id = companyId, amount = amount,
-                            pin = pin }, true)
-                        if done then
-                            ui.message(target, "success", action == "out" and "Taken out"
-                                or "Put in", money(amount), 1)
-                            refreshSummary(true)
-                        else
-                            ui.message(target, "error", "Not moved", err, 1.6)
-                        end
-                    end
+                local out = action == "out"
+                local moved
+                ui.form(target, { title = out and "Take out" or "Put in",
+                    hint = out and ("Up to " .. money(row.free))
+                        or ("You have " .. money(account.balance)),
+                    submit = out and "Take it" or "Put it in", fields = {
+                        { id = "amount", label = "How much?", kind = "number", maxLength = 10 },
+                        { id = "pin", label = "Your PIN", kind = "integer", mask = true,
+                            minLength = 4, maxLength = 4 },
+                    }, check = function(values)
+                        local amount = tonumber(values.amount) or 0
+                        if amount <= 0 then return "More than nothing", "amount" end
+                        local done, err = request(out and "CASINO_CASHOUT" or "CASINO_DEPOSIT",
+                            { company_id = companyId, amount = amount, pin = values.pin }, true)
+                        if not done then return err or "The Bank is not answering" end
+                        moved = amount
+                    end })
+                if moved then
+                    ui.message(target, "success", out and "Taken out" or "Put in", money(moved), 1)
+                    refreshSummary(true)
                 end
             end
         end
     end
 
     function casino.moneyPage()
+        local state = { offset = 0 }
         while running and sessionToken do
             local finances, err = request("CASINO_FINANCES", {}, true)
-            local list = finances and finances.casinos or {}
-            local width, height = target.getSize()
-            ui.clear(target)
-            ui.header(target, "Casino money", finances and ("Owed " .. money(finances.owed)
-                .. " of " .. money(finances.credit)) or "Offline", util.formatClock())
-            local scene = ui.scene(target)
-            for index, row in ipairs(list) do
-                local y = index * 4
-                if y + 2 > height - 2 then break end
-                local inDebt = row.balance < 0
-                ui.card(target, 2, y, width - 2, 3, inDebt and ui.theme.danger or ui.theme.success)
-                local words = inDebt and ("Loan " .. money(row.loan)) or money(row.balance)
-                ui.text(target, 4, y, ui.truncate(row.name, width - 7 - #words), ui.theme.ink,
-                    ui.theme.panel)
-                ui.text(target, width - #words, y, words, inDebt and ui.theme.danger
-                    or ui.theme.success, ui.theme.panel)
-                ui.text(target, 4, y + 1, ui.truncate(row.tables .. " tables, " .. row.rounds
-                    .. " rounds", width - 5), ui.theme.muted, ui.theme.panel)
-                scene:hotspot("company:" .. row.company_id, 2, y, width - 2, 3)
-            end
-            if not finances then
-                ui.wrappedText(target, 2, 5, tostring(err or "The Bank is not answering."),
-                    width - 2, 3, ui.theme.muted)
-            elseif #list == 0 then
-                ui.wrappedText(target, 2, 5, "No casino money yet. A CCG Casino set up for"
-                    .. " one of your companies keeps its money here.", width - 2, 5,
-                    ui.theme.muted)
-            end
-            scene:button("back", 1, height, 8, 1, "< Back", { background = ui.theme.panel })
-            local action = scene:wait()
-            if action == "back" or action == "__terminate" then return end
-            local companyId = action and action:match("^company:(.+)$")
-            if companyId then casino.companyMoney(companyId) end
+            local tapped = listPage({ title = "Casino money", hint = finances and ("Owed "
+                .. money(finances.owed) .. " of " .. money(finances.credit)) or "Offline",
+                items = finances and finances.casinos or {}, empty = { finances
+                    and "No casino money yet" or "Offline", finances and "A CCG Casino one of your"
+                    .. " companies owns keeps its money here." or err },
+                draw = function(scene, row, _, y, room)
+                    local inDebt = row.balance < 0
+                    scene:row("company:" .. row.company_id, 2, y, room - 2, { avatar = row.name,
+                        title = row.name, detail = row.tables .. " tables, " .. row.rounds
+                            .. " rounds", right = money(row.balance),
+                        rightInk = inDebt and ui.theme.danger or ui.theme.success })
+                end }, state)
+            local companyId = tapped and tapped:match("^company:(.+)$")
+            if not companyId then return end
+            casino.companyMoney(companyId)
         end
     end
 
     -- The My Casino tab: your companies' tables.
     function casino.minePage(spec)
-        local page = 1
+        local state = { offset = 0 }
         while running and sessionToken do
             local listed, err = casino.ownerAsk("CASINO_LIST")
             local tables = listed and listed.casinos or {}
             local width = target.getSize()
+            local bottom = ui.contentBottom(target)
             ui.clear(target)
-            ui.header(target, "My Casino", listed and (#tables .. " tables") or "Offline",
-                util.formatClock())
+            ui.header(target, "My Casino", listed and (#tables .. (#tables == 1 and " table"
+                or " tables")) or "Offline", util.formatClock())
             local scene = ui.scene(target)
-            local items, actual, pages = util.page(tables, page, 4)
-            page = actual
-            for index, entry in ipairs(items) do
-                local y = 1 + index * 3
-                local line2 = entry.online and ((entry.game_name or "Starting") .. "  "
-                    .. entry.players .. " playing" .. (entry.controlled and ", dealt"
-                    or entry.auto and ", auto" or "")) or "Offline"
-                scene:row("open:" .. entry.console_id, 2, y + 1, width - 2, {
-                    title = entry.name, detail = line2, right = entry.online and "\7" or "",
-                    rightInk = ui.theme.success, mark = entry.online and ui.theme.accent
-                        or ui.theme.muted })
-            end
-            if not listed then
-                ui.wrappedText(target, 2, 5, tostring(err or "The CCG Server is not answering."),
-                    width - 2, 4, ui.theme.muted)
-            elseif #tables == 0 then
-                ui.empty(target, 5, ui.contentBottom(target) - 2, "No casinos yet", "Put CCG Casino"
-                    .. " on a computer with a monitor, for a company you own.")
-            end
-            local moneyY = ui.contentBottom(target) - 1
-            scene:button("money", 2, moneyY, pages > 1 and width - 9 or width - 2, 1,
-                "Casino money", { background = ui.theme.success, foreground = colors.black })
-            if pages > 1 then
-                scene:button("more", width - 6, moneyY, 6, 1,
-                    page .. "/" .. pages, { background = ui.theme.panel })
+            scene:action("money", "Money", { background = ui.theme.success,
+                foreground = ui.inkOn(ui.theme.success) })
+            scene:list({ items = tables, top = 5, bottom = bottom, pitch = 3, gap = 1,
+                state = state, draw = function(entry, _, y, room)
+                    scene:row("open:" .. entry.console_id, 2, y, room - 2, { title = entry.name,
+                        detail = entry.online and ((entry.game_name or "Starting") .. ", "
+                            .. entry.players .. " playing") or "Offline",
+                        right = entry.online and (entry.controlled and "Dealt" or entry.auto
+                            and "Auto" or "On") or "\16",
+                        rightInk = entry.online and ui.theme.success or nil,
+                        mark = entry.online and (casino.COLORS[entry.game] or ui.theme.accent)
+                            or ui.theme.muted })
+                end })
+            if not listed or #tables == 0 then
+                ui.empty(target, 5, bottom, listed and "No casinos yet" or "Offline", listed
+                    and "Put CCG Casino on a computer with a monitor, for a company you own."
+                    or tostring(err or "The CCG Server is not answering."))
             end
             ui.tabBar(scene, target, spec.list, spec.active)
             local action = scene:wait({ tickRate = 3 })
             if action == "money" then
                 casino.moneyPage()
-            elseif action == "more" then
-                page = page % pages + 1
             elseif action and action:match("^open:") then
                 casino.control(action:sub(6))
-            elseif action ~= "__tick" and action ~= "__wake" then
+            elseif not (action or "__"):match("^__") or action == "__terminate" then
                 return action
             end
         end
@@ -3333,15 +3323,18 @@ do
             return result, err, code
         end
 
+        local pairing = ui.field({ mode = "integer", maxLength = 6, placeholder = "123456" })
+        pairing.auto = true
         local function pair()
             if device.modem_on == false then
                 ui.message(target, "warning", "Modem is off", "Turn it on in Settings", 1.4)
                 return
             end
-            local code = ui.input(target, "Pairing code", {
-                hint = "Six digits on the CCG", mode = "integer",
-                maxLength = 6, minLength = 6 })
-            if not code then return end
+            local code = pairing.value
+            if #code < 6 then
+                ui.message(target, "warning", "Six digits", "They are on the CCG's screen", 1.4)
+                return
+            end
             local client = net.client({ protocol = HOME_PROTOCOL,
                 hostname = "CCGHOME_" .. code })
             if not client:discover() then
@@ -3356,6 +3349,7 @@ do
                     1.6)
                 return
             end
+            pairing.value, pairing.cursor = "", 0
             home = { client = client, token = result.token, state = result.state }
             remember(result.state)
             ui.message(target, "success", "Paired", tostring(result.state.console), 1)
@@ -3375,33 +3369,29 @@ do
             while running and sessionToken and home do
                 local width, height = target.getSize()
                 ui.clear(target)
-                ui.header(target, ui.truncate(tostring(game.name), width - 9),
-                    "by " .. ui.truncate(tostring(game.author or "?"), width - 6),
+                ui.header(target, tostring(game.name), "By " .. tostring(game.author or "?"),
                     util.formatClock())
-                ui.card(target, 2, 5, width - 2, 6, colors.magenta)
-                ui.wrappedText(target, 4, 6, tostring(game.description or ""),
-                    width - 6, 4, ui.theme.muted, ui.theme.panel)
-                ui.text(target, 4, 10, "v" .. tostring(game.version) .. "  "
-                    .. math.ceil((tonumber(game.size) or 0) / 1024) .. " KiB",
-                    ui.theme.muted, ui.theme.panel)
+                local y = 6 + ui.wrappedText(target, 2, 5, tostring(game.description or ""),
+                    width - 2, height - 10, ui.theme.ink)
+                ui.text(target, 2, y, "Version " .. tostring(game.version) .. ", "
+                    .. math.ceil((tonumber(game.size) or 0) / 1024) .. " KiB", ui.theme.muted)
                 local scene = ui.scene(target)
-                if game.here and not game.update then
-                    scene:button("play", 2, 12, width - 2, 2, "Play",
-                        { background = ui.theme.accent, foreground = ui.theme.accentInk })
-                    scene:button("remove", 2, 15, width - 2, 1, "Remove from the CCG",
-                        { background = ui.theme.panel })
-                else
-                    scene:button("get", 2, 12, width - 2, 2,
-                        game.here and "Update" or "Get it",
-                        { background = ui.theme.accent, foreground = ui.theme.accentInk })
+                local ready = game.here and not game.update
+                if ready then
+                    scene:button("remove", 2, height - 4, width - 2, 2, "Take it off the CCG",
+                        { background = ui.theme.background, foreground = ui.theme.danger })
                 end
+                scene:button(ready and "play" or "get", 2, height - 1, width - 2, 2,
+                    ready and "Play" or game.here and "Update it" or "Get it",
+                    { background = ui.theme.success, foreground = ui.inkOn(ui.theme.success) })
                 scene:button("back", 1, height, 9, 1, "< Games",
-                    { background = ui.theme.panel })
+                    { background = ui.theme.background })
                 local pressed = scene:wait()
                 if pressed == "back" or pressed == "__terminate" then return end
                 if pressed == "get" then
                     ui.clear(target)
-                    ui.center(target, 9, "The CCG is fetching it", ui.theme.ink)
+                    ui.header(target, tostring(game.name), "By " .. tostring(game.author or "?"))
+                    ui.empty(target, 5, height, "The CCG is fetching it")
                     local done, err = ask("HOME_GET", { app_id = game.app_id }, 30)
                     if done then
                         game.here, game.update = true, false
@@ -3431,56 +3421,23 @@ do
                 if home then ui.message(target, "error", "No games", err, 1.8) end
                 return
             end
-            local games, page = listed.games or {}, 1
+            local games, state = listed.games or {}, { offset = 0 }
             while running and sessionToken and home do
-                local width, height = target.getSize()
-                local per = math.max(1, math.floor((height - 6) / 3))
-                local pages = math.max(1, math.ceil(#games / per))
-                page = math.max(1, math.min(page, pages))
-                ui.clear(target)
-                ui.header(target, "Game Browser", #games .. " for the CCG",
-                    util.formatClock())
-                local scene = ui.scene(target)
-                if #games == 0 then
-                    ui.wrappedText(target, 2, 5, "No games on the App Server yet."
-                        .. " A game is published from Dev Mode, in Settings,"
-                        .. " as a game.", width - 2, 5, ui.theme.muted)
-                end
-                for slot = 1, per do
-                    local game = games[(page - 1) * per + slot]
-                    if not game then break end
-                    local mark = game.update and "Update" or game.here and "\7" or "Get"
-                    scene:row("game:" .. ((page - 1) * per + slot), 2, 2 + slot * 3, width - 2, {
-                        title = tostring(game.name), detail = tostring(game.description or ""),
-                        mark = game.here and ui.theme.accent or ui.theme.muted, right = mark,
-                        rightInk = ui.theme.accent })
-                end
-                if pages > 1 then
-                    scene:button("prev", width - 8, height, 3, 1, "<",
-                        { background = ui.theme.panel, disabled = page <= 1 })
-                    scene:button("next", width - 4, height, 3, 1, ">",
-                        { background = ui.theme.panel, disabled = page >= pages })
-                end
-                scene:button("back", 1, height, 8, 1, "< CCG",
-                    { background = ui.theme.panel })
-                local pressed = scene:wait()
-                if pressed == "back" or pressed == "__terminate" then return end
-                if pressed == "prev" then
-                    page = page - 1
-                elseif pressed == "next" then
-                    page = page + 1
-                else
-                    local index = tonumber((pressed or ""):match("^game:(%d+)$"))
-                    if index and games[index]
-                        and gameDetail(games[index]) == "played" then
-                        return
-                    end
-                end
+                local tapped = listPage({ title = "Game Browser", hint = #games .. " for the CCG",
+                    items = games, empty = { "No games yet", "One is published from Dev Mode, in"
+                        .. " Settings, as a game." }, draw = function(scene, game, index, y, room)
+                        scene:row("game:" .. index, 2, y, room - 2, { title = tostring(game.name),
+                            detail = tostring(game.description or ""), avatar = tostring(game.name),
+                            right = game.update and "Update" or game.here and "\7" or "Get",
+                            rightInk = ui.theme.accent })
+                    end }, state)
+                local game = games[tonumber(tapped and tapped:match("^game:(%d+)$") or "")]
+                if not game or gameDetail(game) == "played" then return end
             end
         end
 
         local function homePage(spec)
-            local page = 1
+            local shown = { offset = 0 }
             while running and sessionToken do
                 local width = target.getSize()
                 local bottom = ui.contentBottom(target)
@@ -3490,74 +3447,64 @@ do
                 if not state then
                     ui.header(target, "Home Mode", "Free, on your own CCG",
                         util.formatClock())
-                    ui.empty(target, 5, bottom - 4, "Play at home", "On the CCG, press Home mode and"
-                        .. " enter its PIN. Type the code it shows here, and this Pocket is its"
-                        .. " controller.")
-                    scene:button("pair", 2, bottom - 2, width - 2, 2, "Type the code",
-                        { background = ui.theme.accent, foreground = ui.theme.accentInk })
+                    ui.text(target, 2, 5, "The code on the CCG", ui.theme.accent)
+                    scene:field("code", pairing, 2, 7, width - 11, 1, true)
+                    scene:button("pair", width - 7, 7, 7, 1, "Pair", { background = #pairing.value
+                        == 6 and ui.theme.accent or ui.theme.panel, foreground = #pairing.value
+                        == 6 and ui.theme.accentInk or nil })
+                    ui.empty(target, 9, bottom, "Play at home", "Press Home mode on the CCG and"
+                        .. " enter its PIN: it shows a code, and this Pocket is its controller.")
                 elseif state.screen == "menu" then
-                    local games = state.games or {}
-                    local per = math.max(1, math.floor((bottom - 7) / 3))
-                    local pages = math.max(1, math.ceil(#games / per))
-                    page = math.max(1, math.min(page, pages))
-                    ui.header(target, ui.truncate(tostring(state.console), width - 9),
-                        pages > 1 and ("Pick a game  " .. page .. "/" .. pages)
-                            or "Pick a game", util.formatClock())
-                    for slot = 1, per do
-                        local game = games[(page - 1) * per + slot]
-                        if not game then break end
-                        scene:button("play:" .. game.id, 2, 1 + slot * 3, width - 2, 2,
-                            ui.truncate(tostring(game.label) .. "  best " .. (game.best or 0),
-                                width - 4) .. "\n" .. ui.truncate(tostring(game.hint or ""),
-                                width - 4), { background = game.fetched
-                                and ui.theme.accentDark or ui.theme.panel })
+                    ui.header(target, tostring(state.console), "Pick a game", util.formatClock())
+                    scene:action("leave", "Unpair", { background = ui.theme.panel,
+                        foreground = ui.theme.danger })
+                    local rows = {}
+                    for index, game in ipairs(state.games or {}) do
+                        rows[index] = { id = "play:" .. game.id, title = tostring(game.label),
+                            detail = tostring(game.hint or ""), right = (game.best or 0) > 0
+                                and tostring(game.best) or "\16", avatar = tostring(game.label) }
                     end
-                    local browseWidth = pages > 1 and width - 10 or width - 2
-                    scene:button("browse", 2, bottom - 2, browseWidth, 1, "Game Browser",
-                        { background = colors.magenta })
-                    if pages > 1 then
-                        scene:button("prev", width - 7, bottom - 2, 3, 1, "<",
-                            { background = ui.theme.panel, disabled = page <= 1 })
-                        scene:button("next", width - 3, bottom - 2, 3, 1, ">",
-                            { background = ui.theme.panel, disabled = page >= pages })
-                    end
-                    scene:button("leave", 2, bottom, width - 2, 1, "Unpair",
-                        { background = ui.theme.danger })
+                    rows[#rows + 1] = { id = "browse", title = "More games", avatar = "More",
+                        detail = "From the App Server" }
+                    scene:rows(rows, { bottom = bottom, state = shown })
                 else
                     local over = state.screen == "over"
-                    ui.header(target, ui.truncate(tostring(state.label), width - 9),
-                        "Score " .. (state.score or 0) .. "  best " .. (state.best or 0),
+                    ui.header(target, tostring(state.label), "Best " .. (state.best or 0),
                         util.formatClock())
-                    ui.center(target, 4, ui.truncate(over and ((state.record
-                        and "New best! " or "Game over. ") .. tostring(state.status or ""))
-                        or tostring(state.status or "Playing"), width - 2),
+                    scene:action("menu", "Games", { background = ui.theme.panel,
+                        foreground = ui.theme.ink })
+                    ui.centerBig(target, 5, tostring(state.score or 0), over and state.record
+                        and ui.theme.success or ui.theme.ink, nil, 1)
+                    ui.center(target, 7, over and ((state.record and "New best! " or "Game over. ")
+                        .. tostring(state.status or "")) or tostring(state.status or "Playing"),
                         over and ui.theme.warning or ui.theme.muted)
                     -- A pad: arrows round the middle, A in it.
-                    local pad = math.floor((width - 4) / 3)
-                    local left, middle, right = 2, 3 + pad, 4 + pad * 2
-                    scene:button("key:up", middle, 6, pad, 2, "^",
-                        { background = ui.theme.panel, flash = false })
-                    scene:button("key:left", left, 9, pad, 2, "<",
-                        { background = ui.theme.panel, flash = false })
-                    scene:button("key:a", middle, 9, pad, 2, over and "Again" or "A",
-                        { background = ui.theme.accent, foreground = ui.theme.accentInk,
-                          flash = false })
-                    scene:button("key:right", right, 9, width - right, 2, ">",
-                        { background = ui.theme.panel, flash = false })
-                    scene:button("key:down", middle, 12, pad, 2, "v",
-                        { background = ui.theme.panel, flash = false })
-                    scene:button("menu", 2, bottom, width - 2, 1, "Games",
-                        { background = ui.theme.panel })
+                    local pad = math.min(12, math.floor((width - 4) / 3))
+                    local left = math.floor((width - pad * 3 - 2) / 2) + 1
+                    local middle, right = left + pad + 1, left + pad * 2 + 2
+                    local tall = bottom >= 17 and 3 or 2
+                    local function key(id, x, row, label, main)
+                        scene:button("key:" .. id, x, bottom - tall * 3 + row * tall, pad,
+                            tall, label, { flash = false, background = main and ui.theme.accent
+                                or ui.theme.panel, foreground = main and ui.theme.accentInk
+                                or ui.theme.ink })
+                    end
+                    key("up", middle, 0, "\24")
+                    key("left", left, 1, "\27")
+                    key("a", middle, 1, over and "Again" or "A", true)
+                    key("right", right, 1, "\26")
+                    key("down", middle, 2, "\25")
                 end
                 ui.tabBar(scene, target, spec.list, spec.active)
-                local pressed = scene:wait({ tickRate = home and 0.5 or nil, keys = KEYS })
+                local pressed = scene:wait({ tickRate = 0.5, keys = home and KEYS or nil })
                 if pressed == "home" or pressed == "__terminate"
                     or (pressed or ""):match("^tab:") then
                     return pressed
                 end
                 local game = (pressed or ""):match("^play:(.+)$")
                 local key = (pressed or ""):match("^key:(.+)$")
-                if pressed == "pair" then
+                pairing.clock = pressed == "__tick" and (pairing.clock or 0) + 1 or 0
+                if pressed == "pair" or pressed == "submit:code" then
                     pair()
                 elseif pressed == "__tick" then
                     ask("HOME_STATE")
@@ -3569,10 +3516,6 @@ do
                     ask("HOME_MENU")
                 elseif pressed == "browse" then
                     gameBrowser()
-                elseif pressed == "prev" then
-                    page = page - 1
-                elseif pressed == "next" then
-                    page = page + 1
                 elseif pressed == "leave" then
                     ask("HOME_LEAVE")
                     home = nil
@@ -3584,14 +3527,19 @@ do
         local function betPage(spec)
             while running and sessionToken do
                 local width = target.getSize()
+                local bottom = ui.contentBottom(target)
                 ui.clear(target)
-                ui.header(target, "Bet", "CCG Casino", util.formatClock())
-                ui.wrappedText(target, 2, 5, "Roulette, Blackjack, Heads or Tails, Poker and"
-                    .. " Trivia at a CCG Casino. Type the code on its screen and stay from game"
-                    .. " to game. Winnings are held a day.", width - 2, 7, ui.theme.muted)
+                ui.header(target, "Bet", "At a CCG Casino", util.formatClock())
                 local scene = ui.scene(target)
-                scene:button("join", 2, 13, width - 2, 3, "Sit at a table",
-                    { background = colors.red })
+                for index, game in ipairs(casino.GAMES) do
+                    ui.fill(target, 2, 4 + index, 1, 1, casino.COLORS[game])
+                    ui.text(target, 4, 4 + index, casino.NAMES[game], ui.theme.ink)
+                end
+                ui.wrappedText(target, 2, 11, "The table picks the game, and you stay from one"
+                    .. " to the next. What you win is yours after a day.", width - 2,
+                    bottom - 13, ui.theme.muted)
+                scene:button("join", 2, bottom - 1, width - 2, 2, "Sit at a table",
+                    { background = ui.theme.success, foreground = ui.inkOn(ui.theme.success) })
                 ui.tabBar(scene, target, spec.list, spec.active)
                 local pressed = scene:wait()
                 if pressed == "join" then
@@ -3604,32 +3552,30 @@ do
         end
 
         local function scoresPage(spec)
+            local scores = { offset = 0 }
             while running and sessionToken do
-                local width = target.getSize()
                 ui.clear(target)
                 ui.header(target, "Scores", "Your best at home", util.formatClock())
                 -- The four, then games from the Game Browser that have a score.
                 local rows = {}
-                for _, id in ipairs(HOME_ORDER) do rows[#rows + 1] = { HOME_NAMES[id], id } end
+                local function add(id, name)
+                    local best = device.ccg_scores[id] or 0
+                    rows[#rows + 1] = { title = name, right = best > 0 and tostring(best) or "-",
+                        rightInk = best > 0 and ui.theme.accent or nil,
+                        mark = best > 0 and ui.theme.accent or ui.theme.muted }
+                end
+                for _, id in ipairs(HOME_ORDER) do add(id, HOME_NAMES[id]) end
                 local fetched = {}
                 for id, name in pairs(device.ccg_names) do
                     if (device.ccg_scores[id] or 0) > 0 then fetched[#fetched + 1] = { name, id } end
                 end
                 table.sort(fetched, function(a, b) return a[1] < b[1] end)
-                for _, row in ipairs(fetched) do rows[#rows + 1] = row end
-                local bottom = ui.contentBottom(target)
-                for index, row in ipairs(rows) do
-                    local y = 3 + index * 2
-                    if y > bottom - 4 then break end
-                    ui.text(target, 3, y, ui.truncate(row[1], width - 10), ui.theme.ink)
-                    local best = tostring(device.ccg_scores[row[2]] or 0)
-                    ui.text(target, width - #best - 1, y, best, ui.theme.accent)
-                end
-                ui.wrappedText(target, 2, bottom - 2, "Kept on the CCG you play on,"
-                    .. " and here once you have played.", width - 2, 3, ui.theme.muted)
+                for _, row in ipairs(fetched) do add(row[2], row[1]) end
                 local scene = ui.scene(target)
+                scene:rows(rows, { state = scores })
                 ui.tabBar(scene, target, spec.list, spec.active)
-                return scene:wait()
+                local pressed = scene:wait()
+                if pressed ~= "__scroll" then return pressed end
             end
             return "home"
         end
