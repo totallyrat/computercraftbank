@@ -168,7 +168,7 @@ return function(api)
             ui.truncate("You're in, " .. name, width - 2), ui.theme.ink,
             ui.theme.background)
         ui.card(target, 2, middle, width - 2, 5, WC)
-        ui.text(target, 4, middle, "YOUR DOMAIN", ui.theme.muted,
+        ui.text(target, 4, middle, "Your domain", ui.theme.muted,
             ui.theme.panel)
         ui.text(target, 4, middle + 2, ui.truncate(domain, width - 6),
             ui.theme.ink, ui.theme.panel)
@@ -358,7 +358,7 @@ return function(api)
                 site.live and "Live" or "Preparing", util.formatClock())
             ui.card(target, 2, 5, width - 2, 5,
                 site.live and ui.theme.success or ui.theme.warning)
-            ui.text(target, 4, 5, site.live and "ON THE WEB" or "GETTING READY",
+            ui.text(target, 4, 5, site.live and "On the web" or "Getting ready",
                 ui.theme.muted, ui.theme.panel)
             ui.text(target, 4, 6, ui.truncate(site.domain, width - 6),
                 ui.theme.ink, ui.theme.panel)
@@ -455,7 +455,7 @@ return function(api)
                 ui.theme.muted)
         elseif #mine.sites == 0 then
             ui.card(target, 2, 5, width - 2, 5, WC)
-            ui.text(target, 4, 5, "MAKE A WEBSITE", ui.theme.muted,
+            ui.text(target, 4, 5, "Make a website", ui.theme.muted,
                 ui.theme.panel)
             ui.wrappedText(target, 4, 7, "Tap New: pick a name, start from a"
                 .. " template, put it on the network.", width - 6, 3,

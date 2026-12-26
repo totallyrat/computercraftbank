@@ -52,7 +52,7 @@ local function run(...)
     screen.push(steps, ...)
     local ok, err = pcall(as, MUSIC_ID, function()
         ui.serverTabs({
-            target = computer, title = "MUSIC SERVER", files = true,
+            target = computer, title = "Music Server", files = true,
             pages = { server.admin.libraryPage(), server.admin.radiosPage() },
             activity = {}, running = function() return true end,
         })
@@ -72,7 +72,7 @@ end, function(state)
     return { key = keys.enter }
 end, screen.typed("Ana"), "kind:song", function(state)
     -- FoxyOS 18.4: a song's genre, new or not.
-    assert(state.display.has("GENRE") and state.display.has("NEW GENRE"), state.display.dump())
+    assert(state.display.has("GENRE") and state.display.has("New genre"), state.display.dump())
     return "new"
 end, screen.typed("Lo-fi"), function(state)
     assert(state.display.has("CREDIT") and state.display.has("Music Server"))
@@ -125,7 +125,7 @@ end, "list:giveaway", "row:T2", "back", function(state)
     assert(state.display.has("NOW  Fox Trot - Ana"), state.display.dump())
     return "dial:ads_every"
 end, function(state)
-    assert(state.display.has("ADS EVERY") and state.display.has("5 songs"),
+    assert(state.display.has("Ads every") and state.display.has("5 songs"),
         state.display.dump())
     return "giveaway"
 end, function(state)
@@ -154,7 +154,7 @@ ui.iconCreator = function(_, _, _, kind)
     return drawn
 end
 run("tab:library", "row:T1", function(state)
-    assert(state.display.has("GENRE     Lo-fi") and state.display.has("+ COVER"),
+    assert(state.display.has("GENRE     Lo-fi") and state.display.has("+ Cover"),
         state.display.dump())
     return "cover"
 end, "genre", "new", screen.typed("Chillhop"), "artist", backspaces(3), screen.typed("Ana & Kit"),

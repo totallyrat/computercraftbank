@@ -38,11 +38,11 @@ kiosk.push(script.inputs, "Ana Fox")
 kiosk.push(script.pins, "1234")
 kiosk.push(script.actions, function(seen)
     local frame = seen.frames[#seen.frames]
-    assert(kiosk.has(frame, "EVENT DASHBOARD") and kiosk.has(frame, "REVENUE"))
+    assert(kiosk.has(frame, "Event dashboard") and kiosk.has(frame, "REVENUE"))
     assert(kiosk.has(frame, "Home") and kiosk.has(frame, "Events")
         and kiosk.has(frame, "Door") and not kiosk.has(frame, "More"),
         "the three tabs, and no More")
-    assert(kiosk.has(frame, "COLOUR") and kiosk.has(frame, "LOG OUT")
+    assert(kiosk.has(frame, "COLOUR") and kiosk.has(frame, "Log out")
         and kiosk.has(frame, "CLOSE"), "the kiosk's own controls are on Home")
     assert(kiosk.has(frame, "BETA"), "FoxyOS 15.1: Beta Updates, beside Create")
     return "tab:events"
@@ -62,7 +62,7 @@ assert(seen.picked == 2, "the colour is picked when the kiosk is set up, and aga
 assert(seen.beta and seen.beta.spec.kind == "kiosk" and seen.beta.spec.version,
     "BETA opens Beta Updates for this kiosk, saying what it runs")
 assert(verified == "ABCD2345", "the Door verifies by entry code")
-assert(kiosk.said(seen, "TICKET REJECTED"))
+assert(kiosk.said(seen, "Ticket rejected"))
 assert(seen.verified and seen.verified[1].name == "Kit Wolf",
     "the Door checks a MyID Code with the Bank")
 

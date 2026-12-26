@@ -46,27 +46,27 @@ end
 local function setupAnchor()
     local fix = net.locate(2)
     if fix then
-        if ui.confirm(target, "USE THIS POSITION",
+        if ui.confirm(target, "Use this position",
             "Found " .. fix.x .. ", " .. fix.y .. ", " .. fix.z
                 .. " from the existing constellation. Use it?",
-            "USE", "TYPE IT") then
+            "Use", "Type it") then
             device.x, device.y, device.z = fix.x, fix.y, fix.z
             saveDevice()
             return true
         end
     end
     ui.clear(target)
-    ui.header(target, "ANCHOR POSITION", "Press F3 in game to read them")
+    ui.header(target, "Anchor position", "Press F3 in game to read them")
     ui.wrappedText(target, 2, 5,
         "Enter this computer's own block coordinates. They must be exact, or"
         .. " every device that trusts this anchor will be wrong too.",
         select(1, target.getSize()) - 2, 6, ui.theme.muted)
     sleep(1.4)
-    local x = askCoordinate("ANCHOR X", "Block X coordinate")
+    local x = askCoordinate("Anchor X", "Block X coordinate")
     if not x then return false end
-    local y = askCoordinate("ANCHOR Y", "Block Y coordinate")
+    local y = askCoordinate("Anchor Y", "Block Y coordinate")
     if not y then return false end
-    local z = askCoordinate("ANCHOR Z", "Block Z coordinate")
+    local z = askCoordinate("Anchor Z", "Block Z coordinate")
     if not z then return false end
     device.x, device.y, device.z = x, y, z
     saveDevice()
@@ -82,7 +82,7 @@ end
 local function screenLoop()
     ui.serverTabs({
         version = config.version,
-        target = target, title = "GPS ANCHOR", subtitle = "v" .. config.version,
+        target = target, title = "GPS Anchor", subtitle = "v" .. config.version,
         cards = function()
             return { { "POSITION", device.x .. ", " .. device.y .. ", " .. device.z,
                 ui.theme.success }, { "ANSWERED", served, ui.theme.accent } }
@@ -96,12 +96,12 @@ local function screenLoop()
             net.autoUpdate(config, "anchor", ROOT, nil, { programVersion = PROGRAM_VERSION })
         end,
         actions = {
-            { id = "move", label = "SET POSITION", hint = "Read it off F3", run = function()
+            { id = "move", label = "Set position", hint = "Read it off F3", run = function()
                 if setupAnchor() then
-                    ui.message(target, "success", "POSITION UPDATED", nil, 1)
+                    ui.message(target, "success", "Position updated", nil, 1)
                 end
             end },
-            { id = "stop", label = "SHUT DOWN", hint = "Stop answering", color = ui.theme.danger,
+            { id = "stop", label = "Shut down", hint = "Stop answering", color = ui.theme.danger,
                 run = function() running = false return true end },
         },
         running = function() return running end,
@@ -110,7 +110,7 @@ end
 
 -- 12.0: this anchor's main colour, orange unless its owner chose one.
 if type(ui.useMainColor) == "function" then ui.useMainColor(ROOT) end
-ui.boot(target, "GPS ANCHOR", (ui.osLabel and ui.osLabel(config) or "FoxyOS"))
+ui.boot(target, "GPS Anchor", (ui.osLabel and ui.osLabel(config) or "FoxyOS"))
 net.autoUpdate(config, "anchor", ROOT, nil,
     { force = true, programVersion = PROGRAM_VERSION })
 
@@ -122,7 +122,7 @@ for _, name in ipairs(peripheral.getNames()) do
     end
 end
 if not wireless then
-    ui.message(target, "error", "NEEDS A WIRELESS MODEM",
+    ui.message(target, "error", "Needs a wireless modem",
         "GPS only works over wireless or Ender modems", 3)
     return
 end

@@ -88,7 +88,7 @@ end, function(seen)
     assert(phone.has(phone.last(seen), "3 held"), "pulled down: all of them")
     return "ticket:1"
 end, function(seen)
-    assert(phone.has(phone.last(seen), "SHOW AT THE DOOR"))
+    assert(phone.has(phone.last(seen), "Show at the door"))
     return "back"
 end, "close", "__terminate")
 seen = run(kit, script)

@@ -81,21 +81,21 @@ end
 
 local steps = {}
 screen.push(steps, function(state)
-    assert(state.display.has("OPERATOR CODE"), "it asks for the code first\n"
+    assert(state.display.has("Operator code"), "it asks for the code first\n"
         .. state.display.dump())
     return "key:1"
 end, digits("111"), "ok", { tick = true }, function(state)
-    assert(state.display.has("OPERATOR CODE"), "a wrong code is refused and asked again")
+    assert(state.display.has("Operator code"), "a wrong code is refused and asked again")
     return "key:4"
 end, digits("040"), "ok", function(state)
     local display = state.display
-    assert(display.has("CLOUD SERVER"), "the dashboard\n" .. display.dump())
+    assert(display.has("Cloud Server"), "the dashboard\n" .. display.dump())
     assert(display.has("PIECES") and display.has("FREE"), "with its disk")
     assert(display.has("SERVER  CS3") and display.has("Cloud 21"), "which server it is")
     assert(display.has("BANK  OK at"), "and that the Bank answers")
     return "tab:server"
 end, "stop", function(state)
-    assert(state.display.has("STOP CLOUD SERVER"))
+    assert(state.display.has("Stop Cloud Server"))
     return "yes"
 end)
 

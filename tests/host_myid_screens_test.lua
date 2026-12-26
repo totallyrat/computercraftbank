@@ -18,10 +18,10 @@ local answers = {
 screen.push(steps, screen.typed("my-7k2m-9qpa"), function()
     assert(display.has("VALID") and display.has("Kit Wolf")
         and display.has("Confirmed on day 12"), "a confirmed ID, and whose\n" .. display.dump())
-    assert(not display.has("NOT VALID"))
+    assert(not display.has("Not valid"))
     return "again"
 end, screen.typed("MYAAAABBBB"), function()
-    assert(display.has("NOT VALID") and display.has("not confirmed it yet"),
+    assert(display.has("Not valid") and display.has("not confirmed it yet"),
         "not confirmed yet, said plainly\n" .. display.dump())
     assert(not display.has("Kit Wolf"), "and nobody's name")
     return "done"
@@ -41,7 +41,7 @@ ui, state = screen.install({ display = display, steps = steps, event = "mouse_cl
 local said
 ui.message = function(_, kind, title, body) said = { kind, title, body } end
 screen.push(steps, screen.typed("MY7K2M9QPA"), function()
-    assert(said and said[2] == "NOT CHECKED" and said[3] == "Bank server timed out",
+    assert(said and said[2] == "Not checked" and said[3] == "Bank server timed out",
         "the Bank not answering is said")
     return "cancel"
 end)

@@ -116,7 +116,7 @@ local client = {
         elseif action == "PUMPE_POLL" then
             return { balance = account.balance, unread_notifications = 0,
                 unread_messages = 0, friend_requests = 0 }
-        elseif action == "NOTIFICATIONS" then
+        elseif action == "Notifications" then
             return { notifications = {} }
         elseif action == "MARK_NOTIFICATIONS_READ" then
             return { ok = true }

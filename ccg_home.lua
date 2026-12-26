@@ -216,7 +216,7 @@ function simon.draw(game, surface, left, top)
             game.lit == pad and simon.BRIGHT[pad] or simon.DIM[pad])
     end
     ui.text(surface, middleX, middleY + math.floor(padHeight / 2),
-        ui.truncate(game.phase == "play" and "PLAY" or "WATCH", padWidth),
+        ui.truncate(game.phase == "play" and "Play" or "Watch", padWidth),
         colors.white, colors.black)
 end
 
@@ -401,7 +401,7 @@ local function arcadeHeader(title, subtitle, accent)
     ui.fill(target, 1, 1, width, 3, colors.black)
     ui.text(target, 2, 1, "CCG // " .. fitText(title, width - 9),
         colors.white, colors.black)
-    ui.text(target, 2, 2, fitText(subtitle or "COMPUTERCRAFTGAMING", width - 3),
+    ui.text(target, 2, 2, fitText(subtitle or "ComputerCraftGaming", width - 3),
         colors.lightGray, colors.black)
     ui.fill(target, 1, 3, width, 1, accent or colors.magenta, "=")
 end
@@ -413,8 +413,8 @@ local function drawLogo(frameIndex)
     ui.fill(target, 2, 2, width - 2, 1, accent, "=")
     local middle = math.max(5, math.floor(height / 2) - 2)
     ui.center(target, middle, "C C G", colors.white, colors.black)
-    ui.center(target, middle + 2, "COMPUTERCRAFTGAMING", accent, colors.black)
-    ui.center(target, middle + 4, "HOME", colors.lightGray, colors.black)
+    ui.center(target, middle + 2, "ComputerCraftGaming", accent, colors.black)
+    ui.center(target, middle + 4, "Home", colors.lightGray, colors.black)
     ui.fill(target, 2, height - 1, width - 2, 1, accent, "=")
 end
 
@@ -439,18 +439,18 @@ end
 -- Asked once: on the first start, and on the first start after this update
 -- for a console that was already running. Cancelling asks again next time.
 local function setHomePin()
-    ui.message(target, "info", "SET A HOME PIN",
+    ui.message(target, "info", "Set a home PIN",
         "Home Mode is yours: this PIN opens it", 1.4)
-    local pin = ui.pin(target, "NEW HOME PIN", true)
+    local pin = ui.pin(target, "New home PIN", true)
     if not pin then return false end
-    local again = ui.pin(target, "SAME PIN AGAIN", true)
+    local again = ui.pin(target, "Same PIN again", true)
     if again ~= pin then
-        ui.message(target, "error", "PINS DID NOT MATCH", "Nothing was set", 1.2)
+        ui.message(target, "error", "PINs did not match", "Nothing was set", 1.2)
         return false
     end
     device.home_pin = pinHash(pin)
     saveDevice()
-    ui.message(target, "success", "HOME PIN SET", "Press HOME MODE to play", 1.2)
+    ui.message(target, "success", "Home PIN set", "Press HOME MODE to play", 1.2)
     return true
 end
 
@@ -836,19 +836,19 @@ local function homeDraw(home)
     ui.clear(target, colors.black)
     local accent = ui.theme.accent
     if home.screen == "pair" then
-        arcadeHeader("HOME MODE", "PAIR A POCKET", accent)
+        arcadeHeader("Home mode", "Pair a Pocket", accent)
         local top = 5
-        ui.center(target, top, "OPEN CCG ON YOUR POCKET", colors.white, colors.black)
-        ui.center(target, top + 1, "HOME > TYPE THIS CODE", colors.lightGray, colors.black)
+        ui.center(target, top, "Open CCG on your Pocket", colors.white, colors.black)
+        ui.center(target, top + 1, "Home > type this code", colors.lightGray, colors.black)
         if not ui.wordmark(target, top + 3, home.code, nil, accent) then
             ui.center(target, top + 4, home.code, accent, colors.black)
         end
-        ui.center(target, math.min(height - 3, top + 10), "FREE // NO BETS // ONE PLAYER",
+        ui.center(target, math.min(height - 3, top + 10), "Free // no bets // one player",
             colors.lightGray, colors.black)
     elseif home.screen == "menu" then
-        arcadeHeader("HOME MODE", ui.truncate(tostring(home.player), width - 4)
-            .. " IS PLAYING", accent)
-        ui.center(target, 5, ui.truncate(home.busy or "PICK A GAME ON YOUR POCKET",
+        arcadeHeader("Home mode", ui.truncate(tostring(home.player), width - 4)
+            .. " is playing", accent)
+        ui.center(target, 5, ui.truncate(home.busy or "Pick a game on your Pocket",
             width), home.busy and colors.yellow or colors.white, colors.black)
         -- The four, then what was fetched, as many as fit.
         local games = {}
@@ -861,12 +861,12 @@ local function homeDraw(home)
         for index, game in ipairs(games) do
             local y = 5 + index * 2
             if index == room and #games > room then
-                ui.text(target, 3, y, "+" .. (#games - room + 1) .. " MORE",
+                ui.text(target, 3, y, "+" .. (#games - room + 1) .. " more",
                     colors.lightGray, colors.black)
                 break
             end
             ui.fill(target, 2, y, width - 2, 1, game.color)
-            ui.text(target, 3, y, ui.truncate(game.label .. "  BEST "
+            ui.text(target, 3, y, ui.truncate(game.label .. "  Best "
                 .. (device.home_best[game.id] or 0), width - 4),
                 ui.inkOn(game.color), game.color)
         end
@@ -880,31 +880,31 @@ local function homeDraw(home)
         if home.screen == "over" then
             local middle = math.floor(height / 2)
             ui.fill(target, 2, middle - 1, width - 2, 3, colors.gray)
-            ui.center(target, middle - 1, home.record and "NEW BEST!" or "GAME OVER",
+            ui.center(target, middle - 1, home.record and "New best!" or "Game over",
                 home.record and colors.yellow or colors.white, colors.gray)
             ui.center(target, middle, ui.truncate(tostring(home.play.status or ""),
                 width - 4), colors.lightGray, colors.gray)
-            ui.center(target, middle + 1, "A TO PLAY AGAIN", colors.white, colors.gray)
+            ui.center(target, middle + 1, "A to play again", colors.white, colors.gray)
         end
     end
     ui.fill(target, 1, height, width, 1, colors.black)
-    ui.text(target, width - 6, height, "EXIT", colors.white, colors.red)
+    ui.text(target, width - 6, height, "Exit", colors.white, colors.red)
     if home.screen == "pair" then
-        ui.text(target, 2, height, "COLOR", ui.inkOn(accent), accent)
+        ui.text(target, 2, height, "Color", ui.inkOn(accent), accent)
         ui.text(target, 8, height, "PIN", colors.white, colors.gray)
         -- FoxyOS 15.1: Beta Updates, the owner's like the rest of this row.
         local betaOn = util.betaJoined(ROOT)
-        ui.text(target, 12, height, "BETA", betaOn and colors.black or colors.white,
+        ui.text(target, 12, height, "Beta", betaOn and colors.black or colors.white,
             betaOn and colors.lime or colors.gray)
     end
 end
 
 local function homeMode()
     if not device.home_pin and not setHomePin() then return end
-    local pin = ui.pin(target, "HOME PIN", true)
+    local pin = ui.pin(target, "Home PIN", true)
     if not pin then return end
     if pinHash(pin) ~= device.home_pin then
-        ui.message(target, "error", "WRONG PIN", "Home Mode stays shut", 1.2)
+        ui.message(target, "error", "Wrong PIN", "Home Mode stays shut", 1.2)
         return
     end
     local home = { screen = "pair", active = true }
@@ -949,7 +949,7 @@ local function homeMode()
                 elseif c == height and b >= 2 and b <= 6 and home.screen == "pair"
                     and type(ui.pickMainColor) == "function" then
                     -- The owner's setting, behind the owner's PIN.
-                    ui.pickMainColor(target, ROOT, "CCG COLOUR")
+                    ui.pickMainColor(target, ROOT, "CCG colour")
                 elseif c == height and b >= 8 and b <= 10 and home.screen == "pair" then
                     -- A new Home PIN; the old one opened this screen.
                     setHomePin()
@@ -983,14 +983,14 @@ local function mainMenu()
     while running do
         local width, _, top, bottom, footerY = frame()
         ui.clear(target, colors.black)
-        arcadeHeader(device.name ~= "" and device.name or "CCG HOME", "FREE // ONE PLAYER",
+        arcadeHeader(device.name ~= "" and device.name or "CCG Home", "Free // one player",
             ui.theme.accent)
         local scene = ui.scene(target)
         local tall = math.max(2, math.min(6, bottom - top - 1))
         scene:button("home", 2, top + 1, width - 2, tall,
-            "HOME MODE\nFREE // ONE PLAYER", {
+            "Home mode\nFree // one player", {
                 background = ui.theme.accent, foreground = ui.inkOn(ui.theme.accent) })
-        scene:button("close", 2, footerY, width - 2, 2, "CLOSE",
+        scene:button("close", 2, footerY, width - 2, 2, "Close",
             { background = colors.red })
         local action = scene:wait({ tickRate = 1 })
         if action == "__tick" then
@@ -1010,7 +1010,7 @@ net.autoUpdate(config, "ccghome", ROOT, nil,
     { force = true, programVersion = PROGRAM_VERSION })
 -- A new console: its colour, and the owner's Home PIN.
 if type(ui.hasMainColor) == "function" and not ui.hasMainColor(ROOT) then
-    ui.pickMainColor(target, ROOT, "CCG COLOUR")
+    ui.pickMainColor(target, ROOT, "CCG colour")
 end
 if not device.home_pin then setHomePin() end
 -- Straight into Home Mode: it is what this console is for.
@@ -1019,4 +1019,4 @@ mainMenu()
 
 ui.clear(target, colors.black)
 ui.center(target, math.floor(select(2, target.getSize()) / 2),
-    "CCG HOME OFF", colors.lightGray, colors.black)
+    "CCG Home off", colors.lightGray, colors.black)

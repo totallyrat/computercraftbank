@@ -115,7 +115,7 @@ local function tillApp()
         local width, height = t.getSize()
         seen.tillSize = width .. "x" .. height
         ui.clear(t)
-        ui.text(t, 2, 2, "TILL MODE", ui.theme.ink)
+        ui.text(t, 2, 2, "Till Mode", ui.theme.ink)
         local scene = ui.scene(t)
         scene:button("exit", 2, height - 1, 6, 1, "EXIT")
         local action = scene:wait()
@@ -327,7 +327,7 @@ assert(seen.unlocked and display.has(" Start ") and display.has("NOTES hi!"))
 
 click(4, 10)
 assert(seen.tillSize == W .. "x" .. H, tostring(seen.tillSize))
-assert(desk.isKiosk() and display.has("TILL MODE") and not display.has(" Start "))
+assert(desk.isKiosk() and display.has("Till Mode") and not display.has(" Start "))
 idle = 600 * 1000
 tick()
 assert(not display.has("LOCKED"), "Till Mode never locks")

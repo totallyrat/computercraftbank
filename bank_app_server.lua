@@ -826,7 +826,7 @@ local function chooseBank()
         local width, height = target.getSize()
         local banks, err = bankChoices()
         ui.clear(target)
-        ui.header(target, "3RD PARTY BANK SERVER", "Choose a bank to host",
+        ui.header(target, "3rd party Bank Server", "Choose a bank to host",
             util.formatClock())
         local scene = ui.scene(target)
         if not banks then
@@ -836,7 +836,7 @@ local function chooseBank()
                 .. " Dev Mode, in a Pocket's Settings, first.", width - 2, 4,
                 colors.lightGray)
         elseif #banks == 0 then
-            ui.center(target, 7, "NO BANK APPS PUBLISHED", colors.orange)
+            ui.center(target, 7, "No bank apps published", colors.orange)
             ui.wrappedText(target, 2, 9, "A Bank App is an ordinary app whose"
                 .. " file says so in its first lines:", width - 2, 3,
                 colors.lightGray)
@@ -860,9 +860,9 @@ local function chooseBank()
                     { background = colors.gray, disabled = page >= pages })
             end
         end
-        scene:button("again", width - 20, height - 2, 9, 2, "REFRESH",
+        scene:button("again", width - 20, height - 2, 9, 2, "Refresh",
             { background = colors.gray })
-        scene:button("stop", width - 10, height - 2, 9, 2, "STOP",
+        scene:button("stop", width - 10, height - 2, 9, 2, "Stop",
             { background = colors.red })
         local action = scene:wait({ tickRate = 5, flash = false })
         if action == "stop" or action == "__terminate" then
@@ -958,7 +958,7 @@ end
 local function dashboardLoop()
     ui.serverTabs({
         version = config.version,
-        target = target, title = state.bank_name or "3RD PARTY BANK",
+        target = target, title = state.bank_name or "3rd party bank",
         subtitle = function()
             return "Bank " .. tostring(state.bank_code) .. "  v" .. PROGRAM_VERSION
         end,
@@ -974,8 +974,8 @@ local function dashboardLoop()
         activity = activity, root = ROOT, colorTitle = "Bank colour",
         actions = { { id = "stop", label = "STOP", hint = "Save and shut down",
             color = colors.red, run = function(terminated)
-                if terminated or ui.confirm(target, "STOP BANK", "Save and shut down?",
-                    "STOP", "BACK") then
+                if terminated or ui.confirm(target, "Stop bank", "Save and shut down?",
+                    "Stop", "Back") then
                     running = false
                     save()
                     return true
@@ -996,7 +996,7 @@ end
 ui.usePhoneStyle(false)
 -- 12.0: this bank's main colour, orange unless its owner chose one.
 if type(ui.useMainColor) == "function" then ui.useMainColor(ROOT) end
-ui.boot(target, "3RD PARTY BANK", (ui.osLabel and ui.osLabel(config) or "FoxyOS"))
+ui.boot(target, "3rd party bank", (ui.osLabel and ui.osLabel(config) or "FoxyOS"))
 net.openModems()
 
 if not state.app_id then

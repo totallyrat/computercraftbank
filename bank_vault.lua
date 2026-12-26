@@ -45,7 +45,7 @@ local running = true
 local DATA_FILE = fs.combine(ROOT, "bank_vault_v1.dat")
 local PAIR_FILE = fs.combine(ROOT, "bank_pair_v1.dat")
 local activity = {}
-local dash = { core = "NO CORE", core_color = colors.orange,
+local dash = { core = "No core", core_color = colors.orange,
     update_status = "IDLE", update_color = colors.lightGray }
 
 local function logActivity(text, color)
@@ -6343,7 +6343,7 @@ end
 -- has no colour of its own: it looks like the Bank it belongs to.
 local function dashboardLoop()
     ui.serverTabs({
-        target = term.current(), title = "BANK VAULT",
+        target = term.current(), title = "Bank Vault",
         subtitle = "v" .. PROGRAM_VERSION,
         cards = function()
             return { { "PEOPLE", mapCount(state.holders), colors.cyan },
@@ -6362,7 +6362,7 @@ local function dashboardLoop()
         tick = function()
             if core.id then
                 dash.core = "#" .. tostring(core.id)
-                    .. (core.online == false and " NOT ANSWERING" or " LINKED")
+                    .. (core.online == false and " not answering" or " LINKED")
                 dash.core_color = core.online == false and colors.red or colors.lime
             end
         end,
@@ -6375,8 +6375,8 @@ local function dashboardLoop()
             end },
             { id = "stop", label = "STOP", hint = "Save and shut down", color = colors.red,
               run = function(terminated)
-                if terminated or ui.confirm(term.current(), "STOP VAULT",
-                    "Save and shut down?", "STOP", "BACK") then
+                if terminated or ui.confirm(term.current(), "Stop vault",
+                    "Save and shut down?", "Stop", "Back") then
                     running = false
                     save()
                     return true
@@ -6387,11 +6387,11 @@ local function dashboardLoop()
     })
 end
 
-ui.boot(term.current(), "BANK VAULT", (ui.osLabel and ui.osLabel(config) or "FoxyOS"))
+ui.boot(term.current(), "Bank Vault", (ui.osLabel and ui.osLabel(config) or "FoxyOS"))
 
 if not core.load() then
     -- Nothing to be done from here: a Vault is made by pairing, on the Core.
-    ui.message(term.current(), "error", "NO CORE",
+    ui.message(term.current(), "error", "No core",
         "This computer was installed as a Vault but is not paired to a Bank."
             .. " Pair it from the Bank Server.", 6)
     logActivity("No Core paired - pair this from the Bank Server", colors.red)

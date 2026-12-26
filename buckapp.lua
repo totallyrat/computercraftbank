@@ -85,7 +85,7 @@ return function(api)
                     ui.theme.muted)
             else
                 ui.card(target, 2, 5, width - 2, 4, BUCK)
-                ui.text(target, 4, 6, "BANK " .. tostring(info.bank_code),
+                ui.text(target, 4, 6, "Bank " .. tostring(info.bank_code),
                     ui.theme.muted, ui.theme.panel)
                 ui.text(target, 4, 7, info.accounts .. " accounts here",
                     ui.theme.ink, ui.theme.panel)
@@ -239,7 +239,7 @@ return function(api)
         ui.clear(target)
         ui.header(target, "Account ID", me.bank_name, util.formatClock())
         ui.card(target, 2, 5, width - 2, 5, ui.theme.accent)
-        ui.text(target, 4, 5, "YOUR ACCOUNT ID", ui.theme.muted, ui.theme.panel)
+        ui.text(target, 4, 5, "Your account ID", ui.theme.muted, ui.theme.panel)
         ui.text(target, 4, 7, me.formatted:sub(1, 9), ui.theme.ink,
             ui.theme.panel)
         ui.text(target, 4, 8, me.formatted:sub(11), ui.theme.ink,
@@ -280,7 +280,7 @@ return function(api)
         ui.clear(target)
         ui.header(target, "BuckApp", me.name, util.formatClock())
         ui.card(target, 2, 5, width - 2, 4, BUCK)
-        ui.text(target, 4, 5, "BALANCE", ui.theme.muted, ui.theme.panel)
+        ui.text(target, 4, 5, "Balance", ui.theme.muted, ui.theme.panel)
         ui.text(target, 4, 6, money(me.balance), ui.theme.ink, ui.theme.panel)
         ui.text(target, 4, 7, ui.truncate("ID " .. me.formatted, width - 6),
             ui.theme.muted, ui.theme.panel)

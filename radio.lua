@@ -169,7 +169,7 @@ return function(api)
         local price = api.config and api.config.phone_call_price or 50
         if not ui.confirm(target, "Call " .. number, "A call is " .. util.money(price,
             api.config and api.config.currency or "$") .. ". Every call is one more entry.",
-            "CALL", "BACK") then return end
+            "Call", "Back") then return end
         local placed, err = api.request("PHONE_CALL", { number = number }, true)
         if placed then said("success", "You're in", "Good luck") else said("error", "No", err) end
     end
@@ -200,10 +200,10 @@ return function(api)
                 ui.center(target, y, "The Music Server is not running", ui.theme.warning)
             elseif found then
                 ui.fill(target, 2, y, width - 2, 2, tint)
-                ui.text(target, 3, y, ui.truncate(found.name .. (found.plus and "  RADIO+" or ""),
+                ui.text(target, 3, y, ui.truncate(found.name .. (found.plus and "  Radio+" or ""),
                     width - 4), ui.inkOn(tint), tint)
                 ui.text(target, 3, y + 1, ui.truncate(not found.on_air and "Off the air"
-                    or found.giveaway and ("GIVEAWAY! " .. found.giveaway.number)
+                    or found.giveaway and ("Giveaway! " .. found.giveaway.number)
                     or found.now and (found.now.title .. (found.now.artist and (" - "
                         .. found.now.artist) or "")) or "Static", width - 4), ui.inkOn(tint), tint)
             else
@@ -229,12 +229,12 @@ return function(api)
             if found and found.plus then
                 local saved = isSaved(found.station_id)
                 scene:button("save", 2, math.min(17, bottom - 1), math.floor(width / 2) - 1, 1,
-                    saved and "SAVED" or "SAVE", { background = saved and tint or ui.theme.panel,
+                    saved and "Saved" or "Save", { background = saved and tint or ui.theme.panel,
                     foreground = saved and ui.inkOn(tint) or nil })
             end
             if found and found.giveaway then
                 scene:button("call", math.floor(width / 2) + 1, math.min(17, bottom - 1),
-                    width - math.floor(width / 2) - 1, 1, "CALL IN",
+                    width - math.floor(width / 2) - 1, 1, "Call in",
                     { background = colors.yellow, foreground = colors.black })
             end
             scene:button("player", 2, 9, width - 2, 1, ui.truncate("Plays on "
@@ -281,14 +281,14 @@ return function(api)
             local rows = {}
             local function heading(text) rows[#rows + 1] = { heading = text } end
             if listed then
-                heading("STATE RADIOS")
+                heading("State radios")
                 for _, radio in ipairs(listed.radios) do
                     rows[#rows + 1] = { id = "radio:" .. radio.radio_id, radio = radio,
                         line = radio.giveaway and ("GIVEAWAY! " .. radio.giveaway.number)
                             or radio.now and radio.now.title or "Off air" }
                 end
                 if listed.featured then
-                    heading("FEATURED TODAY")
+                    heading("Featured today")
                     rows[#rows + 1] = { id = "station:" .. listed.featured.station_id,
                         radio = listed.featured, line = listed.featured.label .. "  "
                             .. (listed.featured.now and listed.featured.now.title or "Static") }

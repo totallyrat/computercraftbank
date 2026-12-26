@@ -179,7 +179,7 @@ assert(#drawn > 0, "the Bank draws its boot screen")
 -- by itself -- so what has to be on screen is the cable.
 local screen = table.concat(drawn, " ")
 assert(screen:find("PAIR", 1, true) or screen:find("CABLE", 1, true)
-    or screen:find("WIRED", 1, true) or screen:find("BANK ONLY", 1, true),
+    or screen:find("WIRED", 1, true) or screen:find("Bank only", 1, true),
     "a Bank with no pairing file goes looking for a Vault before it starts")
 assert(files["/startup.lua"] and
     files["/startup.lua"]:find("installer.lua", 1, true),

@@ -133,7 +133,7 @@ local client = {
                 sender_name = "FoxyUser", kind = "money_request",
                 body = "", amount = 25, status = "pending" }
             return { message = chatMessages[#chatMessages] }
-        elseif action == "NOTIFICATIONS" then
+        elseif action == "Notifications" then
             return { notifications = {} }
         elseif action == "MARK_NOTIFICATIONS_READ" then
             return { ok = true }

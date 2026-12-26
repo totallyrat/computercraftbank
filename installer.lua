@@ -581,7 +581,7 @@ local function downloadFrame()
     clear()
     local top = math.max(1, math.min(math.floor((height - 5) / 2), height - 15))
     if not wordmark(top, "FOXY", downloading.lit and theme.accent or theme.background) then
-        center(math.max(1, math.floor(height / 2)), "FOXY",
+        center(math.max(1, math.floor(height / 2)), "Foxy",
             downloading.lit and theme.accent or theme.panel)
     elseif top + 6 < height then
         center(top + 6, downloading.note, theme.panel)
@@ -661,13 +661,13 @@ end
 local function askInstall(program, manifest, total, auto)
     local width, height = target.getSize()
     clear()
-    header("EASY DEPLOYMENT", "Downloaded")
+    header("Easy Deployment", "Downloaded")
     center(5, "Install " .. program.name .. "?", theme.ink)
     center(7, "FoxyOS v" .. tostring(manifest.version) .. "  "
         .. math.ceil((total or 0) / 1024) .. " KiB", theme.muted)
     local buttons = {}
-    button(buttons, "install", 2, height - 5, width - 2, 2, "INSTALL", theme.accent, colors.black)
-    button(buttons, "cancel", 2, height - 2, width - 2, 2, "CANCEL AND DELETE", theme.panel)
+    button(buttons, "install", 2, height - 5, width - 2, 2, "Install", theme.accent, colors.black)
+    button(buttons, "cancel", 2, height - 2, width - 2, 2, "Cancel and delete", theme.panel)
     local left = auto
     local function countdown()
         if left then
@@ -821,7 +821,7 @@ local function updateSelf(manifest)
         if fs.exists(stale) then pcall(fs.delete, stale) end
     end
     if not replaced then return false end
-    message("success", "EASY DEPLOYMENT UPDATED", "Now v"
+    message("success", "Easy Deployment updated", "Now v"
         .. body:match('INSTALLER_VERSION = "([%d%.]+)"'), 0.6)
     os.reboot()
     return true
@@ -836,7 +836,7 @@ local function operatorCode()
         { "C", "0", "<" } }
     while true do
         clear()
-        header("OPERATOR CODE", "The four-digit code")
+        header("Operator code", "The four-digit code")
         center(5, string.rep("* ", #value) .. string.rep("- ", 4 - #value), theme.accent)
         local buttons = {}
         local keyWidth = math.max(5, math.min(10, math.floor((width - 6) / 3)))
@@ -852,7 +852,7 @@ local function operatorCode()
                     label:match("%d") and colors.black or colors.white)
             end
         end
-        button(buttons, "back", 1, height, 8, 1, "< BACK", theme.panel)
+        button(buttons, "back", 1, height, 8, 1, "< Back", theme.panel)
         local bindings = {}
         for digit = 0, 9 do bindings[tostring(digit)] = "pin:" .. digit end
         if type(keys) == "table" then bindings[keys.backspace] = "pin:<" end
@@ -890,7 +890,7 @@ local function programScreen(program, installed, first)
     local mine = installed == program.id
     local buttons = {}
     button(buttons, mine and "open" or "install", 2, buttonY, width - 2, 3,
-        (mine and "OPEN" or "INSTALL") .. (program.id == "pumpe" and " POCKET" or ""),
+        (mine and "Open" or "Install") .. (program.id == "pumpe" and " Pocket" or ""),
         theme.success, colors.black)
 
     local manifest = release.manifest
@@ -915,16 +915,16 @@ local function programScreen(program, installed, first)
     if first then
         button(buttons, "search", 1, height - 1, width, 1, "v  SEARCH ALL PROGRAMS",
             theme.accentDark)
-        button(buttons, "exit", 2, height, 6, 1, "EXIT", theme.panel)
+        button(buttons, "exit", 2, height, 6, 1, "Exit", theme.panel)
         if installed and not mine then
-            button(buttons, "start", width - 7, height, 7, 1, "START",
+            button(buttons, "start", width - 7, height, 7, 1, "Start",
                 theme.success, colors.black)
         end
     else
-        button(buttons, "back", 2, height, 8, 1, "< BACK", theme.panel)
+        button(buttons, "back", 2, height, 8, 1, "< Back", theme.panel)
     end
     if mine then
-        button(buttons, "install", width - 12, height, 11, 1, "REINSTALL", theme.panel)
+        button(buttons, "install", width - 12, height, 11, 1, "Reinstall", theme.panel)
     end
 
     local bindings = {}
@@ -972,7 +972,7 @@ local function welcomeScreen()
     clear()
     local titleY = 3
     if wordmark(2, "FOXY", theme.accent) then titleY = 8 end
-    center(titleY, "WELCOME TO FOXY", theme.ink)
+    center(titleY, "Welcome to Foxy", theme.ink)
     local buttonY = height - 5
     local about = wrapText("No Bank Server answers on this network: this is a"
         .. " new world. Every Pocket banks with Foxy, so start here -- make this"
@@ -983,7 +983,7 @@ local function welcomeScreen()
         if y <= buttonY - 2 then center(y, line, theme.muted) end
     end
     local buttons = {}
-    button(buttons, "bank", 2, buttonY, width - 2, 3, "GET THE BANK SERVER",
+    button(buttons, "bank", 2, buttonY, width - 2, 3, "Get the Bank Server",
         theme.success, colors.black)
     local bank = programById("bank")
     local manifest = release.manifest
@@ -992,7 +992,7 @@ local function welcomeScreen()
         or manifest and ("From GitHub  -  v" .. manifest.version
             .. (bytes and ("  -  " .. math.ceil(bytes / 1024) .. " KiB") or ""))
         or "GitHub cannot be reached right now", theme.muted)
-    button(buttons, "skip", 2, height, 9, 1, "NOT NOW", theme.panel)
+    button(buttons, "skip", 2, height, 9, 1, "Not now", theme.panel)
     local bindings = {}
     if type(keys) == "table" then
         bindings[keys.enter] = "bank"
@@ -1058,9 +1058,9 @@ local function searchScreen(installed, query)
 
         clear()
         fill(1, 1, width, 1, theme.panel)
-        writeAt(2, 1, "FIND A PROGRAM", theme.ink, theme.panel)
+        writeAt(2, 1, "Find a program", theme.ink, theme.panel)
         local hits = {}
-        button(hits, "back", width - 9, 1, 10, 1, "^ POCKET", theme.accentDark)
+        button(hits, "back", width - 9, 1, 10, 1, "^ Pocket", theme.accentDark)
         fill(2, 3, width - 2, 1, theme.panelAlt)
         local room = width - 6
         local shown = #query > room and query:sub(-room) or query
@@ -1125,27 +1125,27 @@ local function installChosen(program)
         local code = operatorCode()
         if not code then return end
         if code ~= PROTECTED_CODE then
-            message("error", "WRONG CODE", "Nothing was installed", 1.4)
+            message("error", "Wrong code", "Nothing was installed", 1.4)
             return
         end
     end
     if not httpReady() then
-        message("error", "HTTP IS OFF", "Easy Deployment downloads from GitHub."
+        message("error", "HTTP is off", "Easy Deployment downloads from GitHub."
             .. " Switch http on in ComputerCraft's server config.", 3)
         return
     end
     local manifest, manifestError = readManifest()
     if not manifest then
-        message("error", "RELEASE UNREACHABLE", manifestError, 2.2)
+        message("error", "Release unreachable", manifestError, 2.2)
         return
     end
     local ok, err = install(program, INSTALL_ROOT, manifest)
     if err == "cancelled" then
-        message("warning", "NOT INSTALLED", "The download was deleted", 1.2)
+        message("warning", "Not installed", "The download was deleted", 1.2)
         return
     end
     if not ok then
-        message("error", "INSTALL FAILED", err, 2.4)
+        message("error", "Install failed", err, 2.4)
         return
     end
     local booting, note = writeStartup(program)
@@ -1162,7 +1162,7 @@ end
 local function openProgram(program)
     local path = fs.combine(INSTALL_ROOT, program.file)
     if not fs.exists(path) then
-        message("error", "NOT INSTALLED", "Install " .. program.name .. " first", 1.6)
+        message("error", "Not installed", "Install " .. program.name .. " first", 1.6)
         return false
     end
     clear()
@@ -1194,7 +1194,7 @@ local function bootProgram(program)
     end
     local path = fs.combine(root, program.file)
     if not fs.exists(path) then
-        message("error", "PROGRAM MISSING", "Run Easy Deployment again", 2)
+        message("error", "Program missing", "Run Easy Deployment again", 2)
         return
     end
     shell.run("/" .. path)
@@ -1224,7 +1224,7 @@ end
 if mode == "--boot" then
     local program = programById(modeProgram)
     if program then return bootProgram(program) end
-    message("error", "UNKNOWN PROGRAM", modeProgram .. " - pick one instead", 2)
+    message("error", "Unknown program", modeProgram .. " - pick one instead", 2)
 end
 
 -- FoxyOS 13: a program asking for another to be installed here -- a Service
@@ -1235,7 +1235,7 @@ if mode == "--install" then
     if program and not program.code and not program.hidden then
         if installChosen(program) then return end
     else
-        message("error", "NOT INSTALLED", modeProgram .. " - pick one instead", 2)
+        message("error", "Not installed", modeProgram .. " - pick one instead", 2)
     end
 end
 
@@ -1244,7 +1244,7 @@ end
 do
     local width, height = target.getSize()
     clear()
-    center(math.floor(height / 2) - 1, "EASY DEPLOYMENT", theme.ink)
+    center(math.floor(height / 2) - 1, "Easy Deployment", theme.ink)
     center(math.floor(height / 2) + 1, "FoxyOS " .. (INSTALLER_VERSION:match("^(%d+)") or ""),
         theme.muted)
     if httpReady() and readManifest() then updateSelf(release.manifest) end
@@ -1255,7 +1255,7 @@ local screen, chosen, searched = "pumpe", nil, nil
 if not installedProgram() then
     local width, height = target.getSize()
     clear()
-    center(math.floor(height / 2), "LOOKING FOR FOXY", theme.muted)
+    center(math.floor(height / 2), "Looking for Foxy", theme.muted)
     if bankAnswers() == false then screen = "welcome" end
 end
 while true do

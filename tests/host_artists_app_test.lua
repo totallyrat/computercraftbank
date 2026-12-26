@@ -81,7 +81,7 @@ end, function(seen)
 end, function(seen)
     local frame = phone.last(seen)
     assert(phone.has(frame, "Foxes, mostly") and phone.has(frame, "Fox Trot  0 plays")
-        and phone.has(frame, "ON THE RADIO") and phone.has(frame, "Their own profile"),
+        and phone.has(frame, "On the radio") and phone.has(frame, "Their own profile"),
         "the profile in full\n" .. table.concat(frame, "\n"))
     return "cover"
 end, "back", "home")

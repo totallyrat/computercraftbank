@@ -38,14 +38,14 @@ kiosk.push(script.inputs, "Government1234", false)
 kiosk.push(script.confirms, true)
 kiosk.push(script.actions, function(seen)
     local frame = seen.frames[#seen.frames]
-    assert(kiosk.has(frame, "TAX REVENUE") and kiosk.has(frame, "OPEN PERIOD")
-        and kiosk.has(frame, "CLOSE PERIOD"), "Tax has the period controls")
+    assert(kiosk.has(frame, "Tax revenue") and kiosk.has(frame, "Open period")
+        and kiosk.has(frame, "Close period"), "Tax has the period controls")
     assert(kiosk.has(frame, "Tax") and kiosk.has(frame, "People")
         and kiosk.has(frame, "Inbox") and kiosk.has(frame, "System")
         and not kiosk.has(frame, "More"), "four tabs, and no More")
     return "tab:people"
 end, function(seen)
-    assert(kiosk.has(seen.frames[#seen.frames], "FIND ACCOUNT"))
+    assert(kiosk.has(seen.frames[#seen.frames], "Find account"))
     -- Cancelling the search goes back; it does not list everybody.
     return "accounts"
 end, "pending", function(seen)
@@ -54,7 +54,7 @@ end, "pending", function(seen)
     return "back"
 end, "myid", function(seen)
     -- FoxyOS 12: Digital IDs wait here to be confirmed.
-    assert(kiosk.has(seen.frames[#seen.frames], "DIGITAL IDS"))
+    assert(kiosk.has(seen.frames[#seen.frames], "Digital IDs"))
     return "open:A2"
 end, function(seen)
     assert(decided, "confirmed")
@@ -64,7 +64,7 @@ end, "tab:inbox", function(seen)
     return "tab:system"
 end, function(seen)
     local frame = seen.frames[#seen.frames]
-    assert(kiosk.has(frame, "CONTROLS") and kiosk.has(frame, "MAIN COLOUR")
+    assert(kiosk.has(frame, "CONTROLS") and kiosk.has(frame, "Main colour")
         and kiosk.has(frame, "LOCK"), "System has the terminal's own controls")
     return "lock"
 end)
@@ -91,11 +91,11 @@ local device = { controller_id = "B1", controller_token = "T", territory_id = "T
 script = kiosk.script()
 kiosk.push(script.actions, function(seen)
     local frame = seen.frames[#seen.frames]
-    assert(kiosk.has(frame, "ENTER COUNTRY") and kiosk.has(frame, "Gate")
+    assert(kiosk.has(frame, "Enter country") and kiosk.has(frame, "Gate")
         and kiosk.has(frame, "Owner"))
     return "tab:owner"
 end, "color", "color", "tab:scan", function(seen)
-    assert(kiosk.has(seen.frames[#seen.frames], "TURN ON"))
+    assert(kiosk.has(seen.frames[#seen.frames], "Turn on"))
     assert(not kiosk.has(seen.frames[#seen.frames], "More"), "three tabs, and no More")
     return "tab:owner"
 end, "stop")
@@ -137,7 +137,7 @@ end, function(seen)
     return "tab:setup"
 end, function(seen)
     local frame = seen.frames[#seen.frames]
-    assert(kiosk.has(frame, "SET UP A PICKUP POINT") and kiosk.has(frame, "LINK COMPANY"),
+    assert(kiosk.has(frame, "Set up a pickup point") and kiosk.has(frame, "Link company"),
         "Setup has the pickup point and the terminal itself")
     return "color"
 end, "close")

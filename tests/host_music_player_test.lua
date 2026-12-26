@@ -167,11 +167,11 @@ end
 
 -- Signing in: name, PIN, and what to call it.
 screen.push(steps, function(state)
-    assert(state.display.has("YOUR NAME"), "it asks who is signing in\n" .. state.display.dump())
+    assert(state.display.has("Your name"), "it asks who is signing in\n" .. state.display.dump())
     return { char = "K" }
 end, screen.typed("it Wolf"), { char = "5" }, { char = "6" }, { char = "7" }, { char = "8" },
     function(state)
-        assert(state.display.has("NAME THIS PLAYER") and state.display.has("Kit Wolf's Player"))
+        assert(state.display.has("Name this player") and state.display.has("Kit Wolf's Player"))
         return { key = keys.backspace }
     end)
 for _ = 1, 16 do screen.push(steps, { key = keys.backspace }) end
@@ -222,7 +222,7 @@ local live = server.radio.live(r)
 live.giveaway = { giveaway_id = "G", number = r.number, closes_at = util.nowMs() + 90000 }
 runScreen(function(state) return "tab:radio" end, function(state)
     -- FoxyOS 18.2: the dial on top, the State Radios under it.
-    assert(state.display.has("98.4") and state.display.has("STATE RADIOS"), state.display.dump())
+    assert(state.display.has("98.4") and state.display.has("State radios"), state.display.dump())
     assert(state.display.has("Foxy FM  GIVEAWAY " .. r.number), state.display.dump())
     return "radio:" .. r.radio_id
 end, "now", function(state)
@@ -232,7 +232,7 @@ end, "now", function(state)
 end)
 as(PLAYER_ID, player.tickOnce)
 as(PLAYER_ID, player.drawMonitor)
-assert(wall.has("GIVEAWAY! CALL " .. r.number) and wall.has("Foxy FM"),
+assert(wall.has("Giveaway! Call " .. r.number) and wall.has("Foxy FM"),
     "the monitor shows it across the room\n" .. wall.dump())
 
 -- Radios are live: no skipping, and no play counted.

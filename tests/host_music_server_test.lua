@@ -254,7 +254,7 @@ math.random = function(low, high)
 end
 assert(walk(2) == "song host", "a host after a song")
 local live = server.live[r.radio_id]
-assert(live.special and live.special.name == "20 MINUTE NON-STOP")
+assert(live.special and live.special.name == "20 minute non-stop")
 assert(walk(6) == "song song song song song song", "Non-Stop is songs and nothing else")
 bank.advanceMs(20 * 60 * 1000)
 assert(walk(2) == "song host", "and then it ends")

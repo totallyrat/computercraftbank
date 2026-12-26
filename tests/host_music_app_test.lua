@@ -103,7 +103,7 @@ end, "__scrolldown", "__scrolldown", function(seen)
     return "by:all:" .. at
 end, function(seen)
     local frame = phone.last(seen)
-    assert(phone.has(frame, "Ana") and phone.has(frame, "SONGS") and phone.has(frame, "ON THE RADIO"),
+    assert(phone.has(frame, "Ana") and phone.has(frame, "SONGS") and phone.has(frame, "On the radio"),
         "her profile, from her name on the song" .. dump(frame))
     return "back"
 end, "tab:search", function(seen)

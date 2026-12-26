@@ -380,7 +380,7 @@ local client = {
                     },
                 },
             }
-        elseif action == "NOTIFICATIONS" then
+        elseif action == "Notifications" then
             return {
                 notifications = {
                     {
@@ -995,7 +995,7 @@ assert(find(drawnText, "Notifications"), "the notification centre is a page")
 assert(find(buttonLabels, "Mark all read"))
 assert(find(drawnText, "Welcome to your"),
     "an alert title is drawn in the centre")
-assert(find(requests, "NOTIFICATIONS"))
+assert(find(requests, "Notifications"))
 assert(find(requests, "MARK_NOTIFICATIONS_READ"))
 -- A ticket or travel document on screen is advertised to the Bank, which is
 -- what lets a door or a border find this PUMPE without anybody reading a

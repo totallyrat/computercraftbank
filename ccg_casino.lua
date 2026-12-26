@@ -175,7 +175,7 @@ end
 draw.GAME = {
     roulette = { color = colors.green, ink = colors.white, mark = "0-36", short = "ROULETTE" },
     blackjack = { color = colors.gray, ink = colors.white, mark = "21", short = "BLACKJACK" },
-    heads_tails = { color = colors.yellow, ink = colors.black, mark = "H/T", short = "HEADS OR TAILS" },
+    heads_tails = { color = colors.yellow, ink = colors.black, mark = "H/T", short = "Heads or tails" },
     poker = { color = colors.purple, ink = colors.white,
         mark = draw.SUITS[4] .. draw.SUITS[1] .. draw.SUITS[2] .. draw.SUITS[3], short = "POKER" },
     trivia = { color = colors.cyan, ink = colors.black, mark = "A B C D", short = "TRIVIA" },
@@ -465,7 +465,7 @@ end
 function show.header(t, view)
     local width = t.getSize()
     ui.fill(t, 1, 1, width, 1, colors.red)
-    ui.text(t, 2, 1, ui.truncate(string.upper(view.name or "CCG CASINO"), math.floor(width / 2)),
+    ui.text(t, 2, 1, ui.truncate(string.upper(view.name or "CCG Casino"), math.floor(width / 2)),
         colors.white, colors.red)
     local right = view.controlled and ("DEALER " .. string.upper(tostring(view.controller_name)))
         or (view.auto and "AUTO" or "")
@@ -482,7 +482,7 @@ end
 -- The code, as big as there is room for, under "JOIN".
 function show.code(t, y, view, most)
     local width = t.getSize()
-    ui.center(t, y, "JOIN IN THE CCG APP", colors.lightGray, colors.black)
+    ui.center(t, y, "Join in the CCG app", colors.lightGray, colors.black)
     local scale = draw.bigScale(view.code or "", width - 2, most or 3)
     if scale then
         draw.big(t, math.floor((width - draw.bigWidth(view.code, scale)) / 2) + 1, y + 2,
@@ -496,7 +496,7 @@ end
 function show.footer(t, view)
     local width, height = t.getSize()
     ui.fill(t, 1, height, width, 1, colors.gray)
-    local text = "CODE " .. tostring(view.code) .. "  //  CCG APP > BET"
+    local text = "CODE " .. tostring(view.code) .. "  //  CCG app > Bet"
     ui.text(t, 2, height, ui.truncate(text, width - 2), colors.white, colors.gray)
     if view.round and view.round > 0 then
         local round = "ROUND " .. view.round
@@ -562,9 +562,9 @@ function show.wheel(t, view)
     if progress and progress >= 1 or (progress and not show.left(view, "left_ms")) then
         caption = "NEXT: " .. string.upper((view.names or {})[view.wheel_target] or "")
     elseif progress then
-        caption = "THE NEXT GAME IS..."
+        caption = "The next game is..."
     else
-        caption = "THE DEALER PICKS THE GAME"
+        caption = "The dealer picks the game"
     end
     ui.center(t, 3, caption, colors.white, colors.black)
     if height - (y + tileH + 1) >= 8 then show.code(t, y + tileH + 2, view, 2) end
@@ -584,12 +584,12 @@ function show.betting(t, view)
         local filled = math.floor(barW * left / view.phase_ms + 0.5)
         ui.fill(t, 3, y, barW, 1, colors.gray)
         ui.fill(t, 3, y, filled, 1, left < 5000 and colors.red or colors.lime)
-        ui.center(t, y + 1, "PLACE YOUR BETS  " .. math.ceil(left / 1000) .. "s",
+        ui.center(t, y + 1, "Place your bets  " .. math.ceil(left / 1000) .. "s",
             colors.white, colors.black)
     else
-        ui.center(t, y + 1, "PLACE YOUR BETS", colors.white, colors.black)
+        ui.center(t, y + 1, "Place your bets", colors.white, colors.black)
         if view.controlled then
-            ui.center(t, y + 2, "THE DEALER DEALS WHEN READY", colors.lightGray, colors.black)
+            ui.center(t, y + 2, "The dealer deals when ready", colors.lightGray, colors.black)
         end
     end
     y = y + 3
@@ -664,7 +664,7 @@ function show.roulette(t, view, settled)
             and colors.white or draw.pocketColor(number), 3)
         ui.center(t, 17, words, colors.white, colors.black)
     else
-        ui.center(t, 11, "NO MORE BETS", colors.white, colors.black)
+        ui.center(t, 11, "No more bets", colors.white, colors.black)
     end
 end
 
@@ -733,7 +733,7 @@ function show.cards(t, view, settled)
     local cardH = small and 2 or 4
     -- The dealer.
     local dealer = view.dealer or { cards = {} }
-    ui.text(t, 2, 3, "DEALER", colors.lightGray, colors.black)
+    ui.text(t, 2, 3, "Dealer", colors.lightGray, colors.black)
     if dealer.total then
         ui.text(t, 9, 3, tostring(dealer.total), dealer.total > 21 and colors.red or colors.white,
             colors.black)
@@ -745,12 +745,12 @@ function show.cards(t, view, settled)
     -- Poker: the board, beside the dealer.
     if view.board then
         local boardX = math.floor(width / 2) + 1
-        ui.text(t, boardX, 3, "BOARD", colors.lightGray, colors.black)
+        ui.text(t, boardX, 3, "Board", colors.lightGray, colors.black)
         local board = {}
         for index = 1, 5 do board[index] = view.board.cards[index] or 0 end
         draw.hand(t, boardX, 4, board, small, width - boardX, show.freshFrom("board", view.board.cards))
         if not small and width - boardX > 32 then
-            ui.text(t, boardX, 4 + cardH, "TIES GO TO THE DEALER", colors.gray, colors.black)
+            ui.text(t, boardX, 4 + cardH, "Ties go to the dealer", colors.gray, colors.black)
         end
     end
     -- The players: in columns, as many as fit.
@@ -776,7 +776,7 @@ function show.cards(t, view, settled)
         draw.hand(t, x, y + 2, player.cards or {}, small, panelW - 2,
             show.freshFrom("p" .. player.seat, player.cards))
     end
-    if #players == 0 then ui.center(t, top + 1, "NOBODY IS PLAYING", colors.gray, colors.black) end
+    if #players == 0 then ui.center(t, top + 1, "Nobody is playing", colors.gray, colors.black) end
 end
 
 -- Trivia, FoxyOS 18.1: the question, its four answers in their colours, and
@@ -787,7 +787,7 @@ function show.trivia(t, view, settled)
     local q = view.question or { text = "...", choices = {} }
     local look = draw.GAME.trivia
     ui.fill(t, 1, 2, width, 1, look.color)
-    ui.center(t, 2, ui.truncate("TRIVIA  " .. string.upper(q.topic or "")
+    ui.center(t, 2, ui.truncate("Trivia  " .. string.upper(q.topic or "")
         .. (q.number and ("  Q" .. q.number) or ""), width - 2), look.ink, look.color)
     local lines = ui.wrap(q.text or "", width - 4)
     local y = 4
@@ -826,10 +826,10 @@ function show.trivia(t, view, settled)
                 left < 5000 and colors.red or colors.lime)
             y = y + 1
         end
-        ui.center(t, y, ui.truncate("ANSWER IN THE CCG APP" .. (left and ("  "
+        ui.center(t, y, ui.truncate("Answer in the CCG app" .. (left and ("  "
             .. math.ceil(left / 1000) .. "s") or ""), width - 2), colors.white, colors.black)
-        ui.center(t, y + 1, ui.truncate("CODE " .. tostring(view.code)
-            .. "  //  ALL OR NOTHING, 1.5X A RIGHT ANSWER", width - 2), colors.lightGray, colors.black)
+        ui.center(t, y + 1, ui.truncate("Code " .. tostring(view.code)
+            .. "  //  All or nothing, 1.5x a right answer", width - 2), colors.lightGray, colors.black)
         y = y + 3
         for _, player in ipairs(view.players or {}) do
             if y >= height then break end
@@ -842,8 +842,8 @@ function show.trivia(t, view, settled)
             y = y + 1
         end
     elseif not settled and y < height - 1 then
-        ui.center(t, y, shown and ("THE ANSWER: " .. (draw.ANSWERS[shown] or {}).letter or "?")
-            or "THE ANSWER IS...", colors.yellow, colors.black)
+        ui.center(t, y, shown and ("The answer: " .. (draw.ANSWERS[shown] or {}).letter or "?")
+            or "The answer is...", colors.yellow, colors.black)
     end
 end
 
@@ -855,7 +855,7 @@ function show.winners(t, view)
     local winners = view.winners or {}
     local trivia = view.game == "trivia"
     if #winners == 0 then
-        ui.center(t, y, trivia and "NOBODY GOT IT" or "THE HOUSE WINS", colors.red, colors.black)
+        ui.center(t, y, trivia and "Nobody got it" or "The house wins", colors.red, colors.black)
     else
         local words = {}
         for _, winner in ipairs(winners) do
@@ -867,9 +867,9 @@ function show.winners(t, view)
         ui.center(t, y, ui.truncate(table.concat(words, "  "), width - 2), colors.lime, colors.black)
     end
     local left = show.left(view, "left_ms")
-    ui.center(t, y + 1, left and ((trivia and "NEXT QUESTION IN " or "NEXT GAME IN ")
+    ui.center(t, y + 1, left and ((trivia and "Next question in " or "Next game in ")
         .. math.ceil(left / 1000) .. "s")
-        or (view.controlled and "THE DEALER STARTS THE NEXT GAME" or ""), colors.lightGray,
+        or (view.controlled and "The dealer starts the next game" or ""), colors.lightGray,
         colors.black)
 end
 
@@ -880,13 +880,13 @@ function show.render(t)
     local view = show.table
     if not device.console_id then
         draw.bigCenter(t, 3, "CCG", colors.red, 3)
-        ui.center(t, 10, "CCG CASINO", colors.white, colors.black)
-        ui.center(t, 12, "SET ME UP ON THE COMPUTER", colors.lightGray, colors.black)
+        ui.center(t, 10, "CCG Casino", colors.white, colors.black)
+        ui.center(t, 12, "Set me up on the computer", colors.lightGray, colors.black)
         return
     end
     if not view then
         show.header(t, { name = device.name })
-        ui.center(t, math.floor(height / 2), show.online and "..." or "LOOKING FOR THE CCG SERVER",
+        ui.center(t, math.floor(height / 2), show.online and "..." or "Looking for the CCG Server",
             colors.lightGray, colors.black)
         return
     end
@@ -909,7 +909,7 @@ function show.render(t)
     if phase == "result" then show.winners(t, view) end
     if phase ~= "betting" and not (phase == "wheel" and height >= 26) then show.footer(t, view) end
     if not show.online then
-        ui.text(t, width - 8, 2, "OFFLINE", colors.red, colors.black)
+        ui.text(t, width - 8, 2, "Offline", colors.red, colors.black)
     end
 end
 
@@ -930,12 +930,12 @@ end
 function console.setup()
     local width, height = screen.getSize()
     ui.clear(screen)
-    ui.header(screen, "CCG CASINO", "Set up", util.formatClock())
+    ui.header(screen, "CCG Casino", "Set up", util.formatClock())
     ui.wrappedText(screen, 2, 5, "This table belongs to a company. Sign in with the Foxy"
         .. " Account that owns it; you run the table from the CCG app's My Casino tab.",
         width - 2, 5, ui.theme.muted)
     local scene = ui.scene(screen)
-    scene:button("start", 2, height - 4, width - 2, 3, "SIGN IN WITH FOXY",
+    scene:button("start", 2, height - 4, width - 2, 3, "Sign in with Foxy",
         { background = colors.orange, foreground = colors.black })
     local action = scene:wait()
     if action == "__terminate" then running = false return end
@@ -947,23 +947,23 @@ function console.setup()
     if not pin then return end
     local signed, err = bank:request("LOGIN", { name = name, pin = pin }, 6)
     if not signed then
-        ui.message(screen, "error", "NOT SIGNED IN", err, 2)
+        ui.message(screen, "error", "Not signed in", err, 2)
         return
     end
     local session = signed.session_token
     local owned, ownedError = console.ask("CASINO_COMPANIES", { session_token = session })
     if not owned then
-        ui.message(screen, "error", "NO CCG SERVER", ownedError, 2.4)
+        ui.message(screen, "error", "No CCG Server", ownedError, 2.4)
         return
     end
     if #owned.companies == 0 then
-        ui.message(screen, "warning", "NO COMPANY", "Start one in the Company app first", 2.6)
+        ui.message(screen, "warning", "No company", "Start one in the Company app first", 2.6)
         return
     end
     local company
     while not company do
         ui.clear(screen)
-        ui.header(screen, "CCG CASINO", "Which company?", util.formatClock())
+        ui.header(screen, "CCG Casino", "Which company?", util.formatClock())
         local pick = ui.scene(screen)
         for index, entry in ipairs(owned.companies) do
             if index > math.floor((height - 6) / 3) then break end
@@ -982,7 +982,7 @@ function console.setup()
         company_id = company.company_id, name = tableName })
     if not made then
         pcall(bank.request, bank, "LOGOUT", { session_token = session }, 2)
-        ui.message(screen, "error", "NOT SET UP", madeError, 2.4)
+        ui.message(screen, "error", "Not set up", madeError, 2.4)
         return
     end
     -- Whose PIN unlocks it: the owner who set it up, already signed in.
@@ -1047,7 +1047,7 @@ function console.unlock()
     if not pin then return false end
     local signed, err = bank:request("LOGIN", { name = name, pin = pin }, 6)
     if not signed then
-        ui.message(screen, "error", "STILL LOCKED", err or "Incorrect PIN", 1.2)
+        ui.message(screen, "error", "Still locked", err or "Incorrect PIN", 1.2)
         return false
     end
     console.session = signed.session_token
@@ -1057,7 +1057,7 @@ function console.unlock()
     if not seen and (code or not device.owner_name) then
         pcall(bank.request, bank, "LOGOUT", { session_token = console.session }, 2)
         console.session = nil
-        ui.message(screen, "error", "STILL LOCKED", code == "NOT_YOURS"
+        ui.message(screen, "error", "Still locked", code == "NOT_YOURS"
             and "Only the owner of this table can open it" or (seenError or "No CCG Server"), 1.6)
         return false
     end
@@ -1075,12 +1075,12 @@ function console.drawLock(blink)
     ui.clear(screen)
     ui.text(screen, 2, 1, ui.truncate(device.company_name or "CCG Casino", width - 12),
         ui.theme.muted, ui.theme.background)
-    ui.text(screen, width - 9, 1, "CCG CASINO", ui.theme.muted, ui.theme.background)
+    ui.text(screen, width - 9, 1, "CCG Casino", ui.theme.muted, ui.theme.background)
     local clock = util.formatClock(blink)
     if not ui.wordmark(screen, 3, clock, nil, ui.theme.accent) then
         ui.center(screen, 4, clock, ui.theme.ink)
     end
-    ui.center(screen, 9, ui.truncate(device.name or "CCG CASINO", width - 4), ui.theme.ink)
+    ui.center(screen, 9, ui.truncate(device.name or "CCG Casino", width - 4), ui.theme.ink)
     local view = show.table
     local now = not show.online and "Looking for the CCG Server"
         or (view and view.game_name and (view.game_name .. ", round " .. tostring(view.round or 0)))
@@ -1149,7 +1149,7 @@ function console.controls()
     local view = console.owner
     local live = show.table or view
     ui.clear(screen)
-    ui.header(screen, ui.truncate(device.name or "CCG CASINO", width - 9),
+    ui.header(screen, ui.truncate(device.name or "CCG Casino", width - 9),
         ui.truncate((device.company_name or "") .. "  -  Code " .. tostring(device.code or "-"),
             width - 3), util.formatClock())
     ui.text(screen, 2, 4, ui.truncate("Now     " .. console.doing(live), width - 2), ui.theme.ink)
@@ -1160,7 +1160,7 @@ function console.controls()
     if view then
         console.row(scene, 7, {
             { id = "auto", label = "AUTO " .. (view.auto and "ON" or "OFF"), on = view.auto },
-            { id = "dealer", label = console.mine and "RELEASE" or "BE THE DEALER",
+            { id = "dealer", label = console.mine and "RELEASE" or "Be the dealer",
                 on = console.mine },
             { id = "next", label = console.mine and (view.next_label or "-") or "NEXT" },
         })
@@ -1172,7 +1172,7 @@ function console.controls()
         console.row(scene, 9, games)
         local trivia = view.trivia or {}
         console.row(scene, 11, {
-            { id = "trivia", label = "TRIVIA MODE " .. (trivia.mode and "ON" or "OFF"),
+            { id = "trivia", label = "Trivia Mode " .. (trivia.mode and "ON" or "OFF"),
                 on = trivia.mode },
             { id = "topic:-1", label = "<" },
             { id = "topic:0", label = ui.truncate(trivia.topic_name or "All topics", 20) },
@@ -1180,10 +1180,10 @@ function console.controls()
         })
         local music = view.music or {}
         console.row(scene, 13, {
-            { id = "music:stop", label = "STOP MUSIC" },
-            { id = "music:down", label = "VOL -" },
-            { id = "music:up", label = "VOL +" },
-            { id = "music:next", label = "NEXT SONG" },
+            { id = "music:stop", label = "Stop music" },
+            { id = "music:down", label = "Vol -" },
+            { id = "music:up", label = "Vol +" },
+            { id = "music:next", label = "Next song" },
         })
         ui.text(screen, 2, 14, ui.truncate((music.playing and music.track and ("Playing "
             .. music.track) or "Nothing playing") .. "  -  volume " .. tostring(music.volume or 5)
@@ -1196,11 +1196,11 @@ function console.controls()
         .. " .txt of questions: Question | right | wrong | wrong | wrong"), width - 2, 2,
         console.dropped and ui.theme.success or ui.theme.muted)
     local quarter = math.floor((width - 5) / 4)
-    scene:button("speakers", 2, height - 1, quarter, 2, "SPEAKERS", { background = ui.theme.panel })
-    scene:button("beta", 3 + quarter, height - 1, quarter, 2, "BETA", { background = ui.theme.panel })
-    scene:button("lock", 4 + quarter * 2, height - 1, quarter, 2, "LOCK",
+    scene:button("speakers", 2, height - 1, quarter, 2, "Speakers", { background = ui.theme.panel })
+    scene:button("beta", 3 + quarter, height - 1, quarter, 2, "Beta", { background = ui.theme.panel })
+    scene:button("lock", 4 + quarter * 2, height - 1, quarter, 2, "Lock",
         { background = ui.theme.panel })
-    scene:button("unlink", 5 + quarter * 3, height - 1, width - 4 - quarter * 3, 2, "UNLINK",
+    scene:button("unlink", 5 + quarter * 3, height - 1, width - 4 - quarter * 3, 2, "Unlink",
         { background = ui.theme.danger })
     local action = scene:wait({ tickRate = 1 })
     console.act(action, view)
@@ -1258,12 +1258,12 @@ function console.act(action, view)
                 volume = (music.volume or 5) + (what == "up" and 1 or -1) })
         end
     end
-    if not result then ui.message(screen, "error", "NOT DONE", err or "No answer", 1.4) end
+    if not result then ui.message(screen, "error", "Not done", err or "No answer", 1.4) end
 end
 
 function console.unlink()
-    if not ui.confirm(screen, "UNLINK?", "This table leaves its company."
-        .. " Set it up again to use it.", "UNLINK", "BACK") then return end
+    if not ui.confirm(screen, "Unlink?", "This table leaves its company."
+        .. " Set it up again to use it.", "Unlink", "Back") then return end
     local done, err = console.ask("CASINO_UNLINK", { console_id = device.console_id,
         console_token = device.console_token })
     if done or err == "This CCG Casino is not registered" then
@@ -1272,7 +1272,7 @@ function console.unlink()
         saveDevice()
         show.table = nil
     else
-        ui.message(screen, "error", "NOT UNLINKED", err, 2)
+        ui.message(screen, "error", "Not unlinked", err, 2)
     end
 end
 

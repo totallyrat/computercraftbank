@@ -202,7 +202,7 @@ return function(api)
             ui.clear(target)
             ui.header(target, pot.name, "Foxy account", util.formatClock())
             ui.card(target, 2, 5, width - 2, 5, FOX)
-            ui.text(target, 4, 6, "BALANCE", ui.theme.muted, ui.theme.panel)
+            ui.text(target, 4, 6, "Balance", ui.theme.muted, ui.theme.panel)
             ui.text(target, 4, 8, money(pot.balance), INK, ui.theme.panel,
                 width - 6)
             local scene = ui.scene(target)
@@ -297,13 +297,13 @@ return function(api)
         ui.clear(target)
         ui.header(target, "Foxy Cash", quote.recipient, util.formatClock())
         ui.card(target, 2, 5, width - 2, 8, FOX)
-        ui.text(target, 4, 6, "THEY GET", ui.theme.muted, ui.theme.panel)
+        ui.text(target, 4, 6, "They get", ui.theme.muted, ui.theme.panel)
         ui.text(target, 4, 7, money(quote.amount), INK, ui.theme.panel,
             width - 6)
-        ui.text(target, 4, 9, "FEE  " .. money(quote.fee) .. "  ("
+        ui.text(target, 4, 9, "Fee  " .. money(quote.fee) .. "  ("
             .. math.floor(quote.fee_rate * 100) .. "%)",
             ui.theme.muted, ui.theme.panel, width - 6)
-        ui.text(target, 4, 11, "YOU PAY  " .. money(quote.total),
+        ui.text(target, 4, 11, "You pay  " .. money(quote.total),
             INK, ui.theme.panel, width - 6)
         local scene = ui.scene(target)
         scene:button("send", 2, 14, width - 2, 3, "Send instantly",
@@ -386,7 +386,7 @@ return function(api)
                 ui.header(target, "Cash out", preview.merchant,
                     util.formatClock())
                 ui.card(target, 2, 5, width - 2, 6, FOX)
-                ui.text(target, 4, 6, "YOU RECEIVE", ui.theme.muted,
+                ui.text(target, 4, 6, "You receive", ui.theme.muted,
                     ui.theme.panel)
                 ui.text(target, 4, 7, money(preview.amount), INK,
                     ui.theme.panel)
@@ -476,11 +476,11 @@ return function(api)
                 local y = 5 + (index - 1) * 6
                 ui.card(target, 2, y, width - 2, 5, colors.purple)
                 ui.text(target, 4, y, ui.truncate(
-                    hold.game_name or "CCG WIN", width - 6),
+                    hold.game_name or "CCG win", width - 6),
                     ui.theme.muted, ui.theme.panel)
                 ui.text(target, 4, y + 1, money(hold.amount),
                     ui.theme.ink, ui.theme.panel)
-                ui.text(target, 4, y + 3, "UNLOCKS " .. heldReleaseText(hold),
+                ui.text(target, 4, y + 3, "Unlocks " .. heldReleaseText(hold),
                     ui.theme.warning, ui.theme.panel)
             end
             local scene = ui.scene(target)
@@ -555,11 +555,11 @@ return function(api)
         if result then
             api.refresh()
             ui.message(target, "success",
-                adding and "MONEY ADDED" or "MONEY TRANSFERRED",
+                adding and "Money added" or "Money transferred",
                 money(amount), 0.9)
             return result.wallet
         end
-        ui.message(target, "error", "TRANSFER FAILED", err, 1.1)
+        ui.message(target, "error", "Transfer failed", err, 1.1)
         return nil
     end
 
@@ -572,23 +572,23 @@ return function(api)
             ui.clear(target)
             ui.header(target, "Bet Wallet", "CCG game balance", util.formatClock())
             ui.card(target, 2, 4, width - 2, 4, colors.magenta)
-            ui.text(target, 4, 4, "AVAILABLE", ui.theme.muted, ui.theme.panel)
+            ui.text(target, 4, 4, "Available", ui.theme.muted, ui.theme.panel)
             ui.text(target, 4, 6, money(wallet.available),
                 ui.theme.ink, ui.theme.panel)
             ui.card(target, 2, 9, width - 2, 3, colors.purple)
-            ui.text(target, 4, 9, "HOLDING FOR 1 DAY", ui.theme.muted,
+            ui.text(target, 4, 9, "Holding for 1 day", ui.theme.muted,
                 ui.theme.panel)
             ui.text(target, 4, 10, money(wallet.held),
                 ui.theme.warning, ui.theme.panel)
             local scene = ui.scene(target)
-            scene:button("add", 2, 13, 11, 2, "+ ADD",
+            scene:button("add", 2, 13, 11, 2, "+ Add",
                 { background = ui.theme.success, foreground = colors.black })
-            scene:button("withdraw", width - 12, 13, 11, 2, "CASH OUT",
+            scene:button("withdraw", width - 12, 13, 11, 2, "Cash out",
                 { background = ui.theme.accentDark })
             scene:button("holding", 2, 16, 11, 2,
-                "HOLDING " .. tostring(wallet.hold_count or 0),
+                "Holding " .. tostring(wallet.hold_count or 0),
                 { background = colors.purple })
-            scene:button("activity", width - 12, 16, 11, 2, "ACTIVITY",
+            scene:button("activity", width - 12, 16, 11, 2, "Activity",
                 { background = ui.theme.panel })
             scene:button("back", 1, height, 8, 1, "< Home",
                 { background = ui.theme.panel })
@@ -632,12 +632,12 @@ return function(api)
         ui.clear(target)
         ui.header(target, "Move your money", quote.bank_name, util.formatClock())
         ui.card(target, 2, 5, width - 2, 7, ui.theme.warning)
-        ui.text(target, 4, 5, "TO", ui.theme.muted, ui.theme.panel)
+        ui.text(target, 4, 5, "To", ui.theme.muted, ui.theme.panel)
         ui.text(target, 4, 6, ui.truncate(quote.name, width - 6),
             ui.theme.ink, ui.theme.panel)
         ui.text(target, 4, 7, ui.truncate(quote.bank_name, width - 6),
             ui.theme.muted, ui.theme.panel)
-        ui.text(target, 4, 9, "AMOUNT", ui.theme.muted, ui.theme.panel)
+        ui.text(target, 4, 9, "Amount", ui.theme.muted, ui.theme.panel)
         ui.text(target, 4, 10, money(quote.amount), ui.theme.ink, ui.theme.panel)
         ui.wrappedText(target, 2, 13, "All of it goes, and your Bank here closes"
             .. " until you transfer money back.", width - 2, 3, ui.theme.muted)
@@ -674,7 +674,7 @@ return function(api)
             ui.header(target, "Account ID", identity.bank_name,
                 util.formatClock())
             ui.card(target, 2, 5, width - 2, 5, ui.theme.accent)
-            ui.text(target, 4, 5, "YOUR ACCOUNT ID", ui.theme.muted,
+            ui.text(target, 4, 5, "Your account ID", ui.theme.muted,
                 ui.theme.panel)
             -- Two halves on a narrow screen, so all sixteen digits are readable
             -- rather than trailing off into an ellipsis.
@@ -821,7 +821,7 @@ return function(api)
             ui.clear(target)
             ui.header(target, "Foxy Bank", overview.name, util.formatClock())
             if cardDropped then drawCard(overview, 4) end
-            ui.text(target, 2, 11, "BALANCE", ui.theme.muted)
+            ui.text(target, 2, 11, "Balance", ui.theme.muted)
             ui.text(target, 2, 12, money(overview.balance), INK)
             if overview.saved > 0 then
                 local saved = "SAVED " .. money(overview.saved)
@@ -1075,12 +1075,12 @@ return function(api)
             ui.clear(target)
             ui.header(target, "Your Account", account.name, util.formatClock())
             ui.card(target, 2, 5, width - 2, 6, FOX)
-            ui.text(target, 4, 5, "FOXY ACCOUNT", ui.theme.muted, ui.theme.panel)
+            ui.text(target, 4, 5, "Foxy Account", ui.theme.muted, ui.theme.panel)
             ui.text(target, 4, 6, ui.truncate(account.name, width - 6),
                 INK, ui.theme.panel)
             ui.text(target, 4, 8, "ID  " .. tostring(account.account_id),
                 ui.theme.muted, ui.theme.panel)
-            ui.text(target, 4, 9, "NO  " .. tostring(account.personal_number),
+            ui.text(target, 4, 9, "No  " .. tostring(account.personal_number),
                 ui.theme.muted, ui.theme.panel)
             local scene = ui.scene(target)
             scene:button("name", 2, 12, width - 2, 2, "Change your name",

@@ -270,7 +270,7 @@ assert(fullCode == "FULL" and full:find("Remove some", 1, true))
 config.music_offline_bytes = nil
 -- Removed from the list under Me.
 runScreen("tab:me", "downloads", "sort:kept", "keep:" .. howl.track_id, function(state)
-    assert(state.display.has("REMOVE DOWNLOAD"), state.display.dump())
+    assert(state.display.has("Remove download"), state.display.dump())
     return "yes"
 end, function(state)
     assert(state.display.has("Downloaded") and state.display.has("1 songs"), state.display.dump())

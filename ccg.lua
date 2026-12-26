@@ -21,9 +21,9 @@ local net = require("lib.net")
 local ui = require("lib.ui")
 
 local CHOICES = {
-    home = { role = "ccghome", file = "ccg_home.lua", title = "CCG HOME",
+    home = { role = "ccghome", file = "ccg_home.lua", title = "CCG Home",
         about = "Home Mode, as it was: free games, a Pocket as the controller." },
-    casino = { role = "ccgcasino", file = "ccg_casino.lua", title = "CCG CASINO",
+    casino = { role = "ccgcasino", file = "ccg_casino.lua", title = "CCG Casino",
         about = "Roulette, Blackjack, Heads or Tails and Poker, run by a company"
             .. " from the CCG app." },
 }
@@ -69,12 +69,12 @@ end
 local function become(choice)
     local body, err = fetchProgram(choice)
     if not body then
-        ui.message(target, "error", "NOT DOWNLOADED", err, 2.4)
+        ui.message(target, "error", "Not downloaded", err, 2.4)
         return false
     end
     local file = fs.open(fs.combine(ROOT, choice.file), "w")
     if not file then
-        ui.message(target, "error", "NO ROOM", "Free some space and try again", 2.4)
+        ui.message(target, "error", "No room", "Free some space and try again", 2.4)
         return false
     end
     file.write(body)
@@ -100,7 +100,7 @@ local function chooser()
         local width, height = target.getSize()
         ui.clear(target, colors.black)
         ui.fill(target, 1, 1, width, 1, colors.magenta)
-        ui.center(target, 1, "CCG IS TWO NOW", colors.white, colors.magenta)
+        ui.center(target, 1, "CCG is two now", colors.white, colors.magenta)
         ui.wrappedText(target, 2, 3, "Choose what this CCG is. You can only"
             .. " change it again by installing.", width - 2, 2, colors.lightGray,
             colors.black)
@@ -120,7 +120,7 @@ local function chooser()
         if action == "__terminate" then return end
         local choice = CHOICES[action]
         if choice and ui.confirm(target, choice.title .. "?", choice.about,
-            "YES", "BACK") then
+            "Yes", "Back") then
             if become(choice) then return end
         end
     end

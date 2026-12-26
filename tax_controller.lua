@@ -22,7 +22,7 @@ local target = term.current()
 if ok and type(ui) == "table" then
     local width, height = target.getSize()
     ui.clear(target)
-    ui.header(target, "TAX CONTROLLER RETIRED", "v" .. PROGRAM_VERSION)
+    ui.header(target, "Tax Controller retired", "v" .. PROGRAM_VERSION)
     ui.wrappedText(target, 2, 5,
         "Everything this terminal did now lives in the Bank Admin Terminal,"
         .. " along with account approval, balances, bans and announcements.",

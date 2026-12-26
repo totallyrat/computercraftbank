@@ -75,17 +75,17 @@ end
 local function signIn()
     while not state.player_token do
         ui.clear(target)
-        ui.header(target, "MUSIC PLAYER", "Sign in with your Foxy Account")
-        local name = ui.input(target, "YOUR NAME", { maxLength = 20,
+        ui.header(target, "Music Player", "Sign in with your Foxy Account")
+        local name = ui.input(target, "Your name", { maxLength = 20,
             hint = "The name of your Foxy Account" })
         if not name then return false end
-        local pin = ui.pin(target, "PIN FOR " .. string.upper(name), true)
+        local pin = ui.pin(target, "PIN for " .. string.upper(name), true)
         if pin then
             local session, err = bank:request("LOGIN", { name = name, pin = pin }, 6)
             if not session then
-                say("error", "NOT SIGNED IN", err or "The Bank did not answer")
+                say("error", "Not signed in", err or "The Bank did not answer")
             else
-                local label = ui.input(target, "NAME THIS PLAYER", {
+                local label = ui.input(target, "Name this player", {
                     initial = session.account.name .. "'s Player", maxLength = 20,
                     hint = "How it is listed in the Music app" })
                 local hello, helloError = server:request("MUSIC_HELLO", {
@@ -96,10 +96,10 @@ local function signIn()
                     state.owner_name = session.account.name
                     save()
                     shared.player = hello.player
-                    say("success", "SIGNED IN", "This Music Player is "
+                    say("success", "Signed in", "This Music Player is "
                         .. session.account.name .. "'s now")
                 else
-                    say("error", "MUSIC SERVER", helloError or "The Music Server did not answer")
+                    say("error", "Music Server", helloError or "The Music Server did not answer")
                 end
             end
         end
@@ -472,7 +472,7 @@ local function drawMonitor()
     ui.clear(screen, ui.theme.background)
     ui.fill(screen, 1, 1, width, 2, band)
     ui.text(screen, 2, 1, ui.truncate(player and player.radio and player.radio.name
-        or "MUSIC PLAYER", width - 2), ui.inkOn(band), band)
+        or "Music Player", width - 2), ui.inkOn(band), band)
     if player and player.radio and player.radio.number then
         ui.text(screen, 2, 2, "Call " .. player.radio.number, ui.inkOn(band), band)
     end
@@ -492,7 +492,7 @@ local function drawMonitor()
     local giveaway = player and player.radio and player.radio.giveaway
     if giveaway then
         ui.fill(screen, 1, height - 1, width, 2, colors.yellow)
-        ui.center(screen, height - 1, "GIVEAWAY! CALL " .. giveaway.number, colors.black,
+        ui.center(screen, height - 1, "Giveaway! Call " .. giveaway.number, colors.black,
             colors.yellow)
         ui.center(screen, height, music.clock(giveaway.closes_in_ms) .. " left",
             colors.black, colors.yellow)
@@ -513,7 +513,7 @@ local function control(command, extra)
     payload.command = command
     local answer, err = ask("MUSIC_CONTROL", payload)
     if not answer then
-        say("error", "MUSIC SERVER", err or "The Music Server did not answer")
+        say("error", "Music Server", err or "The Music Server did not answer")
         return nil
     end
     shared.player = answer.player
@@ -523,7 +523,7 @@ end
 
 local function header(subtitle)
     ui.clear(target)
-    ui.header(target, "MUSIC PLAYER", subtitle, util.formatClock())
+    ui.header(target, "Music Player", subtitle, util.formatClock())
 end
 
 -- FoxyOS 18.4: opened from the top of every page, with the artist a tap from
@@ -543,7 +543,7 @@ local function nowPage(app)
             local band = music.color(player.radio.color)
             ui.fill(target, 2, 4, width - 2, 1, band)
             ui.text(target, 3, 4, ui.truncate(player.radio.name .. (player.radio.number
-                and ("  " .. player.radio.number) or "") .. "  LIVE", width - 4),
+                and ("  " .. player.radio.number) or "") .. "  Live", width - 4),
                 ui.inkOn(band), band)
             y = 6
         end
@@ -560,7 +560,7 @@ local function nowPage(app)
             scene:hotspot("by:now", x, y + 2, width - x, 1)
             if now.kind == "song" and now.track_id and not player.radio and not here then
                 local loved = app:loved(now.track_id)
-                scene:button("heart", x, y + 3, 8, 1, loved and "<3 YES" or "<3", {
+                scene:button("heart", x, y + 3, 8, 1, loved and "<3 Yes" or "<3", {
                     background = loved and ui.theme.accent or ui.theme.panel,
                     foreground = loved and ui.inkOn(ui.theme.accent) or ui.theme.accent })
             end
@@ -597,7 +597,7 @@ local function nowPage(app)
         local buttons = {
             { "previous", "|<" }, { player.paused and "resume" or "pause",
                 player.paused and "PLAY" or "PAUSE" }, { "next", ">|" }, { "stop", "STOP" },
-            { "quieter", "VOL -" }, { "louder", "VOL +" },
+            { "quieter", "Vol -" }, { "louder", "Vol +" },
         }
         local each = math.floor((width - 1) / #buttons)
         for index, button in ipairs(buttons) do
@@ -654,9 +654,9 @@ local function download(trackId)
         ui.center(target, 11, done .. " of " .. total .. " pieces", ui.theme.muted)
     end)
     if entry then
-        say("success", "DOWNLOADED", entry.title .. " plays even when the Music Server is off")
+        say("success", "Downloaded", entry.title .. " plays even when the Music Server is off")
     else
-        say("error", "NOT DOWNLOADED", err)
+        say("error", "Not downloaded", err)
     end
 end
 
@@ -705,7 +705,7 @@ local function libraryPage(app)
             end
             if not offline then
                 scene:button("search", width - 11, 4, 11, 1, view.query ~= "" and ("'" ..
-                    ui.truncate(view.query, 7) .. "'") or "SEARCH",
+                    ui.truncate(view.query, 7) .. "'") or "Search",
                     { background = ui.theme.panel })
             end
         end
@@ -764,16 +764,16 @@ local function libraryPage(app)
         if sort then
             view.sort, view.page, listed = sort, 1, nil
         elseif action == "search" then
-            view.query = ui.input(target, "SEARCH SONGS", { initial = view.query,
+            view.query = ui.input(target, "Search songs", { initial = view.query,
                 maxLength = 20 }) or view.query
             view.page, listed = 1, nil
         elseif action == "prev" or action == "next" then
             view.page = view.page + (action == "next" and 1 or -1)
             listed = nil
         elseif keepId and kept.get(keepId) then
-            if ui.confirm(target, "REMOVE DOWNLOAD", kept.get(keepId).title .. " stays in the"
+            if ui.confirm(target, "Remove download", kept.get(keepId).title .. " stays in the"
                 .. " library. It just won't play here while the Music Server is off.",
-                "REMOVE", "KEEP") then
+                "Remove", "Keep") then
                 kept.remove(keepId)
             end
         elseif keepId then
@@ -782,7 +782,7 @@ local function libraryPage(app)
             local queue = {}
             for _, track in ipairs(listed.tracks) do queue[#queue + 1] = track.track_id end
             if not kept.allowed() then
-                say("error", "NOT CONFIRMED", "FoxyMusic+ has to be confirmed by the Music"
+                say("error", "Not confirmed", "FoxyMusic+ has to be confirmed by the Music"
                     .. " Server at least every " .. OFFLINE_DAYS .. " days")
             else
                 kept.play(playId, queue)
@@ -793,7 +793,7 @@ local function libraryPage(app)
             control("play", { track_id = playId, queue = queue })
         elseif addId then
             if control("add", { track_id = addId }) then
-                say("success", "QUEUED", "Up next after this one")
+                say("success", "Queued", "Up next after this one")
             end
         elseif action == "__tick" and not offline then
             listed = nil
@@ -833,7 +833,7 @@ local function radioPage(app)
         local rows = {}
         rows[#rows + 1] = function(y)
             ui.text(target, 2, y, ui.truncate(dial.label(frequency) .. "  " .. (found
-                and (found.name .. (found.plus and "  RADIO+" or "")) or "~ static ~"), width - 5),
+                and (found.name .. (found.plus and "  Radio+" or "")) or "~ static ~"), width - 5),
                 found and tint or ui.theme.muted)
         end
         rows[#rows + 1] = function(y)
@@ -875,10 +875,10 @@ local function radioPage(app)
             rows[#rows + 1] = function(y) ui.text(target, 2, y, text, ui.theme.muted) end
         end
         if favorites then
-            heading("STATE RADIOS")
+            heading("State radios")
             for _, radio in ipairs(favorites.radios) do station(radio, "radio:" .. radio.radio_id) end
             if favorites.featured then
-                heading("FEATURED TODAY")
+                heading("Featured today")
                 station(favorites.featured, "station:" .. favorites.featured.station_id)
             end
             heading("SAVED")
@@ -955,19 +955,19 @@ local function chooseGenre()
             ui.text(target, width - 10, y, genre.songs .. " songs", ui.theme.muted)
         end
         if #genres == 0 then ui.text(target, 2, 5, "No genres yet: make the first", ui.theme.muted) end
-        scene:button("new", 2, height - 1, 14, 1, "NEW GENRE", { background = ui.theme.accent,
+        scene:button("new", 2, height - 1, 14, 1, "New genre", { background = ui.theme.accent,
             foreground = ui.inkOn(ui.theme.accent) })
         if pages > 1 then
             scene:button("more", 18, height - 1, 8, 1, page .. "/" .. pages,
                 { background = ui.theme.panel })
         end
-        scene:button("cancel", width - 9, height - 1, 9, 1, "CANCEL", { background = ui.theme.panel })
+        scene:button("cancel", width - 9, height - 1, 9, 1, "Cancel", { background = ui.theme.panel })
         local action = scene:wait({ scroll = true })
         if action == "cancel" or action == "__terminate" then return nil end
         if action == "more" or action == "__scrolldown" then page = page % pages + 1 end
         if action == "__scrollup" then page = math.max(1, page - 1) end
         if action == "new" then
-            local typed = ui.input(target, "NEW GENRE", { maxLength = 16, minLength = 2,
+            local typed = ui.input(target, "New genre", { maxLength = 16, minLength = 2,
                 hint = "Lo-fi, Sea Shanty, Redstone Rock..." })
             if typed and #util.trim(typed) >= 2 then return util.trim(typed) end
         end
@@ -978,10 +978,10 @@ end
 
 -- Uploading a song dropped on this screen, or kept on a disk.
 local function uploadBody(name, body)
-    local title = ui.input(target, "SONG TITLE", { initial = music.titleFrom(name),
+    local title = ui.input(target, "Song title", { initial = music.titleFrom(name),
         maxLength = 28 })
     if not title or util.trim(title) == "" then return end
-    local artist = ui.input(target, "ARTIST", { maxLength = 40,
+    local artist = ui.input(target, "Artist", { maxLength = 40,
         hint = "Ana, Kit & Noa: a profile each" })
     if not artist or util.trim(artist) == "" then return end
     local genre = chooseGenre()
@@ -991,7 +991,7 @@ local function uploadBody(name, body)
     local began, err = ask("MUSIC_UPLOAD_BEGIN", { title = title, artist = artist,
         size = #body, genre = genre }, 8)
     if not began then
-        say("error", "NOT UPLOADED", err)
+        say("error", "Not uploaded", err)
         return
     end
     local ok, putError = music.upload(began.plan, body, CLOUD, function(done, total)
@@ -999,15 +999,15 @@ local function uploadBody(name, body)
         ui.center(target, 11, done .. " of " .. total .. " pieces", ui.theme.muted)
     end)
     if not ok then
-        say("error", "NOT UPLOADED", putError)
+        say("error", "Not uploaded", putError)
         return
     end
     local done, doneError = ask("MUSIC_UPLOAD_DONE", { upload_id = began.upload_id }, 8)
     if done then
-        say("success", "IN THE LIBRARY", done.track.title .. ", credited to "
+        say("success", "In the library", done.track.title .. ", credited to "
             .. tostring(done.track.uploader_name))
     else
-        say("error", "NOT UPLOADED", doneError)
+        say("error", "Not uploaded", doneError)
     end
 end
 
@@ -1026,8 +1026,8 @@ end
 
 -- Signing out: this Music Player stops being anybody's.
 local function signOut()
-    if not ui.confirm(target, "SIGN OUT", "This Music Player stops being yours and goes"
-        .. " quiet. Songs downloaded on it go too.", "SIGN OUT", "STAY") then return nil end
+    if not ui.confirm(target, "Sign out", "This Music Player stops being yours and goes"
+        .. " quiet. Songs downloaded on it go too.", "Sign out", "Stay") then return nil end
     ask("MUSIC_BYE", {})
     kept.clear()
     shared.here = nil
@@ -1087,7 +1087,7 @@ local function uploadPage(app)
                 if music.isAudio(name) then
                     uploadBody(name, body)
                 else
-                    say("error", "NOT A SONG", "Songs are .dfpwm files")
+                    say("error", "Not a song", "Songs are .dfpwm files")
                 end
             end
             me = nil
@@ -1145,11 +1145,11 @@ local function screenLoop()
         mark = function(key, track)
             if key == "add" then
                 if control("add", { track_id = track.track_id }) then
-                    say("success", "QUEUED", track.title .. " is up next")
+                    say("success", "Queued", track.title .. " is up next")
                 end
             elseif kept.get(track.track_id) then
-                if ui.confirm(target, "REMOVE DOWNLOAD", track.title .. " stays in the library.",
-                    "REMOVE", "KEEP") then kept.remove(track.track_id) end
+                if ui.confirm(target, "Remove download", track.title .. " stays in the library.",
+                    "Remove", "Keep") then kept.remove(track.track_id) end
             else
                 download(track.track_id)
             end
@@ -1183,7 +1183,7 @@ end
 
 if type(ui.useMainColor) == "function" then ui.useMainColor(ROOT) end
 ui.usePhoneStyle(false)
-ui.boot(target, "MUSIC PLAYER", (ui.osLabel and ui.osLabel(config) or "FoxyOS"))
+ui.boot(target, "Music Player", (ui.osLabel and ui.osLabel(config) or "FoxyOS"))
 net.autoUpdate(config, "musicplayer", ROOT, nil,
     { force = true, programVersion = PROGRAM_VERSION })
 net.openModems()

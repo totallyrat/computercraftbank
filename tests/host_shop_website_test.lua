@@ -64,7 +64,7 @@ owner("COMPANY_SHOP_SETUP", { company_id = id, open = true })
 script = phone.script()
 phone.push(script.actions, "company:1", "tab:store", "shopsite", "make", function(seen)
     local frame = phone.last(seen)
-    assert(phone.has(frame, "YOUR ADDRESS") and phone.has(frame, "foxgoods.shop"),
+    assert(phone.has(frame, "Your address") and phone.has(frame, "foxgoods.shop"),
         "the address, on the page")
     return "visit"
 end, "rename", function(seen)

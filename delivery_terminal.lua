@@ -90,7 +90,7 @@ local function request(action, payload, silent)
     payload.terminal_token = device.terminal_token
     local result, err, code = client:request(action, payload)
     if not result and not silent then
-        ui.message(target, "error", "NOT DONE", err or "No answer", 1.6)
+        ui.message(target, "error", "Not done", err or "No answer", 1.6)
     end
     return result, err, code
 end
@@ -124,7 +124,7 @@ local function pick(title, subtitle, items, labelOf)
             scene:button("next", width - 4, height, 3, 1, "v",
                 { background = ui.theme.panel, disabled = page >= pages })
         end
-        scene:button("back", 1, height, 8, 1, "< BACK",
+        scene:button("back", 1, height, 8, 1, "< Back",
             { background = ui.theme.panel })
         local action = scene:wait()
         if action == "back" or action == "__terminate" then return nil end
@@ -146,7 +146,7 @@ end
 
 local function register()
     if not device.terminal_id then
-        device.name = ui.input(target, "DELIVERY TERMINAL", {
+        device.name = ui.input(target, "Delivery Terminal", {
             hint = "Name this terminal", initial = "Warehouse",
             maxLength = 20, allowSpace = true })
         if not device.name then return false end
@@ -160,7 +160,7 @@ local function register()
         -- An identity already held is still this terminal's while the Bank
         -- is away.
         if device.terminal_id then return true end
-        ui.message(target, "error", "SETUP FAILED", err, 1.6)
+        ui.message(target, "error", "Setup failed", err, 1.6)
         return false
     end
     device.terminal_id = made.terminal_id
@@ -177,12 +177,12 @@ local function ownerSignIn(title)
         hint = "Foxy Account that owns the store", maxLength = 20,
         allowSpace = true })
     if not ownerName then return nil end
-    local pin = ui.pin(target, "OWNER PIN", true)
+    local pin = ui.pin(target, "Owner PIN", true)
     if not pin then return nil end
     local login, err = request("KIOSK_OWNER_LOGIN",
         { name = ownerName, pin = pin }, true)
     if not login then
-        ui.message(target, "error", "SIGN IN FAILED", err, 1.6)
+        ui.message(target, "error", "Sign in failed", err, 1.6)
         return nil
     end
     local owned = request("OWNER_COMPANIES",
@@ -191,15 +191,15 @@ local function ownerSignIn(title)
 end
 
 local function linkCompany()
-    local login, companies = ownerSignIn("OWNER SIGN IN")
+    local login, companies = ownerSignIn("Owner sign in")
     if not login then return false end
     local chosen = companies[1]
     if #companies > 1 then
-        chosen = pick("WHICH COMPANY?", "This terminal works for",
+        chosen = pick("Which company?", "This terminal works for",
             companies, function(item) return item.name end)
     end
     if not chosen then
-        ui.message(target, "error", "NO COMPANY",
+        ui.message(target, "error", "No company",
             "Start one in the Company app first", 2)
         return false
     end
@@ -207,7 +207,7 @@ local function linkCompany()
         owner_session = login.owner_session,
         company_id = chosen.company_id }, true)
     if not linked then
-        ui.message(target, "error", "LINK FAILED", linkError, 1.6)
+        ui.message(target, "error", "Link failed", linkError, 1.6)
         return false
     end
     company = linked.company
@@ -325,12 +325,12 @@ local function nextStage(order, stages)
     for index, label in ipairs(stages) do
         choices[#choices + 1] = { stage = index, label = label }
     end
-    choices[#choices + 1] = { label = "MY OWN WORDS", custom = true }
-    local chosen = pick("NEXT STAGE", "Now: " .. tostring(order.stage),
+    choices[#choices + 1] = { label = "My own words", custom = true }
+    local chosen = pick("Next stage", "Now: " .. tostring(order.stage),
         choices, function(item) return item.label end)
     if not chosen then return nil end
     if chosen.custom then
-        local typed = ui.input(target, "WHAT IS HAPPENING?", {
+        local typed = ui.input(target, "What is happening?", {
             hint = "Handed to the courier", maxLength = 28,
             allowSpace = true, minLength = 2 })
         return typed and { label = typed } or nil
@@ -406,59 +406,59 @@ local function orderScreen(order, stages)
             and order.return_request.status == "requested"
         local half = math.floor((width - 3) / 2)
         if returning then
-            scene:button("take_back", 2, height - 4, half, 2, "REFUND RETURN",
+            scene:button("take_back", 2, height - 4, half, 2, "Refund return",
                 { background = ui.theme.success, foreground = colors.black })
             scene:button("decline", 3 + half, height - 4, width - 3 - half, 2,
-                "DECLINE", { background = ui.theme.danger })
+                "Decline", { background = ui.theme.danger })
         else
-            scene:button("stage", 2, height - 4, half, 2, "NEXT STAGE",
+            scene:button("stage", 2, height - 4, half, 2, "Next stage",
                 { background = ui.theme.accentDark, disabled = not open })
             scene:button("done", 3 + half, height - 4, width - 3 - half, 2,
-                "DONE", { background = ui.theme.success,
+                "Done", { background = ui.theme.success,
                     foreground = colors.black, disabled = not open })
         end
         if open then
             scene:button("refund", 2, height - 2, width - 2, 1,
-                "CANCEL + REFUND", { background = ui.theme.danger })
+                "Cancel + refund", { background = ui.theme.danger })
         end
-        scene:button("back", 1, height, 8, 1, "< BACK",
+        scene:button("back", 1, height, 8, 1, "< Back",
             { background = ui.theme.panel })
         local action = scene:wait()
         if action == "back" or action == "__terminate" then return end
         -- An order this store cannot fill: every coin goes back to whoever
         -- paid, from wherever it is -- still held, or the owner's account.
         if action == "refund" and open then
-            if ui.confirm(target, "CANCEL AND REFUND?", tostring(
+            if ui.confirm(target, "Cancel and refund?", tostring(
                 order.buyer_name) .. " gets " .. money(order.total)
-                    .. " back and is told.", "REFUND", "KEEP") then
-                local note = ui.input(target, "WHY?", { hint = "Optional."
+                    .. " back and is told.", "Refund", "Keep") then
+                local note = ui.input(target, "Why?", { hint = "Optional."
                     .. " Sold out", maxLength = 40, allowSpace = true,
                     minLength = 0 })
                 if request("DELIVERY_REFUND",
                     { order_id = order.order_id, note = note }) then
-                    ui.message(target, "success", "REFUNDED",
+                    ui.message(target, "success", "Refunded",
                         tostring(order.buyer_name) .. " has been told", 1.4)
                     return
                 end
             end
         elseif action == "take_back" and returning then
-            if ui.confirm(target, "REFUND THE RETURN?", "Only once it is back"
+            if ui.confirm(target, "Refund the return?", "Only once it is back"
                 .. " with you. " .. money(order.total) .. " goes back to "
-                .. tostring(order.buyer_name) .. ".", "REFUND", "NOT YET") then
+                .. tostring(order.buyer_name) .. ".", "Refund", "Not yet") then
                 if request("DELIVERY_REFUND",
                     { order_id = order.order_id, why = "return" }) then
-                    ui.message(target, "success", "REFUNDED",
+                    ui.message(target, "success", "Refunded",
                         tostring(order.buyer_name) .. " has been told", 1.4)
                     return
                 end
             end
         elseif action == "decline" and returning then
-            local reason = ui.input(target, "WHY NOT?", {
+            local reason = ui.input(target, "Why not?", {
                 hint = "The buyer is told this", maxLength = 40,
                 allowSpace = true, minLength = 2 })
             if reason and request("DELIVERY_RETURN_DECLINE",
                 { order_id = order.order_id, reason = reason }) then
-                ui.message(target, "info", "DECLINED",
+                ui.message(target, "info", "Declined",
                     tostring(order.buyer_name) .. " has been told", 1.4)
                 return
             end
@@ -471,15 +471,15 @@ local function orderScreen(order, stages)
                 if moved then order = moved.order end
             end
         elseif action == "done" and open then
-            if ui.confirm(target, "DELIVERED?", tostring(order.buyer_name)
-                .. " is told it has arrived.", "DONE", "NOT YET") then
-                local note = ui.input(target, "A NOTE FOR THEM?", {
+            if ui.confirm(target, "Delivered?", tostring(order.buyer_name)
+                .. " is told it has arrived.", "Done", "Not yet") then
+                local note = ui.input(target, "A note for them?", {
                     hint = "Optional. Left by the door", maxLength = 40,
                     allowSpace = true, minLength = 0 })
                 local finished = request("DELIVERY_DONE",
                     { order_id = order.order_id, note = note })
                 if finished then
-                    ui.message(target, "success", "DELIVERED",
+                    ui.message(target, "success", "Delivered",
                         tostring(order.buyer_name) .. " has been told", 1.4)
                     return
                 end
@@ -495,11 +495,11 @@ end
 local function staffPin()
     local pickup = device.pickup
     if util.nowMs() < (pickup.locked_until or 0) then
-        ui.message(target, "error", "STAFF LOCKED",
+        ui.message(target, "error", "Staff locked",
             "Too many wrong PINs. Try again later", 2)
         return false
     end
-    local pin = ui.pin(target, "STAFF PIN", true)
+    local pin = ui.pin(target, "Staff PIN", true)
     if not pin then return false end
     if util.hashPin(pin) == pickup.pin_hash then
         pickup.misses = 0
@@ -511,26 +511,26 @@ local function staffPin()
         pickup.misses, pickup.locked_until = 0, util.nowMs() + STAFF.lock_ms
     end
     saveDevice()
-    ui.message(target, "error", "WRONG PIN", "Staff only", 1.2)
+    ui.message(target, "error", "Wrong PIN", "Staff only", 1.2)
     return false
 end
 
 local function staffAccess()
     local width, height = target.getSize()
     ui.clear(target)
-    ui.header(target, "STAFF ONLY", ui.truncate(device.pickup.name,
+    ui.header(target, "Staff only", ui.truncate(device.pickup.name,
         width - 3))
     local scene = ui.scene(target)
-    scene:button("pin", 2, 5, width - 2, 2, "STAFF PIN",
+    scene:button("pin", 2, 5, width - 2, 2, "Staff PIN",
         { background = ui.theme.accentDark })
-    scene:button("owner", 2, 8, width - 2, 2, "OWNER SIGN IN",
+    scene:button("owner", 2, 8, width - 2, 2, "Owner sign in",
         { background = ui.theme.panel })
-    scene:button("back", 1, height, 8, 1, "< BACK",
+    scene:button("back", 1, height, 8, 1, "< Back",
         { background = ui.theme.panel })
     local action = scene:wait()
     if action == "pin" then return staffPin() end
     if action == "owner" then
-        local login, companies = ownerSignIn("OWNER SIGN IN")
+        local login, companies = ownerSignIn("Owner sign in")
         if not login then return false end
         if not company then
             local known = request("KIOSK_STATE", {}, true)
@@ -541,7 +541,7 @@ local function staffAccess()
                 return true
             end
         end
-        ui.message(target, "error", "NOT THE OWNER",
+        ui.message(target, "error", "Not the owner",
             "That account does not own this point", 1.8)
     end
     return false
@@ -554,7 +554,7 @@ local function clearHatch()
     local hatch = hatchName()
     local left = used(hatch)
     if not left then
-        ui.message(target, "error", "PICKUP IS CLOSED",
+        ui.message(target, "error", "Pickup is closed",
             "Ask a member of staff", 2.4)
         return false
     end
@@ -563,7 +563,7 @@ local function clearHatch()
         local spare = taken and freeLocker(left, taken)
         if spare then moveAll(hatch, spare) end
         if (used(hatch) or 0) > 0 then
-            ui.message(target, "warning", "ASK A MEMBER OF STAFF",
+            ui.message(target, "warning", "Ask a member of staff",
                 "The pickup chest is not empty", 2.4)
             return false
         end
@@ -577,40 +577,40 @@ end
 -- locker; the buyer gets their code.
 local function deliverParcel(found, code)
     local hatch = hatchName()
-    if not ui.confirm(target, "INTO THE PICKUP CHEST", found.order_id .. ": "
-        .. linesText(found) .. ". Put it in, then press STOCKED.", "STOCKED",
-        "CANCEL") then
+    if not ui.confirm(target, "Into the pickup chest", found.order_id .. ": "
+        .. linesText(found) .. ". Put it in, then press STOCKED.", "Stocked",
+        "Cancel") then
         if (used(hatch) or 0) > 0 then
-            ui.message(target, "warning", "TAKE IT BACK OUT",
+            ui.message(target, "warning", "Take it back out",
                 "The pickup chest is not empty", 2)
         end
         return
     end
     local stacks = used(hatch)
     if not stacks then
-        ui.message(target, "error", "NO PICKUP CHEST",
+        ui.message(target, "error", "No pickup chest",
             "Check its modem and cable", 2)
         return
     elseif stacks == 0 then
-        ui.message(target, "warning", "THE CHEST IS EMPTY",
+        ui.message(target, "warning", "The chest is empty",
             "Put the parcel in first", 1.6)
         return
     end
     local taken = takenLockers()
     if not taken then
-        ui.message(target, "error", "NOT DONE", "The Bank is not answering", 1.6)
+        ui.message(target, "error", "Not done", "The Bank is not answering", 1.6)
         return
     end
     local locker = freeLocker(stacks, taken)
     if not locker then
-        ui.message(target, "error", "NO FREE LOCKER",
+        ui.message(target, "error", "No free locker",
             "Take it back. Staff need to make room", 2.4)
         return
     end
     moveAll(hatch, locker)
     if (used(hatch) or 0) > 0 then
         moveAll(locker, hatch)
-        ui.message(target, "error", "DID NOT FIT",
+        ui.message(target, "error", "Did not fit",
             "It is back in the pickup chest", 2)
         return
     end
@@ -618,11 +618,11 @@ local function deliverParcel(found, code)
         { order_id = found.order_id, locker = locker, code = code }, true)
     if not stocked then
         moveAll(locker, hatch)
-        ui.message(target, "error", "NOT STOCKED", tostring(err)
+        ui.message(target, "error", "Not stocked", tostring(err)
             .. ". It is back in the pickup chest", 2.4)
         return
     end
-    ui.message(target, "success", "DELIVERED",
+    ui.message(target, "success", "Delivered",
         tostring(found.buyer_name) .. " has their code", 1.6)
 end
 
@@ -635,24 +635,24 @@ local function openLocker()
         if (used(name) or 0) > 0 then full[#full + 1] = name end
     end
     if #full == 0 then
-        ui.message(target, "info", "ALL LOCKERS EMPTY", "Nothing to take out",
+        ui.message(target, "info", "All lockers empty", "Nothing to take out",
             1.4)
         return
     end
-    local chosen = pick("EMPTY A LOCKER", "Into the pickup chest", full,
+    local chosen = pick("Empty a locker", "Into the pickup chest", full,
         function(name)
             return (taken[name] and (taken[name] .. "  ") or "(no order)  ")
                 .. name
         end)
     if not chosen then return end
-    if taken[chosen] and not ui.confirm(target, "A PARCEL IS WAITING",
+    if taken[chosen] and not ui.confirm(target, "A parcel is waiting",
         "Order " .. taken[chosen] .. " is in there. Its buyer will find"
-            .. " nothing when they come.", "EMPTY IT", "KEEP IT") then
+            .. " nothing when they come.", "Empty it", "Keep it") then
         return
     end
     local moved = moveAll(chosen, hatchName())
     ui.message(target, moved > 0 and "success" or "warning",
-        moved > 0 and "IN THE PICKUP CHEST" or "NOTHING MOVED",
+        moved > 0 and "In the pickup chest" or "Nothing moved",
         moved > 0 and (moved .. " items") or "Is the pickup chest full?", 1.6)
 end
 
@@ -676,12 +676,12 @@ end
 local function restock()
     local hatch = hatchName()
     if (used(hatch) or 0) == 0 then
-        return ui.message(target, "info", "NOTHING TO FILE",
+        return ui.message(target, "info", "Nothing to file",
             "Put the stock in the pickup chest first", 1.8)
     end
     local taken = takenLockers()
     if not taken then
-        return ui.message(target, "error", "NOT DONE",
+        return ui.message(target, "error", "Not done",
             "The Bank is not answering", 1.6)
     end
     local moved = 0
@@ -690,23 +690,23 @@ local function restock()
         moved = moved + moveAll(hatch, name)
     end
     if (used(hatch) or 0) > 0 then
-        return ui.message(target, "warning", "NO ROOM FOR ALL OF IT",
+        return ui.message(target, "warning", "No room for all of it",
             moved .. " filed. The rest is still in the chest", 2.2)
     end
-    ui.message(target, "success", "RESTOCKED", moved .. " items filed", 1.4)
+    ui.message(target, "success", "Restocked", moved .. " items filed", 1.4)
 end
 
 local function newStaffPin()
-    local pin = ui.pin(target, "NEW STAFF PIN", true)
+    local pin = ui.pin(target, "New staff PIN", true)
     if not pin then return end
-    if ui.pin(target, "REPEAT IT", true) ~= pin then
-        ui.message(target, "error", "PINS DO NOT MATCH", "Nothing changed", 1.6)
+    if ui.pin(target, "Repeat it", true) ~= pin then
+        ui.message(target, "error", "PINs do not match", "Nothing changed", 1.6)
         return
     end
     device.pickup.pin_hash = util.hashPin(pin)
     device.pickup.misses, device.pickup.locked_until = 0, nil
     saveDevice()
-    ui.message(target, "success", "PIN CHANGED", "Tell your staff", 1.2)
+    ui.message(target, "success", "PIN changed", "Tell your staff", 1.2)
 end
 
 -- Returns "leave" when Pickup mode is over.
@@ -715,21 +715,21 @@ local function staffMenu()
     while running do
         local width, height = target.getSize()
         ui.clear(target)
-        ui.header(target, "STAFF", ui.truncate(device.pickup.name, width - 3))
+        ui.header(target, "Staff", ui.truncate(device.pickup.name, width - 3))
         local scene = ui.scene(target)
         -- Parcels go in with their delivery code at the counter since
         -- 11.1; this is for the pickup point's own stock.
-        scene:button("stock", 2, 4, width - 2, 2, "RESTOCK STORE",
+        scene:button("stock", 2, 4, width - 2, 2, "Restock store",
             { background = colors.purple })
-        scene:button("open", 2, 7, width - 2, 1, "EMPTY A LOCKER",
+        scene:button("open", 2, 7, width - 2, 1, "Empty a locker",
             { background = ui.theme.panel })
-        scene:button("pin", 2, 9, width - 2, 1, "NEW STAFF PIN",
+        scene:button("pin", 2, 9, width - 2, 1, "New staff PIN",
             { background = ui.theme.panel })
-        scene:button("leave", 2, 11, width - 2, 2, "LEAVE PICKUP MODE",
+        scene:button("leave", 2, 11, width - 2, 2, "Leave pickup mode",
             { background = ui.theme.warning, foreground = colors.black })
-        scene:button("retire", 2, 14, width - 2, 1, "RETIRE THIS POINT",
+        scene:button("retire", 2, 14, width - 2, 1, "Retire this point",
             { background = ui.theme.danger })
-        scene:button("back", 1, height, 8, 1, "< BACK",
+        scene:button("back", 1, height, 8, 1, "< Back",
             { background = ui.theme.panel })
         local action = scene:wait()
         if action == "back" or action == "__terminate" then return "stay" end
@@ -747,13 +747,13 @@ local function staffMenu()
         elseif action == "retire" then
             local _, waiting = takenLockers()
             if not waiting then
-                ui.message(target, "error", "NOT DONE",
+                ui.message(target, "error", "Not done",
                     "The Bank is not answering", 1.6)
             elseif #waiting > 0 then
-                ui.message(target, "warning", "PARCELS ARE COMING",
+                ui.message(target, "warning", "Parcels are coming",
                     #waiting .. " orders are headed here", 2)
-            elseif ui.confirm(target, "RETIRE THIS POINT",
-                "Buyers stop being offered it.", "RETIRE", "KEEP") then
+            elseif ui.confirm(target, "Retire this point",
+                "Buyers stop being offered it.", "Retire", "Keep") then
                 if request("PICKUP_REMOVE", {}) then
                     device.pickup, device.mode = nil, "board"
                     saveDevice()
@@ -778,13 +778,13 @@ local function waitForBuyer(found)
         ui.clear(target)
         ui.center(target, 2, ui.truncate(device.pickup.name, width - 2),
             ui.theme.accent)
-        ui.center(target, middle, "CHECK YOUR POCKET", ui.theme.ink)
+        ui.center(target, middle, "Check your Pocket", ui.theme.ink)
         ui.center(target, middle + 1, "Confirm with your PIN",
             ui.theme.muted)
         ui.center(target, middle + 3, string.format("%d:%02d",
             math.floor(seconds / 60), seconds % 60), ui.theme.muted)
         local scene = ui.scene(target)
-        scene:button("cancel", 3, height - 3, width - 4, 2, "CANCEL",
+        scene:button("cancel", 3, height - 3, width - 4, 2, "Cancel",
             { background = ui.theme.panel })
         local action = scene:wait({ tickRate = 2 })
         if action == "cancel" then return "cancelled" end
@@ -793,12 +793,12 @@ local function waitForBuyer(found)
         local status = polled and polled.status
         if status == "confirmed" then return "confirmed" end
         if status == "denied" then
-            ui.message(target, "error", "NOT CONFIRMED",
+            ui.message(target, "error", "Not confirmed",
                 "The buyer says it is not them", 2.4)
             return "denied"
         end
         if status == "expired" or util.nowMs() > deadline + 10000 then
-            ui.message(target, "warning", "NOT CONFIRMED",
+            ui.message(target, "warning", "Not confirmed",
                 "Nobody answered in time", 2.4)
             return "expired"
         end
@@ -812,14 +812,14 @@ local function giveOut(handed)
     local hatch = hatchName()
     ui.clear(target)
     local _, height = target.getSize()
-    ui.center(target, math.floor(height / 2), "ONE MOMENT", ui.theme.ink)
+    ui.center(target, math.floor(height / 2), "One moment", ui.theme.ink)
     local moved = moveAll(handed.locker, hatch)
     if moved > 0 then
         pulse()
-        return ui.message(target, "success", "TAKE YOUR PARCEL",
+        return ui.message(target, "success", "Take your parcel",
             "It is in the pickup chest. Thank you", 3)
     end
-    return ui.message(target, "warning", "ASK A MEMBER OF STAFF",
+    return ui.message(target, "warning", "Ask a member of staff",
         "Your parcel is in " .. ui.truncate(tostring(handed.locker), 24), 4)
 end
 
@@ -831,7 +831,7 @@ local function collectParcel(found)
     local handed, err = request("PICKUP_RELEASE",
         { order_id = found.order_id }, true)
     if not handed then
-        return ui.message(target, "error", "NOT HERE", err, 2)
+        return ui.message(target, "error", "Not here", err, 2)
     end
     return giveOut(handed)
 end
@@ -839,17 +839,17 @@ end
 -- One box for everybody with a code: a buyer's collects, a courier's
 -- delivers.
 local function enterCode()
-    local code = ui.input(target, "YOUR CODE", {
+    local code = ui.input(target, "Your code", {
         hint = "Six digits, Shop app or courier", mode = "integer",
         maxLength = 6, minLength = 6 })
     if not code then return end
     if not used(hatchName()) then
-        return ui.message(target, "error", "PICKUP IS CLOSED",
+        return ui.message(target, "error", "Pickup is closed",
             "Ask a member of staff", 2.4)
     end
     local found, err = request("PICKUP_CODE", { code = code }, true)
     if not found then
-        return ui.message(target, "error", "NOT HERE", err, 2)
+        return ui.message(target, "error", "Not here", err, 2)
     end
     if found.kind == "deliver" then return deliverParcel(found, code) end
     return collectParcel(found)
@@ -898,7 +898,7 @@ end
 local function payWithFoxy(offer)
     local position = net.locate(2)
     if not position then
-        ui.message(target, "error", "NO GPS FIX",
+        ui.message(target, "error", "No GPS fix",
             "Foxy Pay needs GPS anchors here", 2.2)
         return false
     end
@@ -906,20 +906,20 @@ local function payWithFoxy(offer)
         items = { { name = offer.name, price = offer.price, quantity = 1 } },
         description = offer.name, position = position }, true)
     if not created then
-        ui.message(target, "error", "NOT DONE", err, 1.8)
+        ui.message(target, "error", "Not done", err, 1.8)
         return false
     end
     local sale = created.offer
     while running do
         local width, height = target.getSize()
         ui.clear(target)
-        ui.header(target, "FOXY PAY", money(offer.price), util.formatClock())
-        ui.center(target, 7, sale.status == "nobody_nearby" and "NOBODY NEARBY"
+        ui.header(target, "Foxy Pay", money(offer.price), util.formatClock())
+        ui.center(target, 7, sale.status == "nobody_nearby" and "Nobody nearby"
             or ui.truncate(tostring(sale.target_name or "Finding you"),
                 width - 2), ui.theme.ink)
         ui.center(target, 9, "Confirm on your Pocket", ui.theme.muted)
         local scene = ui.scene(target)
-        scene:button("cancel", 2, height - 3, width - 2, 2, "CANCEL",
+        scene:button("cancel", 2, height - 3, width - 2, 2, "Cancel",
             { background = ui.theme.danger })
         local action = scene:wait({ tickRate = 1 })
         if action == "cancel" then
@@ -931,7 +931,7 @@ local function payWithFoxy(offer)
         if polled then sale = polled.offer end
         if sale.status == "paid" then return true, sale.target_name end
         if sale.status == "expired" or sale.status == "cancelled" then
-            ui.message(target, "warning", "NOT PAID", "Nothing was taken", 1.6)
+            ui.message(target, "warning", "Not paid", "Nothing was taken", 1.6)
             return false
         end
     end
@@ -943,19 +943,19 @@ local function payWithCode(offer)
         items = { { name = offer.name, price = offer.price, quantity = 1 } },
         purchase_type = "one_time", description = offer.name }, true)
     if not created then
-        ui.message(target, "error", "NOT DONE", err, 1.8)
+        ui.message(target, "error", "Not done", err, 1.8)
         return false
     end
     while running do
         local width, height = target.getSize()
         ui.clear(target)
-        ui.header(target, "PAY WITH A CODE", money(offer.price),
+        ui.header(target, "Pay with a code", money(offer.price),
             util.formatClock())
         ui.center(target, 7, "Type it in your bank app", ui.theme.muted)
         ui.center(target, 9, created.code:sub(1, 3) .. " "
             .. created.code:sub(4, 6), ui.theme.ink)
         local scene = ui.scene(target)
-        scene:button("cancel", 2, height - 3, width - 2, 2, "CANCEL",
+        scene:button("cancel", 2, height - 3, width - 2, 2, "Cancel",
             { background = ui.theme.danger })
         local action = scene:wait({ tickRate = 1 })
         if action == "cancel" then
@@ -968,7 +968,7 @@ local function payWithCode(offer)
         end
         if status and (status.status == "expired"
             or status.status == "cancelled") then
-            ui.message(target, "warning", "NOT PAID", "Nothing was taken", 1.6)
+            ui.message(target, "warning", "Not paid", "Nothing was taken", 1.6)
             return false
         end
     end
@@ -991,11 +991,11 @@ local function buyOffer(offer)
     if not clearHatch() then return end
     local taken = takenLockers()
     if not taken then
-        return ui.message(target, "error", "NOT DONE",
+        return ui.message(target, "error", "Not done",
             "The Bank is not answering", 1.6)
     end
     if inStock(offer.item, taken) < offer.count then
-        return ui.message(target, "warning", "SOLD OUT", offer.name, 1.6)
+        return ui.message(target, "warning", "Sold out", offer.name, 1.6)
     end
     local priced = priceOf(offer) or { total = offer.price, discount = 0 }
     local promo, method
@@ -1003,23 +1003,23 @@ local function buyOffer(offer)
         local was = (priced.discount or 0) > 0 and ("  was " .. money(offer.price)) or ""
         local how = pick(ui.truncate(string.upper(offer.name), 20),
             offer.count .. " for " .. money(priced.total) .. was, {
-                { id = "foxy", label = "PAY WITH FOXY PAY" },
-                { id = "code", label = "ANOTHER BANK: CODE" },
+                { id = "foxy", label = "Pay with Foxy Pay" },
+                { id = "code", label = "Another bank: code" },
                 { id = "promo", label = promo and ("DISCOUNT: " .. promo)
-                    or "I HAVE A DISCOUNT CODE" } },
+                    or "I have a discount code" } },
             function(item) return item.label end)
         if not how then return end
         if how.id == "promo" then
-            local typed = ui.input(target, "DISCOUNT CODE", {
+            local typed = ui.input(target, "Discount code", {
                 hint = "The store's code", mode = "text", maxLength = 16 })
             if typed then
                 local withCode, err = priceOf(offer, typed)
                 if withCode then
                     priced, promo = withCode, withCode.promo
-                    ui.message(target, "success", "CODE TAKEN",
+                    ui.message(target, "success", "Code taken",
                         "Now " .. money(withCode.total), 1.4)
                 else
-                    ui.message(target, "error", "CODE NOT TAKEN", err, 1.8)
+                    ui.message(target, "error", "Code not taken", err, 1.8)
                 end
             end
         else
@@ -1040,11 +1040,11 @@ local function buyOffer(offer)
     if promo then request("STORE_PROMO_USED", { code = promo }, true) end
     ui.clear(target)
     local _, height = target.getSize()
-    ui.center(target, math.floor(height / 2), "ONE MOMENT", ui.theme.ink)
+    ui.center(target, math.floor(height / 2), "One moment", ui.theme.ink)
     local moved = dispense(offer.item, offer.count, takenLockers() or taken)
     if moved > 0 then pulse() end
     if moved >= offer.count then
-        return ui.message(target, "success", "TAKE YOUR ITEMS",
+        return ui.message(target, "success", "Take your items",
             "In the pickup chest. Thank you", 3)
     end
     -- Paid, and the lockers came up short: somebody emptied one by hand
@@ -1053,7 +1053,7 @@ local function buyOffer(offer)
         / offer.count)
     request("STORE_SHORT", { name = offer.name, count = offer.count,
         got = moved, owed = owed, payer = payer }, true)
-    return ui.message(target, "warning", "ASK A MEMBER OF STAFF",
+    return ui.message(target, "warning", "Ask a member of staff",
         "Only " .. moved .. " came out. The owner knows you are owed "
             .. money(owed), 4)
 end
@@ -1074,12 +1074,12 @@ local function waitForLookup(asked)
         ui.clear(target)
         ui.header(target, ui.truncate(device.pickup.name, width - 3),
             ui.truncate(tostring(asked.name), width - 3))
-        ui.center(target, middle, "CHECK YOUR POCKET", ui.theme.ink)
+        ui.center(target, middle, "Check your Pocket", ui.theme.ink)
         ui.center(target, middle + 1, "Say yes with your PIN", ui.theme.muted)
         ui.center(target, middle + 3, string.format("%d:%02d",
             math.floor(seconds / 60), seconds % 60), ui.theme.muted)
         local scene = ui.scene(target)
-        scene:button("cancel", 3, height - 3, width - 4, 2, "CANCEL",
+        scene:button("cancel", 3, height - 3, width - 4, 2, "Cancel",
             { background = ui.theme.panel })
         local action = scene:wait({ tickRate = 2 })
         if action == "cancel" then
@@ -1092,11 +1092,11 @@ local function waitForLookup(asked)
             return { token = polled.me_token, name = polled.name,
                 orders = polled.orders or {} }
         elseif status == "denied" then
-            ui.message(target, "error", "NOT CONFIRMED",
+            ui.message(target, "error", "Not confirmed",
                 "They said it is not them", 2.4)
             return nil
         elseif status == "expired" or util.nowMs() > deadline + 10000 then
-            ui.message(target, "warning", "NOT CONFIRMED",
+            ui.message(target, "warning", "Not confirmed",
                 "Nobody answered in time", 2.4)
             return nil
         end
@@ -1105,13 +1105,13 @@ local function waitForLookup(asked)
 end
 
 local function signIn()
-    local name = ui.input(target, "YOUR NAME", {
+    local name = ui.input(target, "Your name", {
         hint = "As on your Pocket", mode = "text", allowSpace = true,
         maxLength = 20, minLength = 2 })
     if not name then return nil end
     local asked, err = request("PICKUP_ME_ASK", { name = name }, true)
     if not asked then
-        ui.message(target, "error", "NOT ASKED", err, 2)
+        ui.message(target, "error", "Not asked", err, 2)
         return nil
     end
     return waitForLookup(asked)
@@ -1129,32 +1129,32 @@ local function openMine(me, entry)
     local what = ui.truncate(tostring(entry.company_name) .. ": "
         .. linesText(entry), 60)
     if entry.arrived then
-        if not ui.confirm(target, "PICK IT UP", what, "PICK UP", "BACK") then
+        if not ui.confirm(target, "Pick it up", what, "Pick up", "Back") then
             return me
         end
         if not clearHatch() then return me end
         local handed, err = request("PICKUP_ME_RELEASE",
             { order_id = entry.order_id, me_token = me.token }, true)
         if not handed then
-            ui.message(target, "error", "NOT HERE", err, 2)
+            ui.message(target, "error", "Not here", err, 2)
             return refreshMe(me)
         end
         giveOut(handed)
         return refreshMe(me)
     end
     if entry.ready then
-        ui.message(target, "info", "READY FOR IT",
+        ui.message(target, "info", "Ready for it",
             "When it comes, your code opens it without asking", 2.4)
         return me
     end
-    if not ui.confirm(target, "GET READY FOR IT", what .. ". When it comes, your"
-        .. " code opens it without asking you again.", "READY", "BACK") then
+    if not ui.confirm(target, "Get ready for it", what .. ". When it comes, your"
+        .. " code opens it without asking you again.", "Ready", "Back") then
         return me
     end
     local done, err = request("PICKUP_ME_READY",
         { order_id = entry.order_id, me_token = me.token }, true)
     ui.message(target, done and "success" or "error",
-        done and "READY" or "NOT DONE", done and "We will have it waiting" or err, 1.6)
+        done and "Ready" or "Not done", done and "We will have it waiting" or err, 1.6)
     return refreshMe(me)
 end
 
@@ -1190,10 +1190,10 @@ local function pickupScreen()
         local scene = ui.scene(target)
         local taken, offers
         if tab == "code" then
-            ui.text(target, 2, 5, "COLLECT OR DELIVER", ui.theme.muted)
+            ui.text(target, 2, 5, "Collect or deliver", ui.theme.muted)
             ui.wrappedText(target, 2, 6, "Your pickup code from the Shop app,"
                 .. " or a courier's delivery code.", width - 2, 2, ui.theme.ink)
-            scene:button("code", 2, 9, width - 2, 3, "ENTER CODE",
+            scene:button("code", 2, 9, width - 2, 3, "Enter code",
                 { background = ui.theme.accent, foreground = ui.theme.accentInk,
                   shadow = true })
             if bottom >= 14 then
@@ -1234,11 +1234,11 @@ local function pickupScreen()
                     { background = ui.theme.panel, disabled = page >= pages })
             end
         elseif not me then
-            ui.text(target, 2, 5, "YOUR ORDERS HERE", ui.theme.muted)
+            ui.text(target, 2, 5, "Your orders here", ui.theme.muted)
             ui.wrappedText(target, 2, 6, "Type your name and say yes on your"
                 .. " Pocket. You will see what is coming here and what is"
                 .. " waiting, and take it.", width - 2, 3, ui.theme.ink)
-            scene:button("signin", 2, 10, width - 2, 3, "TYPE YOUR NAME",
+            scene:button("signin", 2, 10, width - 2, 3, "Type your name",
                 { background = ui.theme.accent, foreground = ui.theme.accentInk,
                   shadow = true })
         else
@@ -1249,9 +1249,9 @@ local function pickupScreen()
             end
             for slot = 1, math.min(per, #me.orders) do
                 local entry = me.orders[slot]
-                local status = entry.arrived and "HERE: TAP TO TAKE"
-                    or entry.ready and "ON ITS WAY, READY"
-                    or ("ON ITS WAY: " .. tostring(entry.stage or "Packing"))
+                local status = entry.arrived and "Here: tap to take"
+                    or entry.ready and "On its way, ready"
+                    or ("On its way: " .. tostring(entry.stage or "Packing"))
                 scene:button("mine:" .. slot, 2, 1 + slot * 3, width - 2, 2,
                     ui.truncate(tostring(entry.company_name) .. "  "
                         .. linesText(entry), width - 4) .. "\n"
@@ -1260,10 +1260,10 @@ local function pickupScreen()
                         or ui.theme.panel,
                       foreground = entry.arrived and colors.black or colors.white })
             end
-            scene:button("signout", 1, height, 8, 1, "< DONE",
+            scene:button("signout", 1, height, 8, 1, "< Done",
                 { background = ui.theme.panel })
         end
-        scene:button("staff", width - 6, height, 7, 1, "STAFF",
+        scene:button("staff", width - 6, height, 7, 1, "Staff",
             { background = ui.theme.panel })
         ui.tabBar(scene, target, PICKUP_TABS, tab, nil, { home = false })
         -- "__terminate" lands here now, and like every other stray event
@@ -1305,7 +1305,7 @@ local function pickupScreen()
             elseif mine and me and me.orders[mine] then
                 me = openMine(me, me.orders[mine])
                 if not me then
-                    ui.message(target, "info", "SIGNED OUT",
+                    ui.message(target, "info", "Signed out",
                         "Type your name again", 1.4)
                 end
             end
@@ -1325,9 +1325,9 @@ local function pickupMode()
     while running and device.mode == "pickup" and device.pickup do
         local ok, err = pcall(pickupScreen)
         if ok then return end
-        pcall(ui.message, target, "error", "PICKUP PAUSED",
+        pcall(ui.message, target, "error", "Pickup paused",
             ui.truncate(tostring(err), 60), 3)
-        local pin = ui.pin(target, "STAFF PIN TO LEAVE", true)
+        local pin = ui.pin(target, "Staff PIN to leave", true)
         if pin and util.hashPin(pin) == device.pickup.pin_hash then
             device.mode = "board"
             saveDevice()
@@ -1342,26 +1342,26 @@ end
 local function setupPickup()
     local found = inventories()
     if #found < 2 then
-        ui.message(target, "error", "ATTACH CHESTS FIRST",
+        ui.message(target, "error", "Attach chests first",
             "One for customers, and lockers behind a wall", 2.4)
         return
     end
-    local name = ui.input(target, "PICKUP POINT NAME", {
+    local name = ui.input(target, "Pickup point name", {
         hint = "What buyers choose", maxLength = 20, allowSpace = true,
         minLength = 2, initial = device.pickup and device.pickup.name })
     if not name then return end
-    local pin = ui.pin(target, "NEW STAFF PIN", true)
+    local pin = ui.pin(target, "New staff PIN", true)
     if not pin then return end
-    if ui.pin(target, "REPEAT IT", true) ~= pin then
-        ui.message(target, "error", "PINS DO NOT MATCH", "Nothing changed", 1.6)
+    if ui.pin(target, "Repeat it", true) ~= pin then
+        ui.message(target, "error", "PINs do not match", "Nothing changed", 1.6)
         return
     end
-    local hatch = pick("PICKUP CHEST", "Customers open this one", found,
+    local hatch = pick("Pickup chest", "Customers open this one", found,
         function(item) return item end)
     if not hatch then return end
     local side = pick("REDSTONE", "When a parcel comes out",
         SIDES, function(item)
-            return item == "none" and "NO REDSTONE" or string.upper(item)
+            return item == "none" and "No redstone" or string.upper(item)
         end)
     if not side then return end
     local position = net.locate(2) or {}
@@ -1372,7 +1372,7 @@ local function setupPickup()
         hatch = hatch, side = side, misses = 0 }
     device.mode = "pickup"
     saveDevice()
-    ui.message(target, "success", "PICKUP POINT READY",
+    ui.message(target, "success", "Pickup point ready",
         (#found - 1) .. " lockers. Leaving takes the PIN", 2)
 end
 
@@ -1408,7 +1408,7 @@ local function ordersPage(open)
                 end
             end
             ui.clear(target)
-            ui.header(target, open and "DELIVERIES" or "DONE",
+            ui.header(target, open and "Deliveries" or "Done",
                 ui.truncate(#orders .. (open and " open  " or "  ")
                     .. tostring(company and company.name or device.name or ""),
                     width - 3), util.formatClock())
@@ -1472,32 +1472,32 @@ local function setupPage(spec)
     while running and device.mode ~= "pickup" do
         local width = target.getSize()
         ui.clear(target)
-        ui.header(target, "SETUP", ui.truncate(device.pickup
+        ui.header(target, "Setup", ui.truncate(device.pickup
             and ("Pickup point: " .. device.pickup.name) or "No pickup point",
             width - 3), util.formatClock())
         local scene = ui.scene(target)
         if device.pickup then
-            scene:button("start", 2, 5, width - 2, 3, "START PICKUP MODE",
+            scene:button("start", 2, 5, width - 2, 3, "Start pickup mode",
                 { background = ui.theme.accent, foreground = ui.theme.accentInk,
                   shadow = true })
-            scene:button("setup", 2, 10, width - 2, 1, "SET IT UP AGAIN",
+            scene:button("setup", 2, 10, width - 2, 1, "Set it up again",
                 { background = ui.theme.panel })
         else
             ui.wrappedText(target, 2, 5, "This terminal can be a pickup point:"
                 .. " one chest for customers and lockers behind a wall, on one"
                 .. " cable.", width - 2, 4, ui.theme.muted)
-            scene:button("setup", 2, 10, width - 2, 3, "SET UP A PICKUP POINT",
+            scene:button("setup", 2, 10, width - 2, 3, "Set up a pickup point",
                 { background = ui.theme.accent, foreground = ui.theme.accentInk })
         end
         -- FoxyOS 15.1: Beta Updates, on a line of its own.
         local betaOn = util.betaJoined(ROOT)
-        scene:button("beta", 2, 13, width - 2, 1, betaOn and "BETA UPDATES: ON"
-            or "BETA UPDATES", { background = betaOn and ui.theme.success
+        scene:button("beta", 2, 13, width - 2, 1, betaOn and "Beta Updates: on"
+            or "Beta Updates", { background = betaOn and ui.theme.success
                 or ui.theme.panel, foreground = betaOn and colors.black or ui.theme.ink })
         -- The terminal itself: three across on a computer, one under the
         -- other on anything narrower.
-        local controls = { { "link", "LINK COMPANY", ui.theme.panel },
-            { "color", "MAIN COLOUR", ui.theme.panel },
+        local controls = { { "link", "Link company", ui.theme.panel },
+            { "color", "Main colour", ui.theme.panel },
             { "close", "CLOSE", ui.theme.danger } }
         local wide = width >= 40
         local third = math.floor((width - 4) / 3)
@@ -1526,8 +1526,8 @@ local function setupPage(spec)
             ui.pickMainColor(target, ROOT, "Terminal colour")
         elseif action == "beta" then
             ui.betaUpdates(target, ROOT, { kind = "terminal", version = config.version })
-        elseif action == "close" and ui.confirm(target, "CLOSE",
-            "Stop the Delivery Terminal?", "CLOSE", "BACK") then
+        elseif action == "close" and ui.confirm(target, "Close",
+            "Stop the Delivery Terminal?", "Close", "Back") then
             running = false
             return nil
         end
@@ -1572,7 +1572,7 @@ local function updateLoop()
     end
 end
 
-ui.boot(target, "DELIVERY TERMINAL", (ui.osLabel and ui.osLabel(config) or "FoxyOS"))
+ui.boot(target, "Delivery Terminal", (ui.osLabel and ui.osLabel(config) or "FoxyOS"))
 net.autoUpdate(config, "delivery", ROOT, client,
     { force = true, programVersion = PROGRAM_VERSION })
 if not register() then
@@ -1587,7 +1587,7 @@ company = known and known.company or nil
 -- Stopping here would hand the shell to whoever is standing at it.
 if not (device.mode == "pickup" and device.pickup) then
     if not known then
-        ui.message(target, "error", "BANK OFFLINE", "Try again soon", 2)
+        ui.message(target, "error", "Bank offline", "Try again soon", 2)
         ui.clear(target)
         print("Delivery Terminal could not reach the Bank.")
         return

@@ -69,11 +69,11 @@ end, "tab:home", "exit")
 
 local seen = kiosk.run({ file = "event_kiosk.lua", bank = real, script = script,
     device = { last_name = "" }, color = { color = "orange" } })
-assert(kiosk.said(seen, "EVENT CREATED"))
-assert(kiosk.said(seen, "INVITE MAILED").body == "Kit Wolf")
+assert(kiosk.said(seen, "Event created"))
+assert(kiosk.said(seen, "Invite mailed").body == "Kit Wolf")
 assert(kiosk.said(seen, "INVITED").body == "Sam Hare",
     "Sam has no FoxMail address: invited, not mailed")
-assert(kiosk.said(seen, "NOT INVITED").body:find("nobody@foxy.com", 1, true))
+assert(kiosk.said(seen, "Not invited").body:find("nobody@foxy.com", 1, true))
 
 -- What the Bank holds.
 local event
@@ -101,7 +101,7 @@ kiosk.push(script.inputs, "46", "1000")           -- day 46 10:00
 kiosk.push(script.actions, "back", "tab:home", "exit")
 seen = kiosk.run({ file = "event_kiosk.lua", bank = real, script = script,
     device = { last_name = "" }, color = { color = "orange" } })
-assert(kiosk.said(seen, "SALE UPDATED"))
+assert(kiosk.said(seen, "Sale updated"))
 assert(event.plus_day == 46 and event.plus_time == "10:00",
     "members queue from day 46 10:00, before the presale")
 assert(event.presale_day == 47 and event.limit == 3, "and nothing else changed")

@@ -182,7 +182,7 @@ return function(api)
                 if radio then
                     local band = colorOf(radio.color)
                     ui.fill(target, 2, top + 1, width - 2, 1, band)
-                    ui.text(target, 3, top + 1, ui.truncate(radio.name .. "  LIVE", width - 4),
+                    ui.text(target, 3, top + 1, ui.truncate(radio.name .. "  Live", width - 4),
                         ui.inkOn(band), band)
                 end
                 local y = top + 2

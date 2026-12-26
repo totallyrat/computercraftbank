@@ -1734,8 +1734,8 @@ function casino.nextLabel(t)
         return t.game == "roulette" and "SPIN" or t.game == "heads_tails" and "FLIP"
             or t.game == "trivia" and "REVEAL" or "DEAL"
     end
-    if t.phase == "result" then return "NEXT GAME" end
-    local labels = { turns = "DEALER'S TURN", decide = "FLOP", flop = "TURN",
+    if t.phase == "result" then return "Next game" end
+    local labels = { turns = "Dealer's turn", decide = "FLOP", flop = "TURN",
         turn = "RIVER", river = "SHOWDOWN" }
     return t.phase == "playing" and labels[t.step] or nil
 end
@@ -2580,7 +2580,7 @@ end
 local function dashboardLoop()
     ui.serverTabs({
         version = config.version,
-        target = target, title = "CCG SERVER", subtitle = "v" .. PROGRAM_VERSION,
+        target = target, title = "CCG Server", subtitle = "v" .. PROGRAM_VERSION,
         cards = function()
             local open, running_count, players = 0, 0, 0
             for _, lobby in pairs(state.lobbies) do
@@ -2608,8 +2608,8 @@ local function dashboardLoop()
         activity = activity, root = ROOT, colorTitle = "Server colour",
         actions = { { id = "stop", label = "STOP", hint = "Open lobbies are refunded",
             color = colors.red, run = function(terminated)
-                if terminated or ui.confirm(target, "STOP CCG SERVER",
-                    "Open lobbies will be refunded.", "STOP", "BACK") then
+                if terminated or ui.confirm(target, "Stop CCG Server",
+                    "Open lobbies will be refunded.", "Stop", "Back") then
                     for _, lobby in pairs(state.lobbies) do
                         if lobby.status == "lobby" or lobby.status == "running" then
                             pcall(refundLobby, lobby, "CCG Server stopped")
@@ -2633,7 +2633,7 @@ if TEST_MODE then
 end
 
 ui.usePhoneStyle(false)
-ui.boot(target, "CCG SERVER", (ui.osLabel and ui.osLabel(config) or "FoxyOS"))
+ui.boot(target, "CCG Server", (ui.osLabel and ui.osLabel(config) or "FoxyOS"))
 net.openModems()
 
 -- Registering with the Bank once. A CCG Server pays out of the Bank's
@@ -2641,10 +2641,10 @@ net.openModems()
 -- proves this is the operator's own machine rather than anybody's.
 while running and not state.server_token do
     if not bank:discover() then
-        ui.message(target, "error", "BANK OFFLINE",
+        ui.message(target, "error", "Bank offline",
             "Start the Bank Server and check the modem", 2)
     else
-        local code = ui.input(target, "OPERATOR CODE", {
+        local code = ui.input(target, "Operator code", {
             hint = "The same code that installs a Bank Server",
             mode = "number", maxLength = 8,
         })
@@ -2660,7 +2660,7 @@ while running and not state.server_token do
             save()
             logActivity("Registered with the Bank", colors.lime)
         else
-            ui.message(target, "error", "NOT REGISTERED", err, 2)
+            ui.message(target, "error", "Not registered", err, 2)
         end
     end
 end

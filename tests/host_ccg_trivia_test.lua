@@ -589,8 +589,8 @@ console.controls()
 assert(not t.trivia.mode, "turned off")
 steps({ tickStep() })
 console.controls()
-for _, words in ipairs({ "ROULETTE", "BLACKJACK", "COIN", "POKER", "TRIVIA", "BE THE DEALER",
-    "TRIVIA MODE OFF", "Minecraft", "STOP MUSIC", "NEXT SONG", "UNLINK" }) do
+for _, words in ipairs({ "ROULETTE", "BLACKJACK", "COIN", "POKER", "TRIVIA", "Be the dealer",
+    "TRIVIA MODE OFF", "Minecraft", "Stop music", "Next song", "UNLINK" }) do
     assert(display.has(words), "every control, in whole words: " .. words .. "\n" .. display.dump())
 end
 steps({ "dealer" })

@@ -181,7 +181,7 @@ phone.push(script.actions, function(seen)
     return "order:2"
 end, function(seen)
     local frame = phone.last(seen)
-    assert(phone.has(frame, "DELIVERY CODE"))
+    assert(phone.has(frame, "Delivery code"))
     assert(phone.has(frame, courierCode:sub(1, 3) .. " " .. courierCode:sub(4)))
     assert(phone.has(frame, "At North Point"))
     return "back"

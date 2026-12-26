@@ -135,7 +135,7 @@ return function(api)
                     .. " Crafter. Stores are at name.shop: try one.",
                     width - 2, 5, ui.theme.muted)
             else
-                ui.text(target, 2, 10, "RECENTLY", ui.theme.muted)
+                ui.text(target, 2, 10, "Recently", ui.theme.muted)
                 local recent = {}
                 for index = 1, math.min(4, #history) do recent[index] = history[index] end
                 drawList(scene, recent, 11, "again:", "")

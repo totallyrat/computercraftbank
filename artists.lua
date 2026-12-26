@@ -66,7 +66,7 @@ return function(api)
                     .. " plays", ui.theme.ink }
             end
             if #(artist.songs or {}) == 0 then lines[#lines + 1] = { "None yet", ui.theme.muted } end
-            lines[#lines + 1] = { "ON THE RADIO", ui.theme.muted }
+            lines[#lines + 1] = { "On the radio", ui.theme.muted }
             for _, radio in ipairs(artist.radios or {}) do
                 lines[#lines + 1] = { radio.name .. (radio.frequency and ("  " .. string.format(
                     "%d.%d", math.floor(radio.frequency / 10), radio.frequency % 10)) or ""),

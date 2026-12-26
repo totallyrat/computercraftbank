@@ -398,7 +398,7 @@ end
 
 assert(read("You're in, Ana Fox"),
     "reserving a domain says so, by name -- it is the moment the app is for")
-assert(drew("YOUR DOMAIN") and drew("foxden"),
+assert(drew("Your domain") and drew("foxden"),
     "and shows the name on a card")
 
 local mine = bank.request("WEB_MINE", bank.as(ana))

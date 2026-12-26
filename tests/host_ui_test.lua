@@ -246,7 +246,7 @@ local function pinWithEvents(events)
         assert(events[index], "PIN pad requested too many events")
         return table.unpack(events[index])
     end
-    return ui.pin(mockTerminal(26, 20), "ACCOUNT PIN", true)
+    return ui.pin(mockTerminal(26, 20), "Account PIN", true)
 end
 
 assert(pinWithEvents({
@@ -568,7 +568,7 @@ do
             "Status: the cards and the lines") return at["tab:activity"], height - 1 end,
         function() assert(shown("ACTIVITY  2") and shown("Published Fox App"),
             "Activity: what it logged") return at["tab:server"], height - 1 end,
-        function() assert(shown("SAVE") and shown("STOP") and shown("MAIN COLOUR"),
+        function() assert(shown("SAVE") and shown("STOP") and shown("Main colour"),
             "Server: every action, and the colour") return 3, 5 end,
         function() assert(saves == 1, "an action runs") return 30, 5 end,
     }

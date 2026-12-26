@@ -152,10 +152,10 @@ return function(api)
             ticket(2, 5, width - 2, 10, PAPER)
             ui.center(target, 6, ui.truncate(item.title, width - 8), colors.black, PAPER)
             ui.center(target, 7, when(item), colors.gray, PAPER)
-            ui.center(target, 9, "SHOW AT THE DOOR", colors.gray, PAPER)
+            ui.center(target, 9, "Show at the door", colors.gray, PAPER)
             ui.center(target, 11, item.code:sub(1, 3) .. " " .. item.code:sub(4, 6),
                 colors.black, PAPER)
-            ui.center(target, 13, item.used and "CHECKED IN" or ("By "
+            ui.center(target, 13, item.used and "Checked in" or ("By "
                 .. ui.truncate(tostring(item.host_name), width - 10)),
                 item.used and colors.red or colors.gray, PAPER)
             local scene = ui.scene(target)
@@ -239,7 +239,7 @@ return function(api)
             ui.clear(target)
             ui.header(target, "Tickets", ui.truncate(event.title, width - 3),
                 util.formatClock())
-            ui.center(target, 6, "HOW MANY?", ui.theme.muted)
+            ui.center(target, 6, "How many?", ui.theme.muted)
             ui.center(target, 8, tostring(count), ui.theme.ink)
             ui.center(target, 10, (event.price or 0) > 0
                 and (money(event.price * count) .. " to " .. tostring(event.host_name))
@@ -278,7 +278,7 @@ return function(api)
                     ticket(4, slot + 1, width - 6, step, PAPER)
                     pause(0.04)
                 end
-                ui.center(target, slot + 3, "YOU'RE GOING", DEEP, PAPER)
+                ui.center(target, slot + 3, "You're going", DEEP, PAPER)
                 ui.center(target, slot + 4, count .. (count == 1 and " ticket" or " tickets"),
                     colors.gray, PAPER)
                 pause(0.6)
@@ -363,8 +363,8 @@ return function(api)
             local width, height = target.getSize()
             local function draw(top)
                 ticket(2, top, width - 2, 9, PAPER)
-                ui.text(target, 4, top, ui.truncate(event.public and "PUBLIC"
-                    or "PRIVATE", width - 10), DEEP, PAPER)
+                ui.text(target, 4, top, ui.truncate(event.public and "Public"
+                    or "Private", width - 10), DEEP, PAPER)
                 ui.wrappedText(target, 4, top + 1, event.title, width - 10, 2,
                     colors.black, PAPER)
                 ui.text(target, 4, top + 3, ui.truncate(when(event)

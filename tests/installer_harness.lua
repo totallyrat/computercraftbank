@@ -289,7 +289,7 @@ function harness.environment(computer, script, running)
         -- was asked.
         local shown = lines()
         for row, text in ipairs(shown) do
-            if text:find("CANCEL AND DELETE", 1, true) then
+            if text:find("Cancel and delete", 1, true) then
                 outcome.asked = (outcome.asked or 0) + 1
                 if computer.answer == "cancel" then
                     return "mouse_click", 1, text:find("CANCEL", 1, true), row

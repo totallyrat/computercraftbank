@@ -34,7 +34,7 @@ local function request(action, payload, silent)
 end
 
 local function login()
-    local key = ui.input(target, "GOVERNMENT ACCESS", {
+    local key = ui.input(target, "Government access", {
         hint = "Enter the controller security key",
         maxLength = 64,
         mask = "*",
@@ -42,11 +42,11 @@ local function login()
     if not key then return false end
     local result, err = client:request("GOVERNMENT_LOGIN", { key = key })
     if not result then
-        ui.message(target, "error", "ACCESS DENIED", err, 1.3)
+        ui.message(target, "error", "Access denied", err, 1.3)
         return false
     end
     governmentToken = result.government_token
-    ui.message(target, "success", "ACCESS GRANTED", "Controller unlocked", 0.8)
+    ui.message(target, "success", "Access granted", "Controller unlocked", 0.8)
     if type(ui.hasMainColor) == "function" and not ui.hasMainColor(ROOT) then
         ui.pickMainColor(target, ROOT, "Terminal colour")
     end
@@ -57,14 +57,14 @@ local function loginScreen()
     local width, height = target.getSize()
     while running and not governmentToken do
         ui.clear(target)
-        ui.header(target, "ADMIN TERMINAL", "Government administration",
+        ui.header(target, "Admin Terminal", "Government administration",
             util.formatClock())
-        ui.center(target, 6, "RESTRICTED SYSTEM", ui.theme.warning)
+        ui.center(target, 6, "Restricted system", ui.theme.warning)
         ui.center(target, 8, "Every action is logged by the bank", ui.theme.muted)
         local scene = ui.scene(target)
-        scene:button("login", 4, 11, width - 7, 3, "UNLOCK CONTROLLER",
+        scene:button("login", 4, 11, width - 7, 3, "Unlock controller",
             { background = ui.theme.warning, foreground = colors.black, shadow = true })
-        scene:button("exit", 1, height, 6, 1, "EXIT",
+        scene:button("exit", 1, height, 6, 1, "Exit",
             { background = ui.theme.panel })
         local action = scene:wait({ tickRate = 0.5 })
         if action == "login" then login()
@@ -73,30 +73,30 @@ local function loginScreen()
 end
 
 local function openPeriod()
-    local endDay = ui.input(target, "OPEN TAX PERIOD", {
+    local endDay = ui.input(target, "Open tax period", {
         hint = "End day (today " .. util.ingameDay() .. ")",
         mode = "number",
         initial = tostring(util.ingameDay() + 7),
         maxLength = 8,
     })
     if not endDay then return end
-    local personal = ui.input(target, "PERSONAL RATE", {
+    local personal = ui.input(target, "Personal rate", {
         hint = "Percentage, 0-100",
         mode = "number", initial = "10", maxLength = 6,
     })
     if not personal then return end
-    local commercial = ui.input(target, "COMMERCIAL RATE", {
+    local commercial = ui.input(target, "Commercial rate", {
         hint = "Percentage, 0-100",
         mode = "number", initial = "15", maxLength = 6,
     })
     if not commercial then return end
-    local threshold = ui.input(target, "INCOME THRESHOLD", {
+    local threshold = ui.input(target, "Income threshold", {
         hint = "Only qualifying accounts are notified",
         mode = "number", initial = "1500", maxLength = 12,
     })
     if not threshold then return end
-    if not ui.confirm(target, "OPEN PERIOD",
-        "Until day " .. endDay .. " at " .. personal .. "%", "OPEN", "BACK") then
+    if not ui.confirm(target, "Open period",
+        "Until day " .. endDay .. " at " .. personal .. "%", "Open", "Back") then
         return
     end
     local result, err = request("OPEN_TAX_PERIOD", {
@@ -106,33 +106,33 @@ local function openPeriod()
         threshold = tonumber(threshold),
     }, true)
     if result then
-        ui.message(target, "success", "PERIOD OPEN",
+        ui.message(target, "success", "Period open",
             result.period.period_id .. " until day " .. result.period.end_day, 1.1)
-    else ui.message(target, "error", "COULD NOT OPEN", err, 1.1) end
+    else ui.message(target, "error", "Could not open", err, 1.1) end
 end
 
 local function setRates()
-    local personal = ui.input(target, "NEW PERSONAL RATE", {
+    local personal = ui.input(target, "New personal rate", {
         hint = "Percentage, 0-100",
         mode = "number", maxLength = 6,
     })
     if not personal then return end
-    local commercial = ui.input(target, "NEW COMMERCIAL RATE", {
+    local commercial = ui.input(target, "New commercial rate", {
         hint = "Percentage, 0-100",
         mode = "number", maxLength = 6,
     })
     if not commercial then return end
-    if not ui.confirm(target, "CHANGE RATES",
+    if not ui.confirm(target, "Change rates",
         personal .. "% personal / " .. commercial .. "% company",
-        "APPLY", "BACK") then return end
+        "Apply", "Back") then return end
     local result, err = request("SET_TAX_RATES", {
         personal_rate = tonumber(personal),
         commercial_rate = tonumber(commercial),
     }, true)
     if result then
-        ui.message(target, "success", "RATES UPDATED",
+        ui.message(target, "success", "Rates updated",
             result.period.period_id, 0.9)
-    else ui.message(target, "error", "UPDATE FAILED", err, 1.1) end
+    else ui.message(target, "error", "Update failed", err, 1.1) end
 end
 
 local function revenueScreen()
@@ -142,10 +142,10 @@ local function revenueScreen()
     while true do
         local width, height = target.getSize()
         ui.clear(target)
-        ui.header(target, "TAX REVENUE", "All declaration periods",
+        ui.header(target, "Tax revenue", "All declaration periods",
             util.formatClock(blink))
         ui.card(target, 2, 5, width - 2, 3, ui.theme.success)
-        ui.text(target, 4, 5, "TOTAL COLLECTED", ui.theme.muted, ui.theme.panel)
+        ui.text(target, 4, 5, "Total collected", ui.theme.muted, ui.theme.panel)
         ui.text(target, 4, 6, money(result.total_revenue),
             ui.theme.success, ui.theme.panel)
         local pageItems, actualPage, pages = util.page(periods, page, 3)
@@ -161,7 +161,7 @@ local function revenueScreen()
             ui.text(target, 4, y + 1, detail, ui.theme.muted, ui.theme.panel)
         end
         local scene = ui.scene(target)
-        scene:button("back", 1, height, 7, 1, "< BACK",
+        scene:button("back", 1, height, 7, 1, "< Back",
             { background = ui.theme.panel })
         if pages > 1 then
             scene:button("prev", width - 9, height, 4, 1, "<",
@@ -178,38 +178,38 @@ local function revenueScreen()
 end
 
 local function stateDeposit()
-    local recipient = ui.input(target, "STATE DEPOSIT", {
+    local recipient = ui.input(target, "State deposit", {
         hint = "Their Foxy Account name",
         maxLength = 20,
         allowSpace = true,
     })
     if not recipient then return end
-    local amount = ui.input(target, "DEPOSIT AMOUNT", {
+    local amount = ui.input(target, "Deposit amount", {
         hint = recipient,
         mode = "number", maxLength = 14,
     })
     if not amount then return end
-    local reason = ui.input(target, "DEPOSIT REASON", {
+    local reason = ui.input(target, "Deposit reason", {
         hint = "Shown in the citizen's history",
         maxLength = 60,
         allowSpace = true,
     })
     if not reason then return end
-    if not ui.confirm(target, "AUTHORIZE DEPOSIT",
-        money(amount) .. " to " .. recipient, "DEPOSIT", "BACK") then return end
+    if not ui.confirm(target, "Authorize deposit",
+        money(amount) .. " to " .. recipient, "Deposit", "Back") then return end
     local result, err = request("STATE_DEPOSIT", {
         recipient = recipient,
         amount = tonumber(amount),
         reason = reason,
     }, true)
     if result then
-        ui.message(target, "success", "DEPOSIT COMPLETE",
+        ui.message(target, "success", "Deposit complete",
             money(result.amount) .. " to " .. result.account.name, 1)
-    else ui.message(target, "error", "DEPOSIT FAILED", err, 1.1) end
+    else ui.message(target, "error", "Deposit failed", err, 1.1) end
 end
 
 local function auditCompany()
-    local query = ui.input(target, "AUDIT COMPANY", {
+    local query = ui.input(target, "Audit company", {
         hint = "Exact company name or tax ID",
         maxLength = 30,
         allowSpace = true,
@@ -217,27 +217,27 @@ local function auditCompany()
     if not query then return end
     local result, err = request("AUDIT_COMPANY", { query = query }, true)
     if not result then
-        ui.message(target, "error", "NOT FOUND", err, 1)
+        ui.message(target, "error", "Not found", err, 1)
         return
     end
     local company = result.company
     local width, height = target.getSize()
     ui.clear(target)
-    ui.header(target, "COMPANY AUDIT", company.tax_id, util.formatClock())
+    ui.header(target, "Company audit", company.tax_id, util.formatClock())
     ui.card(target, 3, 5, width - 5, 10,
         company.status == "active" and ui.theme.success or ui.theme.danger)
     ui.text(target, 5, 6, company.name, ui.theme.ink, ui.theme.panel)
-    ui.text(target, 5, 8, "OWNER  " .. tostring(result.owner_name),
+    ui.text(target, 5, 8, "Owner  " .. tostring(result.owner_name),
         ui.theme.muted, ui.theme.panel)
-    ui.text(target, 5, 10, "TERMINALS  " .. #company.linked_terminal_ids,
+    ui.text(target, 5, 10, "Terminals  " .. #company.linked_terminal_ids,
         ui.theme.muted, ui.theme.panel)
-    ui.text(target, 5, 12, "QUICK ITEMS  " .. #company.quick_items,
+    ui.text(target, 5, 12, "Quick items  " .. #company.quick_items,
         ui.theme.muted, ui.theme.panel)
-    ui.text(target, 5, 14, "STATUS  " .. string.upper(company.status),
+    ui.text(target, 5, 14, "Status  " .. string.upper(company.status),
         company.status == "active" and ui.theme.success or ui.theme.danger,
         ui.theme.panel)
     local scene = ui.scene(target)
-    scene:button("back", 1, height, 7, 1, "< BACK",
+    scene:button("back", 1, height, 7, 1, "< Back",
         { background = ui.theme.panel })
     scene:wait()
 end
@@ -247,14 +247,14 @@ local function statsScreen()
     if not result then return end
     local width, height = target.getSize()
     ui.clear(target)
-    ui.header(target, "BANK STATISTICS", "Server v" .. result.version,
+    ui.header(target, "Bank statistics", "Server v" .. result.version,
         util.formatClock())
     local values = {
         { "ACCOUNTS", result.accounts, ui.theme.accent },
         { "COMPANIES", result.companies, colors.magenta },
         { "TRANSACTIONS", result.transactions, ui.theme.success },
         { "DECLARATIONS", result.declarations, ui.theme.warning },
-        { "TAX REVENUE", money(result.tax_revenue), ui.theme.success },
+        { "Tax revenue", money(result.tax_revenue), ui.theme.success },
         { "UPTIME", result.uptime .. "s", ui.theme.accent },
     }
     local cardWidth = math.floor((width - 5) / 2)
@@ -269,7 +269,7 @@ local function statsScreen()
             ui.theme.ink, ui.theme.panel, cardWidth - 3)
     end
     local scene = ui.scene(target)
-    scene:button("back", 1, height, 7, 1, "< BACK",
+    scene:button("back", 1, height, 7, 1, "< Back",
         { background = ui.theme.panel })
     scene:wait()
 end
@@ -282,32 +282,32 @@ local function closePeriod()
         if period.status == "open" then open = period break end
     end
     if not open then
-        ui.message(target, "info", "NO OPEN PERIOD", "Nothing to close", 1)
+        ui.message(target, "info", "No open period", "Nothing to close", 1)
         return
     end
-    if not ui.confirm(target, "CLOSE " .. open.period_id,
+    if not ui.confirm(target, "Close " .. open.period_id,
         open.submitted .. "/" .. open.requested .. " declarations filed",
-        "CLOSE", "BACK") then return end
+        "Close", "Back") then return end
     local result, err = request("CLOSE_TAX_PERIOD", {
         period_id = open.period_id,
     }, true)
     if result then
-        ui.message(target, "success", "PERIOD CLOSED", open.period_id, 1)
-    else ui.message(target, "error", "CLOSE FAILED", err, 1.1) end
+        ui.message(target, "success", "Period closed", open.period_id, 1)
+    else ui.message(target, "error", "Close failed", err, 1.1) end
 end
 
 local function systemScreen()
     local width, height = target.getSize()
     ui.clear(target)
-    ui.header(target, "SYSTEM CONTROL", "Tax Controller v" .. config.version,
+    ui.header(target, "System control", "Tax Controller v" .. config.version,
         util.formatClock())
     ui.card(target, 3, 6, width - 5, 7, ui.theme.accent)
-    ui.text(target, 5, 7, "SECURE SESSION ACTIVE", ui.theme.success, ui.theme.panel)
+    ui.text(target, 5, 7, "Secure session active", ui.theme.success, ui.theme.panel)
     ui.text(target, 5, 9, "Protocol " .. config.protocol, ui.theme.muted, ui.theme.panel)
     ui.text(target, 5, 11, "Computer #" .. os.getComputerID(),
         ui.theme.muted, ui.theme.panel)
     local scene = ui.scene(target)
-    scene:button("back", 1, height, 7, 1, "< BACK",
+    scene:button("back", 1, height, 7, 1, "< Back",
         { background = ui.theme.panel })
     scene:wait()
 end
@@ -329,7 +329,7 @@ local function amountPrompt(title, hint)
     if not raw then return nil end
     local amount = tonumber(raw)
     if not amount or amount <= 0 then
-        ui.message(target, "warning", "ENTER AN AMOUNT", nil, 1.2)
+        ui.message(target, "warning", "Enter an amount", nil, 1.2)
         return nil
     end
     return amount
@@ -362,7 +362,7 @@ local function messageThread(card)
             while #messages > 40 do table.remove(messages, 1) end
         end
         ui.clear(target)
-        ui.header(target, "GOVERNMENT MESSAGE", card.name,
+        ui.header(target, "Government message", card.name,
             util.formatClock(blink))
         local row, bottom = 5, height - 6
         local first = math.max(1, #messages - (bottom - row))
@@ -373,14 +373,14 @@ local function messageThread(card)
             local label
             if item.kind == "money_request" then
                 label = "ASKED " .. money(item.amount)
-                    .. (item.status == "paid" and " - PAID" or "")
+                    .. (item.status == "paid" and " - Paid" or "")
             elseif item.kind == "money_sent" then
                 label = item.body or "money"
             else
                 label = item.body or ""
             end
             ui.text(target, 2, row,
-                ui.truncate((mine and "GOV  " or (card.name .. "  ")) .. label,
+                ui.truncate((mine and "Gov  " or (card.name .. "  ")) .. label,
                     width - 3),
                 item.kind == "money_request" and ui.theme.warning
                     or mine and ui.theme.accent or ui.theme.ink)
@@ -391,21 +391,21 @@ local function messageThread(card)
         end
         local scene = ui.scene(target)
         local buttonWidth = math.floor((width - 5) / 3)
-        scene:button("say", 2, height - 4, buttonWidth, 3, "WRITE",
+        scene:button("say", 2, height - 4, buttonWidth, 3, "Write",
             { background = ui.theme.accentDark })
         scene:button("demand", 3 + buttonWidth, height - 4, buttonWidth, 3,
-            "ASK FOR MONEY", { background = ui.theme.warning,
+            "Ask for money", { background = ui.theme.warning,
                 foreground = colors.black })
         scene:button("pay", 4 + buttonWidth * 2, height - 4, buttonWidth, 3,
-            "SEND MONEY", { background = ui.theme.success,
+            "Send money", { background = ui.theme.success,
                 foreground = colors.black })
-        scene:button("back", 1, height, 8, 1, "< BACK",
+        scene:button("back", 1, height, 8, 1, "< Back",
             { background = ui.theme.panel })
         local action = scene:wait({ tickRate = 2 })
         blink = not blink
         if action == "back" or action == "__terminate" then return end
         if action == "say" then
-            local body = ui.input(target, "MESSAGE", {
+            local body = ui.input(target, "Message", {
                 hint = "To " .. card.name, maxLength = 120,
                 allowSpace = true, minLength = 1,
             })
@@ -414,10 +414,10 @@ local function messageThread(card)
                     { account_id = card.account_id, body = body })
             end
         elseif action == "demand" then
-            local amount = amountPrompt("ASK FOR MONEY",
+            local amount = amountPrompt("Ask for money",
                 card.name .. " can settle this in the chat")
             if amount then
-                local reason = reasonPrompt("WHAT FOR")
+                local reason = reasonPrompt("What for")
                 if reason then
                     adminRequest("ADMIN_MESSAGE_DEMAND", {
                         account_id = card.account_id,
@@ -426,9 +426,9 @@ local function messageThread(card)
                 end
             end
         elseif action == "pay" then
-            local amount = amountPrompt("SEND MONEY", "Paid to " .. card.name)
+            local amount = amountPrompt("Send money", "Paid to " .. card.name)
             if amount then
-                local reason = reasonPrompt("WHAT FOR")
+                local reason = reasonPrompt("What for")
                 if reason then
                     adminRequest("ADMIN_MESSAGE_PAY", {
                         account_id = card.account_id,
@@ -443,19 +443,19 @@ end
 -- Banner, full screen or a message, aimed at everyone or at one account.
 local function sendAnnouncement(card)
     local who = card and card.name or "Everyone"
-    local title = ui.input(target, "ANNOUNCEMENT", {
+    local title = ui.input(target, "Announcement", {
         hint = who .. " will see this", maxLength = 36,
         allowSpace = true, minLength = 2,
     })
     if not title then return end
-    local body = ui.input(target, "DETAILS", {
+    local body = ui.input(target, "Details", {
         hint = "The line underneath", maxLength = 120,
         allowSpace = true, minLength = 0,
     })
     if not body then return end
     local width, height = target.getSize()
     ui.clear(target)
-    ui.header(target, "HOW LOUD?", who .. "  -  " .. title, util.formatClock())
+    ui.header(target, "How loud?", who .. "  -  " .. title, util.formatClock())
     local scene = ui.scene(target)
     scene:button("banner", 2, 5, width - 2, 4,
         "BANNER\nDrops in, then goes away",
@@ -467,7 +467,7 @@ local function sendAnnouncement(card)
         scene:button("message", 2, 15, width - 2, 3,
             "TEXT MESSAGE\nThey can answer", { background = colors.purple })
     end
-    scene:button("back", 1, height, 8, 1, "< BACK",
+    scene:button("back", 1, height, 8, 1, "< Back",
         { background = ui.theme.panel })
     local action = scene:wait()
     if action == "message" and card then
@@ -483,7 +483,7 @@ local function sendAnnouncement(card)
         title = title, body = body, mode = action,
         account_id = card and card.account_id or nil,
     }) then
-        ui.message(target, "success", "ANNOUNCED", who .. "  -  " .. title, 1.4)
+        ui.message(target, "success", "Announced", who .. "  -  " .. title, 1.4)
     end
 end
 
@@ -492,22 +492,22 @@ local function accountActions(card)
         local width, height = target.getSize()
         ui.clear(target)
         ui.header(target, card.name,
-            money(card.balance) .. (card.banned and "  BANNED" or ""),
+            money(card.balance) .. (card.banned and "  Banned" or ""),
             util.formatClock())
         if card.approved == false then
-            ui.text(target, 2, 4, "WAITING FOR APPROVAL", ui.theme.warning)
+            ui.text(target, 2, 4, "Waiting for approval", ui.theme.warning)
         end
         if card.tax_demand then
-            ui.text(target, 2, 5, "DEMAND " .. money(card.tax_demand.amount),
+            ui.text(target, 2, 5, "Demand " .. money(card.tax_demand.amount),
                 ui.theme.warning)
         end
         local scene = ui.scene(target)
         local items = {
-            { "credit", "ADD MONEY", ui.theme.success },
-            { "debit", "REMOVE MONEY", ui.theme.warning },
-            { "demand", "TAX DEMAND", ui.theme.accentDark },
+            { "credit", "Add money", ui.theme.success },
+            { "debit", "Remove money", ui.theme.warning },
+            { "demand", "Tax demand", ui.theme.accentDark },
             { "ban", card.banned and "UNBAN" or "BAN", ui.theme.danger },
-            { "notify", "ANNOUNCE TO THEM", colors.magenta },
+            { "notify", "Announce to them", colors.magenta },
             { "thread", "MESSAGES", colors.purple },
         }
         if card.approved == false then
@@ -524,13 +524,13 @@ local function accountActions(card)
                         or colors.white,
                 })
         end
-        scene:button("back", 1, height, 8, 1, "< BACK",
+        scene:button("back", 1, height, 8, 1, "< Back",
             { background = ui.theme.panel })
         local action = scene:wait({ tickRate = 1 })
         if action == "back" or action == "__terminate" then return end
         local updated
         if action == "credit" then
-            local amount = amountPrompt("ADD MONEY", "Credited to " .. card.name)
+            local amount = amountPrompt("Add money", "Credited to " .. card.name)
             if amount then
                 local reason = reasonPrompt("REASON")
                 if reason then
@@ -541,7 +541,7 @@ local function accountActions(card)
                 end
             end
         elseif action == "debit" then
-            local amount = amountPrompt("REMOVE MONEY", "Taken from " .. card.name)
+            local amount = amountPrompt("Remove money", "Taken from " .. card.name)
             if amount then
                 local reason = reasonPrompt("REASON")
                 if reason then
@@ -552,9 +552,9 @@ local function accountActions(card)
                 end
             end
         elseif action == "demand" then
-            local amount = amountPrompt("TAX DEMAND", "They must pay this")
+            local amount = amountPrompt("Tax demand", "They must pay this")
             if amount then
-                local reason = reasonPrompt("WHAT FOR")
+                local reason = reasonPrompt("What for")
                 if reason then
                     updated = adminRequest("ADMIN_TAX_DEMAND", {
                         account_id = card.account_id,
@@ -564,9 +564,9 @@ local function accountActions(card)
             end
         elseif action == "ban" then
             local banning = not card.banned
-            if ui.confirm(target, banning and "BAN ACCOUNT" or "LIFT BAN",
+            if ui.confirm(target, banning and "Ban account" or "Lift ban",
                 (banning and "Ban " or "Unban ") .. card.name .. "?",
-                banning and "BAN" or "UNBAN", "CANCEL") then
+                banning and "Ban" or "Unban", "Cancel") then
                 updated = adminRequest("ADMIN_BAN", {
                     account_id = card.account_id, banned = banning,
                 })
@@ -588,7 +588,7 @@ local function accountBrowser(pendingOnly)
     local query = ""
     if not pendingOnly then
         -- Blank lists everyone; cancelling goes back.
-        query = ui.input(target, "FIND ACCOUNT", {
+        query = ui.input(target, "Find account", {
             hint = "Leave blank to list everyone",
             maxLength = 20, allowSpace = true, minLength = 0,
         })
@@ -603,7 +603,7 @@ local function accountBrowser(pendingOnly)
         local accounts = found.accounts
         local width, height = target.getSize()
         ui.clear(target)
-        ui.header(target, pendingOnly and "PENDING APPROVAL" or "ACCOUNTS",
+        ui.header(target, pendingOnly and "Pending approval" or "Accounts",
             #accounts .. " found", util.formatClock())
         if #accounts == 0 then
             ui.center(target, 9, "Nobody matched", ui.theme.muted)
@@ -624,7 +624,7 @@ local function accountBrowser(pendingOnly)
                   foreground = card.approved == false and colors.black
                     or colors.white })
         end
-        scene:button("back", 1, height, 8, 1, "< BACK",
+        scene:button("back", 1, height, 8, 1, "< Back",
             { background = ui.theme.panel })
         if pages > 1 then
             scene:button("prev", width - 15, height, 4, 1, "<",
@@ -659,7 +659,7 @@ local function myIdScreen()
         local ids = listed.ids or {}
         local width, height = target.getSize()
         ui.clear(target)
-        ui.header(target, "DIGITAL IDS", #ids .. " waiting to be confirmed",
+        ui.header(target, "Digital IDs", #ids .. " waiting to be confirmed",
             util.formatClock())
         if #ids == 0 then
             ui.center(target, 9, "Nobody is waiting", ui.theme.muted)
@@ -674,7 +674,7 @@ local function myIdScreen()
                         .. tostring(id.applied_day), width - 4),
                 { background = ui.theme.panel })
         end
-        scene:button("back", 1, height, 8, 1, "< BACK", { background = ui.theme.panel })
+        scene:button("back", 1, height, 8, 1, "< Back", { background = ui.theme.panel })
         if pages > 1 then
             scene:button("prev", width - 15, height, 4, 1, "<",
                 { background = ui.theme.panel, disabled = page <= 1 })
@@ -689,18 +689,18 @@ local function myIdScreen()
             local accountId = action and action:match("^open:(.+)$")
             for _, id in ipairs(ids) do
                 if id.account_id == accountId then
-                    if ui.confirm(target, "CONFIRM THIS ID?", id.name .. " ("
-                        .. id.account_name .. ") as " .. id.code, "CONFIRM", "REFUSE") then
+                    if ui.confirm(target, "Confirm this ID?", id.name .. " ("
+                        .. id.account_name .. ") as " .. id.code, "Confirm", "Refuse") then
                         if adminRequest("ADMIN_MYID_DECIDE", { account_id = accountId }) then
-                            ui.message(target, "success", "CONFIRMED", id.name, 1)
+                            ui.message(target, "success", "Confirmed", id.name, 1)
                         end
                     else
-                        local reason = ui.input(target, "WHY REFUSE IT?", {
+                        local reason = ui.input(target, "Why refuse it?", {
                             hint = "They are told this", maxLength = 60,
                             allowSpace = true, minLength = 2 })
                         if reason and adminRequest("ADMIN_MYID_DECIDE", {
                             account_id = accountId, approve = false, reason = reason }) then
-                            ui.message(target, "warning", "REFUSED", id.name, 1)
+                            ui.message(target, "warning", "Refused", id.name, 1)
                         end
                     end
                 end
@@ -715,9 +715,9 @@ local function controlsScreen()
         if not settings then return end
         local width, height = target.getSize()
         ui.clear(target)
-        ui.header(target, "CONTROLS", "Government settings", util.formatClock())
+        ui.header(target, "Controls", "Government settings", util.formatClock())
         ui.text(target, 2, 5, "Account approval: "
-            .. (settings.account_approval and "ON" or "OFF"),
+            .. (settings.account_approval and "On" or "Off"),
             settings.account_approval and ui.theme.success or ui.theme.muted)
         ui.text(target, 2, 6, "Waiting: " .. settings.pending_approvals,
             settings.pending_approvals > 0 and ui.theme.warning or ui.theme.muted)
@@ -725,11 +725,11 @@ local function controlsScreen()
         local buttonWidth = math.floor((width - 5) / 2)
         local items = {
             { "toggle", settings.account_approval
-                and "APPROVAL OFF" or "APPROVAL ON", ui.theme.accentDark },
+                and "Approval off" or "Approval on", ui.theme.accentDark },
             { "pending", "PENDING " .. settings.pending_approvals,
                 ui.theme.warning },
-            { "key", "CHANGE KEY", ui.theme.panel },
-            { "back", "< BACK", ui.theme.panel },
+            { "key", "Change key", ui.theme.panel },
+            { "back", "< Back", ui.theme.panel },
         }
         for index, item in ipairs(items) do
             local column = (index - 1) % 2
@@ -749,15 +749,15 @@ local function controlsScreen()
         elseif action == "pending" then
             accountBrowser(true)
         elseif action == "key" then
-            local key = ui.input(target, "NEW GOVERNMENT KEY", {
+            local key = ui.input(target, "New government key", {
                 hint = "At least six characters",
                 maxLength = 40, minLength = 6, allowSpace = true,
             })
-            if key and ui.confirm(target, "CHANGE KEY",
+            if key and ui.confirm(target, "Change key",
                 "Everyone signing in here will need the new key.",
-                "CHANGE", "CANCEL") then
+                "Change", "Cancel") then
                 if adminRequest("ADMIN_SET_KEY", { new_key = key }) then
-                    ui.message(target, "success", "KEY CHANGED",
+                    ui.message(target, "success", "Key changed",
                         "Keep it safe", 1.6)
                 end
             end
@@ -775,7 +775,7 @@ local function messageInbox(spec)
         local threads = loaded.threads
         local width, height = target.getSize()
         ui.clear(target)
-        ui.header(target, "GOVERNMENT MESSAGES", #threads .. " threads",
+        ui.header(target, "Government messages", #threads .. " threads",
             util.formatClock())
         local scene = ui.scene(target)
         local per = math.max(1, math.floor((ui.contentBottom(target) - 3) / 3))
@@ -829,23 +829,23 @@ local function dashboard()
     local stats = request("GOVERNMENT_STATS")
     if not stats then return end
     local ACTIONS = {
-        open = { "OPEN PERIOD", "Start a tax period", function() openPeriod() end, true },
-        rates = { "SET RATES", "Tax rates by kind", function() setRates() end, true },
-        close = { "CLOSE PERIOD", "Collect and close", function() closePeriod() end, true },
-        deposit = { "STATE DEPOSIT", "Move state money", function() stateDeposit() end, true },
+        open = { "Open period", "Start a tax period", function() openPeriod() end, true },
+        rates = { "Set rates", "Tax rates by kind", function() setRates() end, true },
+        close = { "Close period", "Collect and close", function() closePeriod() end, true },
+        deposit = { "State deposit", "Move state money", function() stateDeposit() end, true },
         revenue = { "REVENUE", "What came in", function() revenueScreen() end },
-        audit = { "AUDIT CO.", "One company's books", function() auditCompany() end },
-        accounts = { "FIND ACCOUNT", "Search every account", function() accountBrowser(false) end },
+        audit = { "Audit company", "One company's books", function() auditCompany() end },
+        accounts = { "Find account", "Search every account", function() accountBrowser(false) end },
         pending = { "PENDING", "Waiting for approval", function() accountBrowser(true) end },
         announce = { "ANNOUNCE", "To every Pocket", function() announceScreen() end },
         controls = { "CONTROLS", "Approval and the key", function() controlsScreen() end },
-        stats = { "BANK STATS", "Totals across the bank", function() statsScreen() end },
+        stats = { "Bank stats", "Totals across the bank", function() statsScreen() end },
         system = { "SYSTEM", "This terminal", function() systemScreen() end },
-        myid = { "DIGITAL IDS", "Confirm or refuse", function() myIdScreen() end },
-        color = { "MAIN COLOUR", "How this terminal looks",
+        myid = { "Digital IDs", "Confirm or refuse", function() myIdScreen() end },
+        color = { "Main colour", "How this terminal looks",
             function() ui.pickMainColor(target, ROOT, "Terminal colour") end },
         -- FoxyOS 15.1.
-        beta = { "BETA UPDATES", "Get what is next first",
+        beta = { "Beta Updates", "Get what is next first",
             function() ui.betaUpdates(target, ROOT, { kind = "terminal",
                 version = config.version }) end },
         lock = { "LOCK", "Sign the key out", function() governmentToken = nil end },
@@ -870,7 +870,7 @@ local function dashboard()
                 local top = 5
                 if withRevenue then
                     ui.card(target, 2, 5, width - 2, 3, ui.theme.success)
-                    ui.text(target, 4, 5, "TAX REVENUE", ui.theme.muted, ui.theme.panel)
+                    ui.text(target, 4, 5, "Tax revenue", ui.theme.muted, ui.theme.panel)
                     ui.text(target, 4, 6, money(stats.tax_revenue), ui.theme.success,
                         ui.theme.panel)
                     ui.text(target, width - 13, 6, stats.accounts .. " citizens",
@@ -932,13 +932,13 @@ local function dashboard()
     })
 end
 
-ui.boot(target, "ADMIN TERMINAL", (ui.osLabel and ui.osLabel(config) or "FoxyOS"))
+ui.boot(target, "Admin Terminal", (ui.osLabel and ui.osLabel(config) or "FoxyOS"))
 -- Check for a new release at every restart, straight from the public
 -- manifest. The Bank Server no longer has to hold a copy for us.
 net.autoUpdate(config, "admin", ROOT, client,
     { force = true, programVersion = PROGRAM_VERSION })
 if not client:discover() then
-    ui.message(target, "error", "BANK OFFLINE", "Check the modem", 1.4)
+    ui.message(target, "error", "Bank offline", "Check the modem", 1.4)
 end
 
 while running do

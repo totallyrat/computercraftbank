@@ -461,7 +461,7 @@ return function(api)
             local scene = ui.scene(target)
             ui.card(target, 2, 5, width - 2, 5, colors.lime)
             if site then
-                ui.text(target, 4, 5, "YOUR ADDRESS", ui.theme.muted, ui.theme.panel)
+                ui.text(target, 4, 5, "Your address", ui.theme.muted, ui.theme.panel)
                 ui.text(target, 4, 6, ui.truncate(site.domain, width - 6), ui.theme.ink,
                     ui.theme.panel)
                 ui.wrappedText(target, 4, 8, "Type it into Internet.", width - 6, 2,
@@ -940,14 +940,14 @@ return function(api)
             title("WELCOME", ACCENT)
             ui.center(screen, compact and 4 or 5, ui.truncate(desk.name,
                 math.max(1, width - 2)), white, dark)
-            ui.center(screen, compact and 6 or 7, compact and "READY"
-                or "READY WHEN YOU ARE", colors.lightGray, dark)
+            ui.center(screen, compact and 6 or 7, compact and "Ready"
+                or "Ready when you are", colors.lightGray, dark)
             local pulse = math.max(2, math.min(width - 2, 2 + frame % math.max(2, width - 3)))
             ui.fill(screen, math.floor((width - pulse) / 2) + 1,
                 math.min(height, compact and 8 or 9), pulse, 1, ACCENT)
         elseif mode == "cart" then
             title(data.kind == "subscription" and string.upper("Paid "
-                .. every(data.every_days)) or "YOUR ORDER", ACCENT)
+                .. every(data.every_days)) or "Your order", ACCENT)
             local items = data.items or {}
             local rows = math.max(1, height - 5)
             local row = 3
@@ -962,18 +962,18 @@ return function(api)
             end
             local total = money(data.total or 0)
             ui.fill(screen, 1, height - 1, width, 2, colors.gray)
-            ui.text(screen, 2, height, "TOTAL", white, colors.gray)
+            ui.text(screen, 2, height, "Total", white, colors.gray)
             ui.text(screen, math.max(2, width - #total), height, total,
                 colors.lime, colors.gray)
         elseif mode == "nearby" then
-            title("FOXY PAY", ACCENT)
+            title("Foxy Pay", ACCENT)
             ui.center(screen, 4, money(data.amount or 0), white, dark)
             ui.center(screen, compact and 6 or 7, data.name
                 and ui.truncate(data.name, width - 2) or "Looking", ACCENT, dark)
-            ui.center(screen, compact and 8 or 9, "CHECK YOUR POCKET"
+            ui.center(screen, compact and 8 or 9, "Check your Pocket"
                 .. string.rep(".", frame % 4), colors.lightGray, dark)
         elseif mode == "code" then
-            title("PAY WITH YOUR BANK", ACCENT)
+            title("Pay with your bank", ACCENT)
             ui.center(screen, 3, money(data.amount or 0)
                 .. (data.kind == "subscription" and string.upper(per(data.every_days))
                     or ""), white, dark)
@@ -985,17 +985,17 @@ return function(api)
         elseif mode == "paid" then
             ui.fill(screen, 1, 1, width, height, colors.lime)
             ui.center(screen, math.max(2, math.floor(height / 2) - 1),
-                data.kind == "subscription" and "ACTIVE" or "PAID", dark, colors.lime)
+                data.kind == "subscription" and "Active" or "Paid", dark, colors.lime)
             ui.center(screen, math.max(3, math.floor(height / 2) + 1),
                 money(data.amount or 0), dark, colors.lime)
             if height >= 8 then
-                ui.center(screen, height - 1, ui.truncate("THANK YOU"
+                ui.center(screen, height - 1, ui.truncate("Thank you"
                     .. (data.payer and (", " .. data.payer) or ""), width - 2),
                     dark, colors.lime)
             end
         else
-            title("NOT CHARGED", colors.red)
-            ui.center(screen, math.max(3, math.floor(height / 2)), "NOTHING PAID",
+            title("Not charged", colors.red)
+            ui.center(screen, math.max(3, math.floor(height / 2)), "Nothing paid",
                 white, dark)
         end
     end
@@ -1027,8 +1027,8 @@ return function(api)
         local width, height = target.getSize()
         for step = 1, 4 do
             ui.clear(target, colors.lime)
-            ui.center(target, math.floor(height / 2) - 1, step % 2 == 1 and "PAID"
-                or "PAID!", colors.black, colors.lime)
+            ui.center(target, math.floor(height / 2) - 1, step % 2 == 1 and "Paid"
+                or "Paid!", colors.black, colors.lime)
             ui.center(target, math.floor(height / 2) + 1, money(amount),
                 colors.black, colors.lime)
             ui.center(target, math.floor(height / 2) + 3, ui.truncate(payer
@@ -1065,7 +1065,7 @@ return function(api)
                 or offer.status == "claimed"
             ui.clear(target)
             ui.header(target, "Foxy Pay", money(amount), util.formatClock())
-            ui.center(target, 6, offer.portable and "SENT TO" or "OFFERED TO",
+            ui.center(target, 6, offer.portable and "Sent to" or "Offered to",
                 ui.theme.muted)
             ui.center(target, 8, ui.truncate(offer.target_name
                 or (offer.status == "nobody_nearby" and "Nobody nearby" or "Looking"),
@@ -1122,7 +1122,7 @@ return function(api)
             ui.clear(target)
             ui.header(target, "Pay code", money(created.amount), util.formatClock())
             ui.fill(target, 3, 6, width - 4, 5, colors.white)
-            ui.center(target, 7, "TYPE IN YOUR BANK", colors.gray, colors.white)
+            ui.center(target, 7, "Type in your bank", colors.gray, colors.white)
             ui.center(target, 9, created.code:sub(1, 3) .. " " .. created.code:sub(4, 6),
                 colors.black, colors.white)
             ui.center(target, 12, left, ui.theme.muted)
@@ -1207,11 +1207,11 @@ return function(api)
             ui.clear(target)
             ui.header(target, "Find customer", desk.name, util.formatClock())
             if offer.status == "claimed" then
-                ui.center(target, 7, "READY", ui.theme.success)
+                ui.center(target, 7, "Ready", ui.theme.success)
             elseif offer.target_name then
-                ui.center(target, 7, "ASKING" .. string.rep(".", frame % 4), ui.theme.accent)
+                ui.center(target, 7, "Asking" .. string.rep(".", frame % 4), ui.theme.accent)
             else
-                ui.center(target, 7, "NOBODY NEARBY", colors.orange)
+                ui.center(target, 7, "Nobody nearby", colors.orange)
             end
             ui.center(target, 9, ui.truncate(offer.target_name or "Ask them to come closer",
                 width - 2), ui.theme.ink)
@@ -1391,7 +1391,7 @@ return function(api)
             ui.clear(target)
             ui.header(target, ui.truncate(desk.name, width - 9), desk.customer
                 and ("For " .. tostring(desk.customer.target_name))
-                or tillMode and "TILL MODE"
+                or tillMode and "Till Mode"
                 or ("Till  " .. #desk.screens .. " screens"), util.formatClock())
             local scene = ui.scene(target)
             if tillMode then
@@ -1407,7 +1407,7 @@ return function(api)
                 ui.fill(target, 1, 4, receiptWidth + 1, bottom - 3, ui.theme.panel)
                 ui.text(target, 2, 4, desk.customer and ui.truncate(
                     tostring(desk.customer.target_name), receiptWidth - 1)
-                    or "RECEIPT", desk.customer and colors.lime or ui.theme.muted,
+                    or "Receipt", desk.customer and colors.lime or ui.theme.muted,
                     ui.theme.panel)
                 local rows = bottom - 11
                 local first = math.max(1, #items - rows + 1)
@@ -1426,7 +1426,7 @@ return function(api)
                     ui.text(target, 2, 6, "Tap a product", ui.theme.muted, ui.theme.panel)
                 end
                 ui.text(target, 2, bottom - 4, kind == "subscription"
-                    and string.upper(per(days)):gsub("^/", "PER ") or "TOTAL",
+                    and string.upper(per(days)):gsub("^/", "Per ") or "Total",
                     ui.theme.muted, ui.theme.panel)
                 local totalText = money(total)
                 ui.text(target, receiptWidth - #totalText + 1, bottom - 4, totalText,
@@ -1640,9 +1640,9 @@ return function(api)
                         { background = ui.theme.panel })
                 end
                 local half = math.floor((width - 3) / 2)
-                scene:button("pay", 2, bottom + 1, half, 2, "PAY OUT", { background = ACCENT,
+                scene:button("pay", 2, bottom + 1, half, 2, "Pay out", { background = ACCENT,
                     foreground = colors.black })
-                scene:button("add", 3 + half, bottom + 1, width - 3 - half, 2, "PUT IN",
+                scene:button("add", 3 + half, bottom + 1, width - 3 - half, 2, "Put in",
                     { background = ui.theme.panel })
             else
                 ui.wrappedText(target, 2, 5, tostring(err or "The Bank is not answering"),
@@ -1835,7 +1835,7 @@ return function(api)
             ui.card(target, 2, 9, width - 2, 5, pickup and colors.purple
                 or ACCENT)
             if pickup then
-                ui.text(target, 4, 9, "DELIVERY CODE", ui.theme.muted,
+                ui.text(target, 4, 9, "Delivery code", ui.theme.muted,
                     ui.theme.panel)
                 ui.text(target, 4, 10, tostring(order.delivery_code or "?")
                     :gsub("^(%d%d%d)", "%1 "), ui.theme.ink, ui.theme.panel)

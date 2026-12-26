@@ -124,7 +124,7 @@ end, function(seen)
     assert(phone.has(phone.last(seen), "For Kit Wolf"), "the till is ringing up for Kit")
     return "product:1"
 end, "charge", function(seen)
-    assert(phone.has(phone.last(seen), "SENT TO"), "the basket went to Kit's Pocket")
+    assert(phone.has(phone.last(seen), "Sent to"), "the basket went to Kit's Pocket")
     bank.request("FOXY_PAY_CONFIRM", bank.as(kit, { offer_id = lastOffer().offer_id,
         pin = "5678" }))
     return "__tick"
@@ -144,7 +144,7 @@ assert(lastOffer().status == "cancelled", "leaving the till let Kit go")
 
 script = phone.script()
 phone.push(script.actions, "product:1", "charge", "pick:2", function(seen)
-    assert(phone.has(phone.last(seen), "TYPE IN YOUR BANK"), "the code, to type in")
+    assert(phone.has(phone.last(seen), "Type in your bank"), "the code, to type in")
     return "cancel"
 end, function(seen)
     assert(phone.said(seen, "Cancelled").body == "Nothing was charged")
@@ -183,7 +183,7 @@ phone.push(script.actions, function(seen)
     assert(shown("WELCOME"), "the customer screen says hello")
     return "product:1"
 end, function()
-    assert(shown("YOUR ORDER"), "and shows the order as it is rung up")
+    assert(shown("Your order"), "and shows the order as it is rung up")
     return "less:1"
 end, "tools", "pick:3", function(seen)
     assert(phone.said(seen, "1 customer screens"), "the screen, found")
@@ -215,7 +215,7 @@ phone.push(script.actions, function(seen)
     assert(phone.said(seen, "Till mode").body:find("Pocket Desktop", 1, true),
         "it needs the Pocket Desktop")
     local frame = phone.last(seen)
-    assert(phone.has(frame, "Pocket Desktop") and not phone.has(frame, "TILL MODE"),
+    assert(phone.has(frame, "Pocket Desktop") and not phone.has(frame, "Till Mode"),
         "the Till mode tab says so too")
     return "home"
 end)
@@ -224,12 +224,12 @@ assert(#kiosk == 0 and #pins == 0)
 script = phone.script()
 phone.push(script.actions, function(seen)
     local frame = phone.last(seen)
-    assert(phone.has(frame, "TILL MODE") and phone.has(frame, "Exit"),
+    assert(phone.has(frame, "Till Mode") and phone.has(frame, "Exit"),
         "Till mode opens straight onto the till")
     assert(not phone.has(frame, "Products"), "with no tabs to wander off through")
     return "product:1"
 end, "exit", function(seen)
-    assert(phone.has(phone.last(seen), "TILL MODE"), "a wrong PIN stays")
+    assert(phone.has(phone.last(seen), "Till Mode"), "a wrong PIN stays")
     return "__terminate"
 end, "__tick", "exit", function(seen)
     -- Out, onto the Till mode tab: the way back in.
@@ -249,7 +249,7 @@ assert(table.concat({ tostring(kiosk[1]), tostring(kiosk[2]), tostring(kiosk[3])
 -- From a company's Sell tab, More has Till mode first.
 script = phone.script()
 phone.push(script.actions, "company:1", "tools", "pick:1", function(seen)
-    assert(phone.has(phone.last(seen), "TILL MODE"))
+    assert(phone.has(phone.last(seen), "Till Mode"))
     return "exit"
 end, "tab:products", "home", "home")
 phone.push(script.pins, true)
@@ -285,7 +285,7 @@ end, "pick:4", "pick:4", "tab:sell", "cat:subs", function(seen)
     assert(phone.has(phone.last(seen), "/10d"), "the tile says how often")
     return "product:2"
 end, "charge", "pick:2", function(seen)
-    assert(phone.has(phone.last(seen), "TYPE IN YOUR BANK"))
+    assert(phone.has(phone.last(seen), "Type in your bank"))
     return "cancel"
 end, "home", "home")
 phone.push(script.inputs, "Wine Club", "40")

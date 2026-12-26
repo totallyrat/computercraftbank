@@ -679,7 +679,7 @@ local function fullRun(WIDTH, HEIGHT)
     local onSale, mine = false, {}
     for _, label in ipairs(seen.labels) do
         if label:find("$3  was $6", 1, true) then onSale = true end
-        if label:find("HERE: TAP TO TAKE", 1, true) then mine.here = true end
+        if label:find("Here: tap to take", 1, true) then mine.here = true end
         if label:find("ON ITS WAY", 1, true) then mine.coming = true end
     end
     assert(onSale, "the Store shows the sale price, and what it was")
@@ -687,7 +687,7 @@ local function fullRun(WIDTH, HEIGHT)
     -- FoxyOS 15.1: Beta Updates, on the Setup tab.
     local betaShown = false
     for _, label in ipairs(seen.labels) do
-        if label == "BETA UPDATES" then betaShown = true end
+        if label == "Beta Updates" then betaShown = true end
     end
     assert(betaShown, "the terminal can sign up to betas from Setup")
 
@@ -703,21 +703,21 @@ local function fullRun(WIDTH, HEIGHT)
 
     -- The pickup point, as the Bank saw it.
     assert(contains(seen.requests, "PICKUP_REGISTER"))
-    assert(contains(shown, "NOT HERE"), "a code before the parcel arrives")
-    assert(contains(shown, "WRONG PIN"))
+    assert(contains(shown, "Not here"), "a code before the parcel arrives")
+    assert(contains(shown, "Wrong PIN"))
     assert(contains(shown, "DELIVERED"), "the courier stocked it with a code")
-    assert(contains(shown, "TAKE YOUR PARCEL"))
+    assert(contains(shown, "Take your parcel"))
     assert(contains(shown, "RESTOCKED"))
     assert(seen.idleUpdates == 1, "an idle counter checks for an update, and"
         .. " one somebody is using does not: " .. seen.idleUpdates)
-    assert(contains(shown, "TAKE YOUR ITEMS"), "a Store sale")
-    assert(contains(shown, "ASK A MEMBER OF STAFF"), "and a short one")
-    assert(contains(shown, "SOLD OUT"), "and one sold out under the customer")
-    assert(contains(shown, "STAFF LOCKED"), "five wrong PINs lock staff out")
-    assert(contains(shown, "NOT THE OWNER"),
+    assert(contains(shown, "Take your items"), "a Store sale")
+    assert(contains(shown, "Ask a member of staff"), "and a short one")
+    assert(contains(shown, "Sold out"), "and one sold out under the customer")
+    assert(contains(shown, "Staff locked"), "five wrong PINs lock staff out")
+    assert(contains(shown, "Not the owner"),
         "a customer's own Foxy account is not the way in")
-    assert(contains(shown, "PIN CHANGED"))
-    assert(contains(shown, "PICKUP PAUSED"), "an error pauses Pickup mode")
+    assert(contains(shown, "PIN changed"))
+    assert(contains(shown, "Pickup paused"), "an error pauses Pickup mode")
     assert(table.concat(outputs, ",") == "back=true,back=false,"
         .. "back=true,back=false,back=true,back=false,back=true,back=false,"
         .. "back=true,back=false",
@@ -767,7 +767,7 @@ local script = {
 local seen = runTerminal(bank, files, 26, 20, script, true)
 assert(seen.lockedAtFirstRequest,
     "locked before the first network wait, not once the screen is up")
-assert(contains(titles(seen), "NOT HERE"), "the customer is told, not dropped")
+assert(contains(titles(seen), "Not here"), "the customer is told, not dropped")
 assert(files[DEVICE].terminal_id == device.terminal_id,
     "and the terminal kept its identity")
 
@@ -871,8 +871,8 @@ push(script.inputs, "Never came back to us")
 push(script.actions, "__terminate")
 local seen = runTerminal(bank, files, 26, 20, script)
 assert(contains(titles(seen), "REFUNDED") and contains(titles(seen), "DECLINED"))
-assert(contains(seen.labels, "CANCEL + REFUND") and contains(seen.labels,
-    "REFUND RETURN") and contains(seen.labels, "DECLINE"))
+assert(contains(seen.labels, "Cancel + refund") and contains(seen.labels,
+    "Refund return") and contains(seen.labels, "DECLINE"))
 assert(orders[soldOut].note == "Sold out", "the store's reason reaches the buyer")
 assert(orders[neverSent].return_request.status == "declined"
     and orders[neverSent].return_request.answer == "Never came back to us")

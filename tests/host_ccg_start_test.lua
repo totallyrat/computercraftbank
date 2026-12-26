@@ -92,18 +92,18 @@ end
 
 local steps = {}
 screen.push(steps, "done", pin("1234", "1234"), pin("1234"), function(state)
-    assert(state.display.has("PAIR A POCKET"),
+    assert(state.display.has("Pair a Pocket"),
         "straight into Home Mode, behind the new PIN, with a code to pair\n"
         .. state.display.dump())
     local width, height = state.display.getSize()
     return { raw = { "monitor_touch", "top", width - 5, height } }
 end, function(state)
-    assert(state.display.has("HOME MODE") and state.display.has("CLOSE"),
+    assert(state.display.has("Home mode") and state.display.has("CLOSE"),
         "closing Home Mode leaves its menu\n" .. state.display.dump())
     assert(not state.display.has("BET PLAY"), "Bet Play is the CCG Casino's now")
     return "home"
 end, pin("1234"), function(state)
-    assert(state.display.has("PAIR A POCKET"), "Home Mode again, behind the PIN")
+    assert(state.display.has("Pair a Pocket"), "Home Mode again, behind the PIN")
     local width, height = state.display.getSize()
     return { raw = { "monitor_touch", "top", width - 5, height } }
 end, "close")
@@ -119,7 +119,7 @@ assert(#run.requests == 0, "and it asked no server for anything")
 
 steps = {}
 screen.push(steps, pin("1234"), function(state)
-    assert(state.display.has("PAIR A POCKET"), state.display.dump())
+    assert(state.display.has("Pair a Pocket"), state.display.dump())
     local width, height = state.display.getSize()
     return { raw = { "monitor_touch", "top", width - 5, height } }
 end, "close")

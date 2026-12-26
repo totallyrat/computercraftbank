@@ -677,6 +677,76 @@ function ui.empty(target, top, bottom, title, body)
     end
 end
 
+-- Something that takes over the screen and wants an answer: a call, a
+-- payment, a gate. FoxyOS 19: one look for all of them. The top is spec.color
+-- with spec.big (an amount) or spec.name (a person) on it, and rings going
+-- out from it while spec.frame counts; under it spec.kicker, spec.title and
+-- spec.body; at the bottom spec.yes and spec.no, each { id, label, color }.
+-- Returns the scene to wait on.
+function ui.callout(target, spec)
+    target = surface(target)
+    local width, height = target.getSize()
+    local color = spec.color or ui.theme.accent
+    local ink = ui.inkOn(color)
+    ui.clear(target)
+    local band = math.max(5, math.floor(height * 0.4))
+    ui.fill(target, 1, 1, width, band, color)
+    local middle = math.floor((band + 1) / 2)
+    local half = 0
+    if spec.big and ui.bigWidth(spec.big, 2) <= width - 4 and band >= 7 then
+        half = math.ceil(ui.bigWidth(spec.big, 2) / 2)
+        ui.big(target, math.floor((width - ui.bigWidth(spec.big, 2)) / 2) + 1, middle - 1,
+            spec.big, ink, 2)
+    elseif spec.big then
+        half = math.ceil(ui.bigWidth(spec.big) / 2)
+        ui.big(target, math.floor((width - ui.bigWidth(spec.big)) / 2) + 1, middle, spec.big, ink)
+    elseif spec.name then
+        half = 4
+        ui.portrait(target, math.floor((width - 8) / 2) + 1, math.max(1, middle - 1), spec.name,
+            color == ui.avatarColor(spec.name) and colors.white or nil)
+    end
+    if spec.frame then
+        local faint = ui.lipOf(color)
+        local out = half + 1 + spec.frame % 3
+        local centre = math.floor(width / 2)
+        for ring = out, out + 3, 3 do
+            if centre - ring >= 1 then
+                ui.text(target, centre - ring, middle, "(", ring == out and ink or faint)
+                ui.text(target, centre + ring + 1, middle, ")", ring == out and ink or faint)
+            end
+        end
+    end
+    local y = band + 2
+    if spec.kicker then
+        ui.center(target, y, ui.truncate(spec.kicker, width - 2), ui.theme.muted)
+        y = y + 1
+    end
+    for index, line in ipairs(ui.wrap(tostring(spec.title or ""), width - 4)) do
+        if index > 2 then break end
+        ui.center(target, y, line, ui.theme.ink)
+        y = y + 1
+    end
+    local buttons = (spec.yes and 3 or 0) + (spec.no and 2 or 0)
+    for index, line in ipairs(ui.wrap(tostring(spec.body or ""), math.min(width - 4, 44))) do
+        if y + index > height - buttons then break end
+        ui.center(target, y + index, line, ui.theme.muted)
+    end
+    local scene = ui.scene(target)
+    local wide = math.min(width - 2, 40)
+    local x = math.floor((width - wide) / 2) + 1
+    if spec.yes then
+        scene:button(spec.yes[1], x, height - (spec.no and 4 or 2), wide, 2, spec.yes[2],
+            { background = spec.yes[3] or ui.theme.success, foreground = ui.inkOn(spec.yes[3]
+                or ui.theme.success) })
+    end
+    if spec.no then
+        scene:button(spec.no[1], x, height - 1, wide, 2, spec.no[2],
+            { background = spec.no[3] or ui.theme.panel, foreground = spec.no[3]
+                and ui.inkOn(spec.no[3]) or ui.theme.ink })
+    end
+    return scene
+end
+
 -- The one thing a page is for making more of -- a chat, a friend -- at the
 -- right of its title.
 function Scene:action(id, label, options)
@@ -1624,7 +1694,7 @@ function ui.moreMenu(target, spec)
             query == "" and ui.theme.muted or ui.theme.ink, ui.theme.panel)
         scene:hotspot("search", 2, 5, width - 2, 1)
         ui.text(target, 2, 7, query:match("%S")
-            and (#list == 0 and "NOTHING MATCHES" or "RESULTS") or "SUGGESTED",
+            and (#list == 0 and "Nothing matches" or "Results") or "Suggested",
             ui.theme.muted)
         local rows = height >= 16 and 2 or 1
         local top, bottom = 8, ui.contentBottom(target)
@@ -1750,7 +1820,7 @@ function ui.betaUpdates(target, root, spec)
         local joined = util.betaJoined(root)
         local onBeta = util.isBetaVersion(spec.version)
         ui.clear(target)
-        ui.header(target, "BETA UPDATES", joined and "Signed up" or "Not signed up",
+        ui.header(target, "Beta Updates", joined and "Signed up" or "Not signed up",
             util.formatClock())
         local y = 4
         y = y + ui.wrappedText(target, 2, y, joined
@@ -1770,22 +1840,22 @@ function ui.betaUpdates(target, root, spec)
         local scene = ui.scene(target)
         local half = math.floor((width - 3) / 2)
         scene:button(joined and "leave" or "join", 2, height - 2, half, 2,
-            joined and "LEAVE" or "SIGN UP", { background = joined
+            joined and "Leave" or "Sign up", { background = joined
                 and ui.theme.danger or ui.theme.success,
                 foreground = joined and ui.inkOn(ui.theme.danger) or colors.black })
-        scene:button("back", 3 + half, height - 2, width - 3 - half, 2, "BACK",
+        scene:button("back", 3 + half, height - 2, width - 3 - half, 2, "Back",
             { background = ui.theme.panel })
         local action = scene:wait()
         if action == "back" or action == "__terminate" then return end
-        if action == "join" and ui.confirm(target, "SIGN UP?", "This " .. kind
-            .. " will install betas by itself. Leave any time.", "SIGN UP", "BACK") then
+        if action == "join" and ui.confirm(target, "Sign up?", "This " .. kind
+            .. " will install betas by itself. Leave any time.", "Sign up", "Back") then
             util.setBetaJoined(root, true)
-            ui.message(target, "success", "SIGNED UP", "Betas install here by themselves", 1.4)
-        elseif action == "leave" and ui.confirm(target, "LEAVE?", onBeta
+            ui.message(target, "success", "Signed up", "Betas install here by themselves", 1.4)
+        elseif action == "leave" and ui.confirm(target, "Leave?", onBeta
             and "It keeps this beta until the full release comes out."
-            or "No more betas here.", "LEAVE", "STAY") then
+            or "No more betas here.", "Leave", "Stay") then
             util.setBetaJoined(root, false)
-            ui.message(target, "success", "LEFT BETA UPDATES", onBeta
+            ui.message(target, "success", "Left Beta Updates", onBeta
                 and "The full release replaces this beta" or nil, 1.4)
         end
     end
@@ -1809,7 +1879,7 @@ function ui.serverTabs(spec)
     local function actionList()
         local list = type(spec.actions) == "function" and spec.actions() or spec.actions or {}
         if spec.root then
-            list[#list + 1] = { id = "__color", label = "MAIN COLOUR",
+            list[#list + 1] = { id = "__color", label = "Main colour",
                 hint = "How this server looks", color = ui.theme.accent,
                 run = function() ui.pickMainColor(target, spec.root,
                     spec.colorTitle or "Server colour") end }
@@ -1817,8 +1887,8 @@ function ui.serverTabs(spec)
         local betaRoot = spec.betaRoot or spec.root
         if betaRoot and spec.beta ~= false then
             local joined = util.betaJoined(betaRoot)
-            list[#list + 1] = { id = "__beta", label = joined and "BETA: ON"
-                or "BETA UPDATES", hint = "Get what is next first",
+            list[#list + 1] = { id = "__beta", label = joined and "Beta: on"
+                or "Beta Updates", hint = "Get what is next first",
                 color = joined and ui.theme.success or ui.theme.panel,
                 run = function() ui.betaUpdates(target, betaRoot, { kind = "server",
                     version = spec.version, warning = spec.betaWarning }) end }
@@ -1896,7 +1966,7 @@ function ui.serverTabs(spec)
     local activity = page(function()
         local width = target.getSize()
         local list = spec.activity or {}
-        ui.text(target, 2, 4, "ACTIVITY  " .. #list, ui.theme.muted)
+        ui.text(target, 2, 4, "Activity  " .. #list, ui.theme.muted)
         for index = 1, math.min(#list, ui.contentBottom(target) - 4) do
             local item = list[index]
             ui.text(target, 2, 4 + index, ui.truncate(tostring(item.time) .. "  "
@@ -1950,35 +2020,26 @@ function ui.pickMainColor(target, root, title)
         ui.header(target, title or "Main colour", "How this device looks")
         local scene = ui.scene(target)
         local columns = width >= 40 and 4 or 2
-        local gap = 1
-        local cellWidth = math.floor((width - 2 - (columns - 1) * gap) / columns)
+        local cellWidth = math.floor((width - 2 - (columns - 1)) / columns)
         local rows = math.ceil(#ui.MAIN_COLORS / columns)
         local top = 5
-        local step = math.max(1, math.min(2, math.floor((height - top - 5) / rows)))
+        local tall = height - top - 3 >= rows * 3 and 2 or height - top - 3 >= rows * 2 and 2 or 1
+        local step = height - top - 3 >= rows * 3 and 3 or tall
         for index, entry in ipairs(ui.MAIN_COLORS) do
-            local column = (index - 1) % columns
-            local row = math.floor((index - 1) / columns)
-            local x = 2 + column * (cellWidth + gap)
-            local y = top + row * step
-            local label = (entry.id == chosen and "* " or "") .. entry.label
-            ui.fill(target, x, y, cellWidth, 1, entry.color)
-            ui.text(target, x + math.max(0, math.floor((cellWidth - #label) / 2)), y,
-                label:sub(1, cellWidth), ui.inkOn(entry.color), entry.color)
-            scene:hotspot("color:" .. entry.id, x, y, cellWidth, 1)
+            local x = 2 + (index - 1) % columns * (cellWidth + 1)
+            local y = top + math.floor((index - 1) / columns) * step
+            ui.fill(target, x, y, cellWidth, tall, entry.color)
+            ui.text(target, x + 1, y, entry.label:sub(1, cellWidth - 2), ui.inkOn(entry.color),
+                entry.color)
+            if entry.id == chosen then
+                ui.text(target, x + cellWidth - 2, y, "\7", ui.inkOn(entry.color), entry.color)
+            end
+            scene:hotspot("color:" .. entry.id, x, y, cellWidth, tall)
         end
-        local previewY = top + rows * step + 1
-        if previewY <= height - 3 then
-            local sample = ui.scene(target)
-            ui.center(target, previewY, "Looks like this", ui.theme.muted)
-            ui.tabBar(sample, target, { { id = "a", label = "Home" },
-                { id = "b", label = "Pay" }, { id = "c", label = "Me" } }, "a")
-            ui.fill(target, 1, height, width, 1, ui.theme.background)
-        end
-        scene:button("cancel", 2, height - 3, math.floor((width - 3) / 2), 1, "Back",
-            { background = ui.theme.panel })
-        scene:button("done", width - math.floor((width - 3) / 2), height - 3,
-            math.floor((width - 3) / 2), 1, "Done",
-            { background = ui.theme.accentDark, foreground = colors.white })
+        local half = math.floor((width - 3) / 2)
+        scene:button("cancel", 2, height - 1, half, 2, "Back", { background = ui.theme.panel })
+        scene:button("done", 3 + half, height - 1, width - 3 - half, 2, "Done",
+            { background = ui.theme.accent, foreground = ui.theme.accentInk or colors.black })
         local action = scene:wait()
         local picked = action and action:match("^color:(.+)$")
         if picked then
@@ -2156,7 +2217,7 @@ function ui.updateFrame(target, fraction, lit, note)
     local top = updateWordTop(height)
     if not ui.wordmark(target, top, "FOXY", nil,
         lit and ui.theme.accent or ui.theme.background) then
-        ui.center(target, math.max(1, math.floor(height / 2)), "FOXY",
+        ui.center(target, math.max(1, math.floor(height / 2)), "Foxy",
             lit and ui.theme.accent or ui.theme.panel, ui.theme.background)
     elseif note and top + GLYPH_HEIGHT + 1 < height then
         ui.center(target, top + GLYPH_HEIGHT + 1, ui.truncate(tostring(note), width - 2),
@@ -2322,7 +2383,7 @@ function ui.pocketStart(target, version)
     ui.fill(target, 1, 1, width, height, colors.black)
     local top = math.max(2, math.floor((height - GLYPH_HEIGHT) / 2))
     if not ui.wordmark(target, top, "POCKET", nil, ui.theme.accent) then
-        ui.center(target, math.floor(height / 2), "POCKET", ui.theme.accent,
+        ui.center(target, math.floor(height / 2), "Pocket", ui.theme.accent,
             colors.black)
     end
     sleep(1)
@@ -2386,21 +2447,21 @@ local VERIFY_WHY = {
 function ui.myIdVerifier(target, ask)
     target = surface(target)
     while true do
-        local code = ui.input(target, "MYID CODE", { hint = "They say it: MY-....-....",
+        local code = ui.input(target, "MyID code", { hint = "They say it: MY-....-....",
             mode = "code", maxLength = 10, minLength = 8 })
         if not code then return end
         local answer, err = ask(code)
         if not answer then
-            ui.message(target, "error", "NOT CHECKED", err, 2)
+            ui.message(target, "error", "Not checked", err, 2)
         else
             local width, height = target.getSize()
             local color = answer.valid and ui.theme.success or ui.theme.danger
             local middle = math.max(5, math.floor(height / 2) - 2)
             ui.clear(target)
-            ui.header(target, "MYID VERIFIER", tostring(answer.code or code),
+            ui.header(target, "MyID verifier", tostring(answer.code or code),
                 util.formatClock())
             ui.fill(target, 1, middle - 2, width, 5, color)
-            ui.center(target, middle - 1, answer.valid and "VALID" or "NOT VALID",
+            ui.center(target, middle - 1, answer.valid and "Valid" or "Not valid",
                 ui.inkOn(color), color)
             ui.center(target, middle + 1, ui.truncate(answer.valid
                 and tostring(answer.name) or (VERIFY_WHY[answer.status]
@@ -2411,9 +2472,9 @@ function ui.myIdVerifier(target, ask)
             end
             local scene = ui.scene(target)
             local half = math.floor((width - 3) / 2)
-            scene:button("again", 2, height - 2, half, 2, "CHECK ANOTHER",
+            scene:button("again", 2, height - 2, half, 2, "Check another",
                 { background = ui.theme.accent, foreground = ui.theme.accentInk })
-            scene:button("done", 3 + half, height - 2, width - 3 - half, 2, "DONE",
+            scene:button("done", 3 + half, height - 2, width - 3 - half, 2, "Done",
                 { background = ui.theme.panel })
             local action = scene:wait()
             if action ~= "again" then return end
@@ -2860,7 +2921,7 @@ function ui.input(target, title, options)
                 end
             end
             if spaceY then
-                scene:button("space", 2, spaceY, width - 2, 1, "SPACE",
+                scene:button("space", 2, spaceY, width - 2, 1, "Space",
                     { background = ui.theme.panel, foreground = ui.theme.ink })
             end
             floor = startY - 1
@@ -2988,7 +3049,7 @@ function ui.form(target, spec)
         else
             entry.field = ui.field({ value = given.value, maxLength = given.maxLength,
                 mode = kind ~= "text" and kind or given.mode, placeholder = given.placeholder,
-                mask = given.mask })
+                mask = given.mask and (given.mask == true and "\7" or given.mask) or nil })
         end
         entries[#entries + 1] = entry
     end
@@ -3139,6 +3200,18 @@ function ui.form(target, spec)
             return nil
         elseif tapped then
             for index, item in ipairs(list) do if item.id == tapped then current = index end end
+            local item = list[current]
+            -- On a monitor there is nothing to type on but the screen itself.
+            if typing.touched and item and item.field then
+                local kind = item.kind ~= "text" and item.kind or item.spec.mode
+                local typed = ui.input(target, item.spec.label, { initial = item.field.value,
+                    maxLength = item.field.maxLength, allowSpace = true, minLength = 0,
+                    mode = kind, mask = item.spec.mask, hint = item.spec.placeholder })
+                if typed then
+                    item.field.value, item.field.cursor = typed, #typed
+                    move(list, 1)
+                end
+            end
         elseif pickIndex then
             current = tonumber(pickIndex)
             values[list[current].id] = list[current].spec.options[tonumber(pickNumber)].id
@@ -3177,7 +3250,7 @@ function ui.pin(target, title, allowCancel, first)
     while true do
         local width, height = target.getSize()
         ui.clear(target)
-        ui.header(target, title or "ENTER PIN", "Four digits")
+        ui.header(target, title or "Enter PIN", "Four digits")
         local scene = ui.scene(target)
         local bottom = allowCancel and not phoneStyle and height - 1 or height
         -- Keys as big as the screen has room for.
@@ -3287,7 +3360,7 @@ function ui.confirm(target, title, body, yesLabel, noLabel)
 end
 
 function ui.networkError(target, err)
-    ui.message(target, "error", "CONNECTION FAILED", err or "Try again", 1.1)
+    ui.message(target, "error", "Connection failed", err or "Try again", 1.1)
 end
 
 return ui

@@ -247,7 +247,7 @@ function setup.pickFrequency(current, mine)
         scene:button("up", 4 + quarter * 2, y, quarter, 2, "0.1 >", { background = ui.theme.panel })
         scene:button("up10", 5 + quarter * 3, y, width - 4 - quarter * 3, 2, "1.0 >>",
             { background = ui.theme.panel })
-        scene:button("pick", math.floor(width / 2) - 5, height - 1, 12, 1, "CHOOSE",
+        scene:button("pick", math.floor(width / 2) - 5, height - 1, 12, 1, "Choose",
             { background = free and ui.theme.success or ui.theme.panel, foreground = colors.black,
               disabled = not free })
         scene:button("back", 1, height, 8, 1, "< Back", { background = ui.theme.panel })
@@ -274,7 +274,7 @@ function setup.signIn(name)
     if not pin then return nil end
     local signed, err = bank:request("LOGIN", { name = name, pin = pin }, 6)
     if not signed then
-        say("error", "NOT SIGNED IN", err, 1.6)
+        say("error", "Not signed in", err, 1.6)
         return nil
     end
     return signed.session_token, name
@@ -287,12 +287,12 @@ end
 function setup.run()
     local width, height = target.getSize()
     ui.clear(target)
-    ui.header(target, "RADIO BROADCASTER", "Set up", util.formatClock())
+    ui.header(target, "Radio Broadcaster", "Set up", util.formatClock())
     ui.wrappedText(target, 2, 5, "A radio station for one of your companies, on a frequency"
         .. " of its own. Listeners find it on the Radio app's dial. Sign in with the Foxy"
         .. " Account that owns the company.", width - 2, 6, ui.theme.muted)
     local scene = ui.scene(target)
-    scene:button("start", 2, height - 4, width - 2, 3, "SIGN IN WITH FOXY",
+    scene:button("start", 2, height - 4, width - 2, 3, "Sign in with Foxy",
         { background = ui.theme.accent, foreground = colors.black })
     local action = scene:wait()
     if action == "__terminate" then running = false return end
@@ -302,23 +302,23 @@ function setup.run()
     local owned, err = server:request("STATION_COMPANIES", { session_token = session }, 6)
     if not owned then
         setup.signOut(session)
-        say("error", "NO MUSIC SERVER", err, 2)
+        say("error", "No Music Server", err, 2)
         return
     end
     if #owned.companies == 0 then
         setup.signOut(session)
-        say("warning", "NO COMPANY", "Start one in the Company app first", 2.4)
+        say("warning", "No company", "Start one in the Company app first", 2.4)
         return
     end
     local company
     while not company do
         ui.clear(target)
-        ui.header(target, "RADIO BROADCASTER", "Which company?", util.formatClock())
+        ui.header(target, "Radio Broadcaster", "Which company?", util.formatClock())
         local pick = ui.scene(target)
         for index, entry in ipairs(owned.companies) do
             if index > math.floor((height - 6) / 3) then break end
             pick:button("company:" .. index, 2, 2 + index * 3, width - 2, 2,
-                ui.truncate(entry.name .. (entry.radio_plus and "  RADIO+" or ""), width - 4),
+                ui.truncate(entry.name .. (entry.radio_plus and "  Radio+" or ""), width - 4),
                 { background = ui.theme.panel })
         end
         pick:button("back", 1, height, 8, 1, "< Back", { background = ui.theme.panel })
@@ -343,7 +343,7 @@ function setup.run()
         frequency = frequency }, 6)
     setup.signOut(session)
     if not made then
-        say("error", "NOT SET UP", madeError, 2.4)
+        say("error", "Not set up", madeError, 2.4)
         return
     end
     device = { station_id = made.station_id, station_token = made.station_token,
@@ -382,7 +382,7 @@ function shared.edit(op, extra)
         shared.view, shared.at = answer.station, util.nowMs()
         return true
     end
-    say("error", "NOT DONE", err, 1.6)
+    say("error", "Not done", err, 1.6)
     return false
 end
 
@@ -398,11 +398,11 @@ function pages.tabs(scene)
     local view = shared.view or {}
     local band = colorOf(view.color)
     ui.fill(target, 1, 1, width, 1, band)
-    ui.text(target, 2, 1, ui.truncate((view.name or "RADIO") .. "  " .. (view.label or ""),
+    ui.text(target, 2, 1, ui.truncate((view.name or "Radio") .. "  " .. (view.label or ""),
         width - 12), ui.inkOn(band), band)
     local clock = util.formatClock()
     ui.text(target, width - #clock, 1, clock, ui.inkOn(band), band)
-    local tabs = { { "air", "ON AIR" }, { "list", "PLAYLIST" }, { "add", "ADD" },
+    local tabs = { { "air", "On air" }, { "list", "PLAYLIST" }, { "add", "ADD" },
         { "station", "STATION" } }
     local each = math.floor(width / #tabs)
     for index, tab in ipairs(tabs) do
@@ -428,7 +428,7 @@ function pages.air(scene)
         view.label, colorOf(view.color), scale)
     local y = 5 + 5 * scale
     local status = not view.on_air and "OFF AIR: switch this on, or get Radio+"
-        or view.static and "ON AIR: static. Queue something" or "ON AIR"
+        or view.static and "ON AIR: static. Queue something" or "On air"
     ui.center(target, y, ui.truncate(status, width - 2), view.on_air and not view.static
         and ui.theme.success or ui.theme.warning)
     local now = view.now
@@ -440,7 +440,7 @@ function pages.air(scene)
             colorOf(view.color), ui.theme.panel)
     end
     local facts = view.listeners .. " listening" .. (view.plus and "  RADIO+" or "")
-        .. (view.featured and "  FEATURED TODAY" or "")
+        .. (view.featured and "  Featured today" or "")
     if view.last_ad then
         facts = facts .. "  Last ad break " .. util.money(view.last_ad.paid or 0, config.currency)
             .. (view.last_ad.too_soon and " (too soon)" or "")
@@ -458,11 +458,11 @@ function pages.air(scene)
         .. "  " .. nextUp.title) or (view.plus and "Next: Radio+ picks" or "Next: nothing queued"),
         width - 2), ui.theme.muted)
     local third = math.floor((width - 4) / 3)
-    scene:button("skip", 2, height - 1, third, 2, "SKIP", { background = ui.theme.panel })
-    scene:button("loop", 3 + third, height - 1, third, 2, "LOOP " .. (view.loop and "ON" or "OFF"),
+    scene:button("skip", 2, height - 1, third, 2, "Skip", { background = ui.theme.panel })
+    scene:button("loop", 3 + third, height - 1, third, 2, "Loop " .. (view.loop and "On" or "Off"),
         { background = view.loop and colorOf(view.color) or ui.theme.panel,
           foreground = view.loop and ui.inkOn(colorOf(view.color)) or nil })
-    scene:button("tab:add", 4 + third * 2, height - 1, width - 3 - third * 2, 2, "+ ADD",
+    scene:button("tab:add", 4 + third * 2, height - 1, width - 3 - third * 2, 2, "+ Add",
         { background = ui.theme.success, foreground = colors.black })
 end
 
@@ -490,7 +490,7 @@ function pages.list(scene)
             .. " With Radio+ the station plays on by itself when this runs out.",
             width - 2, 5, ui.theme.muted)
     end
-    scene:button("clear", 2, height - 1, 10, 1, "CLEAR", { background = ui.theme.danger,
+    scene:button("clear", 2, height - 1, 10, 1, "Clear", { background = ui.theme.danger,
         disabled = #view.playlist == 0 })
     if count > 1 then
         scene:button("listpage", width - 8, height - 1, 8, 1, page .. "/" .. count,
@@ -517,7 +517,7 @@ function pages.add(scene)
         and ("Search: " .. state.query) or "Search", { background = ui.theme.panel })
     if view.plus and state.kind ~= "giveaway" then
         scene:button("mode", math.floor(width / 2) + 1, 5, width - math.floor(width / 2) - 1, 1,
-            picks and "ADDS TO: RADIO+ PICKS" or "ADDS TO: PLAYLIST",
+            picks and "Adds to: Radio+ picks" or "Adds to: playlist",
             { background = picks and colorOf(view.color) or ui.theme.panel })
     end
     local listed = shared.library
@@ -545,7 +545,7 @@ function pages.add(scene)
     local count = 0
     for _ in pairs(state.picked) do count = count + 1 end
     if state.kind == "ad" and not picks then
-        scene:button("adbreak", 2, height - 1, 24, 1, "ADD AD BREAK (" .. count .. ")",
+        scene:button("adbreak", 2, height - 1, 24, 1, "Add ad break (" .. count .. ")",
             { background = ui.theme.success, foreground = colors.black, disabled = count == 0 })
     end
     if (listed.pages or 1) > 1 then
@@ -573,18 +573,18 @@ function pages.station(scene)
     local third = math.floor((width - 4) / 3)
     -- FoxyOS 18.3: and its cover.
     local quarter = math.floor((width - 5) / 4)
-    scene:button("rename", 2, 11, quarter, 1, "RENAME", { background = ui.theme.panel })
-    scene:button("color", 3 + quarter, 11, quarter, 1, "COLOUR", { background = ui.theme.panel })
-    scene:button("cover", 4 + quarter * 2, 11, quarter, 1, "COVER", { background = ui.theme.panel })
-    scene:button("frequency", 5 + quarter * 3, 11, width - 4 - quarter * 3, 1, "FREQUENCY",
+    scene:button("rename", 2, 11, quarter, 1, "Rename", { background = ui.theme.panel })
+    scene:button("color", 3 + quarter, 11, quarter, 1, "Colour", { background = ui.theme.panel })
+    scene:button("cover", 4 + quarter * 2, 11, quarter, 1, "Cover", { background = ui.theme.panel })
+    scene:button("frequency", 5 + quarter * 3, 11, width - 4 - quarter * 3, 1, "Frequency",
         { background = ui.theme.panel })
-    scene:button("plus", 2, 13, width - 2, 2, view.plus and "RADIO+: MANAGE"
-        or ("GET RADIO+  " .. util.money(tonumber(config.radio_plus_price) or 100, config.currency)
-            .. " / " .. (tonumber(config.radio_plus_days) or 15) .. " DAYS"),
+    scene:button("plus", 2, 13, width - 2, 2, view.plus and "Radio+: manage"
+        or ("Get Radio+  " .. util.money(tonumber(config.radio_plus_price) or 100, config.currency)
+            .. " / " .. (tonumber(config.radio_plus_days) or 15) .. " days"),
         { background = colorOf(view.color), foreground = ui.inkOn(colorOf(view.color)) })
-    scene:button("money", 2, 16, third, 1, "COMPANY MONEY", { background = ui.theme.panel })
-    scene:button("beta", 3 + third, 16, third, 1, "BETA", { background = ui.theme.panel })
-    scene:button("unlink", 4 + third * 2, 16, width - 3 - third * 2, 1, "OFF AIR FOR GOOD",
+    scene:button("money", 2, 16, third, 1, "Company money", { background = ui.theme.panel })
+    scene:button("beta", 3 + third, 16, third, 1, "Beta", { background = ui.theme.panel })
+    scene:button("unlink", 4 + third * 2, 16, width - 3 - third * 2, 1, "Off air for good",
         { background = ui.theme.danger })
 end
 
@@ -600,25 +600,25 @@ function act.asOwner(action, extra)
     extra.session_token, extra.company_id, extra.app_id = session, device.company_id, "RADIO"
     local answer, err = bank:request(action, extra, 6)
     setup.signOut(session)
-    if not answer then say("error", "NOT DONE", err, 2) end
+    if not answer then say("error", "Not done", err, 2) end
     return answer
 end
 
 function act.plus()
     local view = shared.view or {}
     if view.plus then
-        if ui.confirm(target, "RADIO+", "Stop Radio+ at the end of the days paid for?",
-            "STOP IT", "KEEP IT") then
+        if ui.confirm(target, "Radio+", "Stop Radio+ at the end of the days paid for?",
+            "Stop it", "Keep it") then
             if act.asOwner("RADIO_PLUS_CANCEL") then say("success", "Radio+", "Ends on its day") end
         end
         return
     end
-    if not ui.confirm(target, "RADIO+", util.money(tonumber(config.radio_plus_price) or 100,
+    if not ui.confirm(target, "Radio+", util.money(tonumber(config.radio_plus_price) or 100,
         config.currency) .. " every " .. (tonumber(config.radio_plus_days) or 15)
         .. " days, out of " .. tostring(device.company_name) .. "'s Company Money.",
-        "GET IT", "NOT NOW") then return end
+        "Get it", "Not now") then return end
     if act.asOwner("RADIO_PLUS_START") then
-        say("success", "RADIO+", "On round the clock", 1.6)
+        say("success", "Radio+", "On round the clock", 1.6)
         shared.refresh()
     end
 end
@@ -657,7 +657,7 @@ function act.press(action)
         or action:match("^remove:") then
         shared.edit(action:match("^([a-z]+):"), { entry_id = id })
     elseif action == "clear" then
-        if ui.confirm(target, "CLEAR?", "Everything queued goes.", "CLEAR", "BACK") then
+        if ui.confirm(target, "Clear?", "Everything queued goes.", "Clear", "Back") then
             shared.edit("clear")
         end
     elseif action == "listpage" then
@@ -700,21 +700,21 @@ function act.press(action)
     elseif action == "money" then
         local money = act.asOwner("COMPANY_MONEY")
         if money then
-            say("info", "COMPANY MONEY", util.money(money.free, config.currency) .. " free of "
+            say("info", "Company money", util.money(money.free, config.currency) .. " free of "
                 .. util.money(money.balance, config.currency), 2.4)
         end
     elseif action == "beta" and type(ui.betaUpdates) == "function" then
         ui.betaUpdates(target, ROOT, { kind = "Radio Broadcaster", version = config.version })
     elseif action == "unlink" then
-        if ui.confirm(target, "OFF AIR FOR GOOD?", "The station, its playlist and its frequency"
-            .. " go. Listeners who saved it lose it.", "GO OFF AIR", "BACK") then
+        if ui.confirm(target, "Off air for good?", "The station, its playlist and its frequency"
+            .. " go. Listeners who saved it lose it.", "Go off air", "Back") then
             local done, err = ask("STATION_UNLINK", {}, 5)
             if done then
                 device = { music_server = device.music_server }
                 save()
                 shared.view = nil
             else
-                say("error", "STILL ON AIR", err, 1.6)
+                say("error", "Still on air", err, 1.6)
             end
         end
     end

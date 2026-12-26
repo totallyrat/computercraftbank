@@ -8125,7 +8125,7 @@ end
 -- locals. The file's top level is a single Lua function with a 200 local
 -- ceiling, and it was two over.
 local dash = {
-    update_status = "URL NOT CONFIGURED",
+    update_status = "URL not configured",
     update_color = colors.lightGray,
     last_error = nil,
     deploy_status = "STARTING",
@@ -8143,12 +8143,12 @@ local function checkForOnlineUpdate()
         return false
     end
     if tostring(config.update_manifest_url or "") == "" then
-        dash.update_status, dash.update_color = "URL NOT CONFIGURED",
+        dash.update_status, dash.update_color = "URL not configured",
             colors.lightGray
         return false
     end
 
-    dash.update_status, dash.update_color = "CHECKING INTERNET", colors.orange
+    dash.update_status, dash.update_color = "Checking internet", colors.orange
     local options = {
         config = config,
         role = "bank",
@@ -8219,7 +8219,7 @@ local function checkForOnlineUpdate()
         return false
     end
 
-    dash.update_status, dash.update_color = "CHECK FAILED", colors.red
+    dash.update_status, dash.update_color = "Check failed", colors.red
     if detail ~= dash.last_error then
         logActivity("Online update: " .. tostring(detail), colors.red)
         dash.last_error = detail
@@ -8328,11 +8328,11 @@ local function dashboardLoop()
         version = config.version, betaRoot = ROOT,
         betaWarning = "Every Pocket uses this Bank, and the Vault follows it:"
             .. " a beta here is a beta for everybody.",
-        target = target, title = "BANK SERVER", subtitle = "v" .. config.version,
+        target = target, title = "Bank Server", subtitle = "v" .. config.version,
         cards = function()
             return { { "ACCOUNTS", count(state.accounts), colors.cyan },
                 { "PAYMENTS", state.tx_count or 0, colors.magenta },
-                { "CCG ESCROW", count(state.ccg_escrow), colors.lime } }
+                { "CCG escrow", count(state.ccg_escrow), colors.lime } }
         end,
         lines = function()
             -- History and notifications still waiting to go down the cable.
@@ -8342,12 +8342,12 @@ local function dashboardLoop()
                 { "DEPLOYMENT  " .. dash.deploy_status, dash.deploy_color },
                 { "VAULT  " .. pair.status() .. (pair.vault.version
                     and ("  v" .. pair.vault.version) or "") .. (waiting > 0
-                    and ("  " .. waiting .. " RECORDS WAITING") or ""), pair.statusColor() },
+                    and ("  " .. waiting .. " records waiting") or ""), pair.statusColor() },
             }
             if pair.vaultBehind() then
-                lines[#lines + 1] = { "VAULT UPDATE  " .. (pair.vault.why
+                lines[#lines + 1] = { "Vault update  " .. (pair.vault.why
                     and string.upper(pair.vault.why) or ("v" .. config.version
-                    .. " READY TO SEND")), colors.orange }
+                    .. " ready to send")), colors.orange }
             end
             return lines
         end,
@@ -8360,7 +8360,7 @@ local function dashboardLoop()
                 hint = "Pair a Vault over the cable", color = colors.lime,
                 run = function() pair.repairScreen(target) end } }
             if pair.vaultBehind() then
-                list[#list + 1] = { id = "update", label = "UPDATE VAULT",
+                list[#list + 1] = { id = "update", label = "Update vault",
                     hint = "Send it v" .. config.version, color = colors.orange,
                     run = function() pair.updateScreen(target) end }
             end
@@ -8371,8 +8371,8 @@ local function dashboardLoop()
                 end }
             list[#list + 1] = { id = "stop", label = "STOP", hint = "Save and shut down",
                 color = colors.red, run = function(terminated)
-                    if terminated or ui.confirm(target, "STOP SERVER",
-                        "Save and shut down?", "STOP", "BACK") then
+                    if terminated or ui.confirm(target, "Stop server",
+                        "Save and shut down?", "Stop", "Back") then
                         running = false
                         save()
                         return true
@@ -9005,7 +9005,7 @@ function pair.updateScreen(target)
     local function draw()
         local width, height = target.getSize()
         ui.clear(target)
-        ui.header(target, "UPDATE VAULT", "v" .. tostring(pair.vault.version
+        ui.header(target, "Update vault", "v" .. tostring(pair.vault.version
             or "?") .. " -> v" .. config.version, util.formatClock())
         local first = math.max(1, #steps - (height - 9))
         for index = first, #steps do
@@ -9021,19 +9021,19 @@ function pair.updateScreen(target)
         draw()
     end)
     if ok then
-        ui.message(target, "success", "VAULT UPDATED", "It restarts into v"
+        ui.message(target, "success", "Vault updated", "It restarts into v"
             .. config.version, 2)
         return true
     end
     if why == "current" then
-        ui.message(target, "info", "VAULT IS CURRENT", "It already runs v"
+        ui.message(target, "info", "Vault is current", "It already runs v"
             .. tostring(pair.vault.version), 1.6)
         return false
     end
     while running do
         local width, height = target.getSize()
         ui.clear(target)
-        ui.header(target, "VAULT NOT UPDATED", "v" .. tostring(pair.vault.version
+        ui.header(target, "Vault not updated", "v" .. tostring(pair.vault.version
             or "?") .. " -> v" .. config.version, util.formatClock())
         local text = "Why: " .. tostring(why) .. "."
         if tostring(why):find("disk is full", 1, true) then
@@ -9050,8 +9050,8 @@ function pair.updateScreen(target)
         end
         ui.wrappedText(target, 2, 4, text, width - 2, height - 6, colors.white)
         local scene = ui.scene(target)
-        scene:button("retry", 2, height, 9, 1, "AGAIN", { background = colors.lime })
-        scene:button("back", width - 9, height, 8, 1, "BACK",
+        scene:button("retry", 2, height, 9, 1, "Again", { background = colors.lime })
+        scene:button("back", width - 9, height, 8, 1, "Back",
             { background = colors.gray })
         local action = scene:wait()
         if action == "retry" then return pair.updateScreen(target) end
@@ -9164,21 +9164,21 @@ end
 -- What the dashboard says about the other half.
 function pair.status()
     if pair.isVault() then
-        return "THIS IS THE VAULT FOR #" .. tostring(pair.partner)
+        return "This is the vault for #" .. tostring(pair.partner)
     end
     if not pair.paired() then
         if pair.wireAttached() then
-            return "NONE PAIRED - PRESS PAIR"
+            return "None paired - press pair"
         end
-        return "NONE PAIRED - NO WIRED MODEM"
+        return "None paired - no wired modem"
     end
     if pair.online == false then
-        return "#" .. tostring(pair.partner) .. " NOT ANSWERING"
+        return "#" .. tostring(pair.partner) .. " not answering"
     end
     if not pair.wireAttached() then
-        return "#" .. tostring(pair.partner) .. " - WIRED MODEM GONE"
+        return "#" .. tostring(pair.partner) .. " - Wired modem gone"
     end
-    return "#" .. tostring(pair.partner) .. " LINKED OVER CABLE"
+    return "#" .. tostring(pair.partner) .. " linked over cable"
 end
 
 function pair.statusColor()
@@ -9194,7 +9194,7 @@ end
 -- -- which already holds every published file for Easy Deployment -- points
 -- its startup at it and restarts into it.
 function pair.becomeVault(target)
-    ui.message(target, "info", "BECOMING THE VAULT",
+    ui.message(target, "info", "Becoming the vault",
         "Taking bank_vault.lua from computer #" .. tostring(pair.partner), 1.2)
     local client = net.client({
         protocol = config.pair_protocol or "PUMPE_PAIR_V1",
@@ -9214,11 +9214,11 @@ function pair.becomeVault(target)
     end
     local ok, startupError = ensureBankStartup(nil, "vault")
     if not ok then
-        ui.message(target, "error", "COULD NOT SET STARTUP",
+        ui.message(target, "error", "Could not set startup",
             tostring(startupError), 3)
         return false
     end
-    ui.message(target, "success", "PAIRED AS THE VAULT",
+    ui.message(target, "success", "Paired as the vault",
         "Restarting into bank_vault.lua", 1.5)
     os.reboot()
     return true
@@ -9248,9 +9248,9 @@ function pair.waitForWire(target, title)
             .. " them has to be as fast and as reliable as the disk.",
             width - 2, 4, colors.lightGray)
         local scene = ui.scene(target)
-        scene:button("rescan", 2, height - 2, 16, 2, "CHECK AGAIN",
+        scene:button("rescan", 2, height - 2, 16, 2, "Check again",
             { background = colors.lime, foreground = colors.black })
-        scene:button("skip", width - 17, height - 2, 16, 2, "BANK ONLY",
+        scene:button("skip", width - 17, height - 2, 16, 2, "Bank only",
             { background = colors.gray })
         local action = scene:wait({ tickRate = 1, flash = false })
         if action == "skip" or action == "__terminate" then return nil end
@@ -9300,7 +9300,7 @@ function pair.findOnWire(target, title)
             ui.clear(target)
             ui.header(target, title, "Looking along the cable",
                 util.formatClock())
-            ui.text(target, 2, 5, "THIS SERVER IS COMPUTER #"
+            ui.text(target, 2, 5, "This server is computer #"
                 .. os.getComputerID(), colors.lightGray)
             local scene = ui.scene(target)
             if #peers == 0 then
@@ -9310,10 +9310,10 @@ function pair.findOnWire(target, title)
                     .. " and leave it on this screen.", width - 6, 3,
                     colors.white, colors.gray)
             else
-                ui.text(target, 2, 7, "ON THIS CABLE", colors.lightGray)
+                ui.text(target, 2, 7, "On this cable", colors.lightGray)
                 for index = 1, math.min(#peers, 4) do
                     scene:button("peer" .. index, 2, 8 + (index - 1) * 3,
-                        width - 3, 2, "PAIR WITH COMPUTER #" .. peers[index],
+                        width - 3, 2, "Pair with computer #" .. peers[index],
                         { background = colors.lime,
                           foreground = colors.black })
                 end
@@ -9322,7 +9322,7 @@ function pair.findOnWire(target, title)
                 ui.text(target, 2, height - 3,
                     ui.truncate(message, width - 2), messageColor)
             end
-            scene:button("skip", width - 17, height - 1, 16, 2, "BANK ONLY",
+            scene:button("skip", width - 17, height - 1, 16, 2, "Bank only",
                 { background = colors.gray })
             local action = scene:wait({ tickRate = 0.5, flash = false })
             if action == "skip" or action == "__terminate" then return end
@@ -9357,15 +9357,15 @@ end
 -- partner refuses to be claimed.
 function pair.repairScreen(target)
     if pair.isVault() then
-        ui.message(target, "info", "THIS IS A VAULT",
+        ui.message(target, "info", "This is a vault",
             "Re-pair from the Core instead", 2)
         return
     end
     if pair.paired() then
-        if not ui.confirm(target, "REPLACE THE VAULT",
+        if not ui.confirm(target, "Replace the vault",
             "Forget computer #" .. tostring(pair.partner)
                 .. " and pair another? Records already on it stay there.",
-            "REPLACE", "BACK") then
+            "Replace", "Back") then
             return
         end
         pair.partner = nil
@@ -9374,19 +9374,19 @@ function pair.repairScreen(target)
         pair.store()
         logActivity("Vault forgotten, looking for another", colors.orange)
     end
-    pair.findScreen(target, "PAIR A VAULT")
+    pair.findScreen(target, "Pair a vault")
     pair.store()
     if pair.isVault() then pair.becomeVault(target) end
 end
 
-ui.boot(term.current(), "BANK SERVER", (ui.osLabel and ui.osLabel(config) or "FoxyOS"))
+ui.boot(term.current(), "Bank Server", (ui.osLabel and ui.osLabel(config) or "FoxyOS"))
 
 -- Looking for the other half, asked once. A Bank that has already answered --
 -- paired, or told to bank on its own -- comes straight up the way it was
 -- left, and the dashboard's PAIR button is how it is asked again.
 pair.load()
 if not pair.paired() and not fs.exists(pair.file) then
-    pair.findScreen(term.current(), "SET UP THIS BANK")
+    pair.findScreen(term.current(), "Set up this bank")
     pair.store()
 end
 

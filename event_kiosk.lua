@@ -43,25 +43,25 @@ local function request(action, payload, silent)
 end
 
 local function login()
-    local name = ui.input(target, "ORGANIZER LOGIN", {
+    local name = ui.input(target, "Organizer login", {
         hint = "Your Foxy Account name",
         initial = device.last_name,
         maxLength = 20,
         allowSpace = true,
     })
     if not name then return false end
-    local pin = ui.pin(target, "ACCOUNT PIN", true)
+    local pin = ui.pin(target, "Account PIN", true)
     if not pin then return false end
     local result, err = client:request("LOGIN", { name = name, pin = pin })
     if not result then
-        ui.message(target, "error", "LOGIN FAILED", err, 1.1)
+        ui.message(target, "error", "Login failed", err, 1.1)
         return false
     end
     sessionToken = result.session_token
     organizer = result.account
     device.last_name = organizer.name
     util.saveTable(deviceFile, device)
-    ui.message(target, "success", "WELCOME", organizer.name, 0.8)
+    ui.message(target, "success", "Welcome", organizer.name, 0.8)
     -- Setting up a new kiosk: its colour, once.
     if type(ui.hasMainColor) == "function" and not ui.hasMainColor(ROOT) then
         ui.pickMainColor(target, ROOT, "Kiosk colour")
@@ -73,13 +73,13 @@ local function loginScreen()
     local width, height = target.getSize()
     while running and not sessionToken do
         ui.clear(target)
-        ui.header(target, "EVENT KIOSK", "Organizer terminal", util.formatClock())
-        ui.center(target, 6, "CREATE. SELL. ADMIT.", ui.theme.accent)
+        ui.header(target, "Event Kiosk", "Organizer terminal", util.formatClock())
+        ui.center(target, 6, "Create. Sell. Admit.", ui.theme.accent)
         ui.center(target, 8, "One terminal for the whole venue", ui.theme.muted)
         local scene = ui.scene(target)
-        scene:button("login", 4, 11, width - 7, 3, "ORGANIZER SIGN IN",
+        scene:button("login", 4, 11, width - 7, 3, "Organizer sign in",
             { background = ui.theme.accentDark, shadow = true })
-        scene:button("exit", 1, height, 6, 1, "EXIT",
+        scene:button("exit", 1, height, 6, 1, "Exit",
             { background = ui.theme.panel })
         local action = scene:wait({ tickRate = 0.5 })
         if action == "login" then login()
@@ -88,24 +88,24 @@ local function loginScreen()
 end
 
 local function addTicketType(event)
-    local name = ui.input(target, "TICKET TYPE", {
+    local name = ui.input(target, "Ticket type", {
         hint = "Example: VIP Backstage",
         maxLength = 28,
         allowSpace = true,
     })
     if not name then return false end
-    local description = ui.input(target, "TICKET DESCRIPTION", {
+    local description = ui.input(target, "Ticket description", {
         hint = "Perks or access included",
         maxLength = 60,
         allowSpace = true,
     })
     if not description then return false end
-    local price = ui.input(target, "TICKET PRICE", {
+    local price = ui.input(target, "Ticket price", {
         hint = name,
         mode = "number", maxLength = 12,
     })
     if not price then return false end
-    local quantity = ui.input(target, "TICKET QUANTITY", {
+    local quantity = ui.input(target, "Ticket quantity", {
         hint = "Maximum inventory",
         mode = "number", maxLength = 8,
     })
@@ -118,23 +118,23 @@ local function addTicketType(event)
         quantity = tonumber(quantity),
     }, true)
     if result then
-        ui.message(target, "success", "TICKET TYPE ADDED",
+        ui.message(target, "success", "Ticket type added",
             name .. "  " .. money(price), 0.9)
         return true
     end
-    ui.message(target, "error", "COULD NOT ADD", err, 1.1)
+    ui.message(target, "error", "Could not add", err, 1.1)
     return false
 end
 
 -- A day and a time, typed as two boxes. Comes back as the day and "HH:MM",
 -- or nil if either was cancelled.
 local function askMoment(title, what)
-    local dayText = ui.input(target, title .. " DAY", {
+    local dayText = ui.input(target, title .. " day", {
         hint = what .. " - today is day " .. util.ingameDay(),
         mode = "number", maxLength = 8,
     })
     if not dayText then return nil end
-    local timeText = ui.input(target, title .. " TIME", {
+    local timeText = ui.input(target, title .. " time", {
         hint = "Four digits, example 1830",
         mode = "number", maxLength = 5,
     })
@@ -148,7 +148,7 @@ end
 
 -- FoxyOS 13: how many tickets one person may buy, 1 to 10.
 local function askLimit(current)
-    local text = ui.input(target, "PER PERSON", {
+    local text = ui.input(target, "Per person", {
         hint = "Most tickets one person may buy, 1-10",
         mode = "number", maxLength = 2, initial = tostring(current or 5),
     })
@@ -156,30 +156,30 @@ local function askLimit(current)
 end
 
 local function createEvent()
-    local title = ui.input(target, "CREATE EVENT", {
+    local title = ui.input(target, "Create event", {
         hint = "Public event title",
         maxLength = 40,
         allowSpace = true,
     })
     if not title then return end
-    local description = ui.input(target, "DESCRIPTION", {
+    local description = ui.input(target, "Description", {
         hint = "What should guests know?",
         maxLength = 100,
         allowSpace = true,
     })
     if not description then return end
-    local location = ui.input(target, "LOCATION", {
+    local location = ui.input(target, "Location", {
         hint = "Venue or coordinates",
         maxLength = 50,
         allowSpace = true,
     })
     if not location then return end
-    local dayText = ui.input(target, "EVENT DAY", {
+    local dayText = ui.input(target, "Event day", {
         hint = "Today is in-game day " .. util.ingameDay(),
         mode = "number", maxLength = 8,
     })
     if not dayText then return end
-    local timeText = ui.input(target, "EVENT TIME", {
+    local timeText = ui.input(target, "Event time", {
         hint = "Four digits, example 1830",
         mode = "number", maxLength = 5,
     })
@@ -191,17 +191,17 @@ local function createEvent()
 
     -- FoxyOS 13: when the tickets go on sale, and how many each.
     local releaseDay, releaseTime
-    if not ui.confirm(target, "TICKETS ON SALE", "Straight away, or at a set"
-        .. " time with a queue and a waiting room?", "NOW", "LATER") then
-        releaseDay, releaseTime = askMoment("ON SALE", "When the sale opens")
+    if not ui.confirm(target, "Tickets on sale", "Straight away, or at a set"
+        .. " time with a queue and a waiting room?", "Now", "Later") then
+        releaseDay, releaseTime = askMoment("On sale", "When the sale opens")
         if not releaseDay then return end
     end
     local limit = askLimit(config.max_ticket_quantity)
     if not limit then return end
 
     local countdown = util.eventCountdown(tonumber(dayText), timeText)
-    if not ui.confirm(target, "CREATE EVENT",
-        title .. " - in " .. countdown, "CREATE", "BACK") then return end
+    if not ui.confirm(target, "Create event",
+        title .. " - in " .. countdown, "Create", "Back") then return end
     local result, err = request("CREATE_EVENT", {
         title = title,
         description = description,
@@ -213,12 +213,12 @@ local function createEvent()
         limit = limit,
     }, true)
     if not result then
-        ui.message(target, "error", "CREATE FAILED", err, 1.2)
+        ui.message(target, "error", "Create failed", err, 1.2)
         return
     end
-    ui.message(target, "success", "EVENT CREATED", result.event.title, 0.9)
-    while ui.confirm(target, "ADD TICKET TYPE",
-        "Set up another ticket category?", "ADD", "DONE") do
+    ui.message(target, "success", "Event created", result.event.title, 0.9)
+    while ui.confirm(target, "Add ticket type",
+        "Set up another ticket category?", "Add", "Done") do
         addTicketType(result.event)
     end
 end
@@ -226,10 +226,10 @@ end
 -- FoxyOS 13: changing when tickets go on sale, and how many each.
 local function saleScreen(event)
     local changes = {}
-    if ui.confirm(target, "SALE OPENS", event.release_day
+    if ui.confirm(target, "Sale opens", event.release_day
         and ("Day " .. event.release_day .. " " .. event.release_time
-            .. ". Change it?") or "On sale now. Set a time?", "CHANGE", "KEEP") then
-        changes.release_day, changes.release_time = askMoment("ON SALE",
+            .. ". Change it?") or "On sale now. Set a time?", "Change", "Keep") then
+        changes.release_day, changes.release_time = askMoment("On sale",
             "When the sale opens")
         if not changes.release_day then return event end
     end
@@ -238,24 +238,24 @@ local function saleScreen(event)
     -- FoxyOS 17: FoxyCloud+ members first, before the presale -- or before
     -- the sale when there is none. Set here, or taken away.
     if event.plus_day then
-        if not ui.confirm(target, "FOXYCLOUD+ FIRST", "Members queue from day "
-            .. event.plus_day .. " " .. tostring(event.plus_time) .. ".", "KEEP",
-            "REMOVE") then
+        if not ui.confirm(target, "FoxyCloud+ first", "Members queue from day "
+            .. event.plus_day .. " " .. tostring(event.plus_time) .. ".", "Keep",
+            "Remove") then
             changes.plus = false
         end
     elseif (event.release_day or changes.release_day) and ui.confirm(target,
-        "FOXYCLOUD+ FIRST", "Let FoxyCloud+ members queue before "
-            .. (event.presale_day and "the presale" or "the sale") .. "?", "YES", "NO") then
+        "FoxyCloud+ first", "Let FoxyCloud+ members queue before "
+            .. (event.presale_day and "the presale" or "the sale") .. "?", "Yes", "No") then
         changes.plus_day, changes.plus_time = askMoment("FOXYCLOUD+",
             "When members may queue")
     end
     changes.event_id = event.event_id
     local result, err = request("EVENT_SALE", changes, true)
     if not result then
-        ui.message(target, "error", "NOT CHANGED", err, 1.6)
+        ui.message(target, "error", "Not changed", err, 1.6)
         return event
     end
-    ui.message(target, "success", "SALE UPDATED", event.title, 0.9)
+    ui.message(target, "success", "Sale updated", event.title, 0.9)
     for key, value in pairs(result.event) do event[key] = value end
     return event
 end
@@ -265,7 +265,7 @@ end
 local function presaleScreen(event)
     if not event.presale_day then
         if not event.release_day then
-            ui.message(target, "warning", "SET THE SALE FIRST",
+            ui.message(target, "warning", "Set the sale first",
                 "A presale opens before the general sale", 1.8)
             return event
         end
@@ -274,7 +274,7 @@ local function presaleScreen(event)
         local result, err = request("EVENT_SALE", { event_id = event.event_id,
             presale_day = day, presale_time = time }, true)
         if not result then
-            ui.message(target, "error", "NO PRESALE", err, 1.8)
+            ui.message(target, "error", "No presale", err, 1.8)
             return event
         end
         for key, value in pairs(result.event) do event[key] = value end
@@ -284,7 +284,7 @@ local function presaleScreen(event)
     while running and sessionToken do
         local width, height = target.getSize()
         ui.clear(target)
-        ui.header(target, "PRESALE", "Day " .. event.presale_day .. " "
+        ui.header(target, "Presale", "Day " .. event.presale_day .. " "
             .. event.presale_time .. "  -  " .. #invites .. " invited",
             util.formatClock())
         local scene = ui.scene(target)
@@ -309,18 +309,18 @@ local function presaleScreen(event)
             scene:button("next", width - 4, height - 2, 4, 1, ">",
                 { background = ui.theme.panel, disabled = page >= pages })
         end
-        scene:button("add", 10, height, 10, 1, "+ INVITE",
+        scene:button("add", 10, height, 10, 1, "+ Invite",
             { background = ui.theme.accentDark })
-        scene:button("remove", 21, height, 16, 1, "REMOVE PRESALE",
+        scene:button("remove", 21, height, 16, 1, "Remove presale",
             { background = ui.theme.danger })
-        scene:button("back", 1, height, 8, 1, "< BACK",
+        scene:button("back", 1, height, 8, 1, "< Back",
             { background = ui.theme.panel })
         local action = scene:wait()
         if action == "back" or action == "__terminate" then return event end
         if action == "prev" then page = page - 1
         elseif action == "next" then page = page + 1
         elseif action == "add" then
-            local who = ui.input(target, "INVITE", {
+            local who = ui.input(target, "Invite", {
                 hint = "FoxMail address, or their name",
                 maxLength = 32, allowSpace = true, minLength = 2,
             })
@@ -330,14 +330,14 @@ local function presaleScreen(event)
                 if sent then
                     invites = sent.invites
                     ui.message(target, "success", sent.invite.mailed
-                        and "INVITE MAILED" or "INVITED", sent.invite.name, 1)
+                        and "Invite mailed" or "Invited", sent.invite.name, 1)
                 else
-                    ui.message(target, "error", "NOT INVITED", err, 1.8)
+                    ui.message(target, "error", "Not invited", err, 1.8)
                 end
             end
         elseif action == "remove" then
-            if ui.confirm(target, "REMOVE PRESALE", "Everybody buys at the"
-                .. " general sale then", "REMOVE", "KEEP") then
+            if ui.confirm(target, "Remove presale", "Everybody buys at the"
+                .. " general sale then", "Remove", "Keep") then
                 local result, err = request("EVENT_SALE", { event_id = event.event_id,
                     presale = false }, true)
                 if result then
@@ -346,17 +346,17 @@ local function presaleScreen(event)
                     end
                     return event
                 end
-                ui.message(target, "error", "NOT REMOVED", err, 1.6)
+                ui.message(target, "error", "Not removed", err, 1.6)
             end
         else
             local slot = tonumber(action and action:match("^invite:(%d+)$"))
             local invite = slot and invites[slot]
-            if invite and ui.confirm(target, "TAKE BACK INVITE",
-                invite.name .. " loses their presale place", "TAKE BACK", "KEEP") then
+            if invite and ui.confirm(target, "Take back invite",
+                invite.name .. " loses their presale place", "Take back", "Keep") then
                 local result, err = request("EVENT_UNINVITE", { event_id = event.event_id,
                     account_id = invite.account_id }, true)
                 if result then invites = result.invites
-                else ui.message(target, "error", "NOT CHANGED", err, 1.4) end
+                else ui.message(target, "error", "Not changed", err, 1.4) end
             end
         end
     end
@@ -378,7 +378,7 @@ local function analyticsScreen(event)
             revenue = revenue + ticketType.sold_quantity * ticketType.price
         end
         ui.card(target, 2, 5, width - 2, 3, ui.theme.success)
-        ui.text(target, 4, 5, sold .. "/" .. capacity .. " SOLD",
+        ui.text(target, 4, 5, sold .. "/" .. capacity .. " sold",
             ui.theme.ink, ui.theme.panel)
         ui.text(target, width - #money(revenue), 5, money(revenue),
             ui.theme.success, ui.theme.panel)
@@ -386,17 +386,17 @@ local function analyticsScreen(event)
             ui.theme.success, colors.gray)
         -- FoxyOS 13: where the sale stands, and the queue.
         local phase = event.phase or "general"
-        local saleLine = phase == "general" and "ON SALE"
-            or phase == "presale" and "PRESALE OPEN"
-            or phase == "plus" and "FOXYCLOUD+ OPEN"
-            or ("ON SALE DAY " .. tostring(event.release_day) .. " "
+        local saleLine = phase == "general" and "On sale"
+            or phase == "presale" and "Presale open"
+            or phase == "plus" and "FoxyCloud+ open"
+            or ("On sale day " .. tostring(event.release_day) .. " "
                 .. tostring(event.release_time))
         if event.presale_day and (phase == "soon" or phase == "plus") then
-            saleLine = saleLine .. "  PRESALE DAY " .. event.presale_day
+            saleLine = saleLine .. "  Presale day " .. event.presale_day
                 .. " " .. event.presale_time
         end
         if event.plus_day and phase == "soon" then
-            saleLine = saleLine .. "  FOXYCLOUD+ DAY " .. event.plus_day
+            saleLine = saleLine .. "  FoxyCloud+ day " .. event.plus_day
                 .. " " .. tostring(event.plus_time)
         end
         ui.text(target, 2, 9, ui.truncate(saleLine, width - 2),
@@ -424,13 +424,13 @@ local function analyticsScreen(event)
         end
         local addWidth = width >= 45 and 15 or 8
         scene:button("add", 10, height, addWidth, 1,
-            width >= 45 and "+ TICKET TYPE" or "+ TYPE",
+            width >= 45 and "+ Ticket type" or "+ Type",
             { background = ui.theme.accentDark })
-        scene:button("sale", 11 + addWidth, height, 6, 1, "SALE",
+        scene:button("sale", 11 + addWidth, height, 6, 1, "Sale",
             { background = ui.theme.panel })
-        scene:button("presale", 18 + addWidth, height, 9, 1, "PRESALE",
+        scene:button("presale", 18 + addWidth, height, 9, 1, "Presale",
             { background = colors.magenta })
-        scene:button("back", 1, height, 8, 1, "< BACK",
+        scene:button("back", 1, height, 8, 1, "< Back",
             { background = ui.theme.panel })
         local action = scene:wait({ tickRate = 0.5 })
         blink = not blink
@@ -471,7 +471,7 @@ local function myEvents(spec)
     while running and sessionToken do
         local width, height = target.getSize()
         ui.clear(target)
-        ui.header(target, "MY EVENTS", #events .. " total", util.formatClock(blink))
+        ui.header(target, "My events", #events .. " total", util.formatClock(blink))
         local per = math.max(1, math.floor((ui.contentBottom(target) - 4) / 3))
         local pageItems, actualPage, pages = util.page(events, page, per)
         page = actualPage
@@ -507,7 +507,7 @@ local function myEvents(spec)
             if id then
                 for _, event in ipairs(events) do
                     if event.event_id == id then
-                        ui.wipe(target, "SALES ANALYTICS")
+                        ui.wipe(target, "Sales analytics")
                         analyticsScreen(event)
                         result = request("MY_EVENTS", {}, true) or result
                         events = result.events
@@ -524,7 +524,7 @@ local function ticketResultScreen(result)
     local width, height = target.getSize()
     local ticket, event, ticketType = result.ticket, result.event, result.ticket_type
     ui.clear(target)
-    ui.header(target, result.valid and "VALID TICKET" or "TICKET BLOCKED",
+    ui.header(target, result.valid and "Valid ticket" or "Ticket blocked",
         ticket.qr_code, util.formatClock())
     local accent = result.valid and ui.theme.success or ui.theme.danger
     ui.card(target, 3, 5, width - 5, 9, accent)
@@ -535,17 +535,17 @@ local function ticketResultScreen(result)
         ui.theme.ink, ui.theme.panel)
     ui.text(target, 5, 12, ticket.used
         and ("USED Day " .. tostring(ticket.used_day) .. " " .. tostring(ticket.used_time))
-        or "READY TO ADMIT", accent, ui.theme.panel)
+        or "Ready to admit", accent, ui.theme.panel)
     local scene = ui.scene(target)
     if result.valid then
-        scene:button("admit", 3, 16, width - 5, 2, "MARK USED + ADMIT",
+        scene:button("admit", 3, 16, width - 5, 2, "Mark used + admit",
             { background = ui.theme.success, foreground = colors.black })
     else
         scene:button("back", 3, 16, width - 5, 2,
-            ticket.used and "ALREADY USED - BACK" or "INVALID - BACK",
+            ticket.used and "Already used - back" or "Invalid - back",
             { background = ui.theme.danger })
     end
-    scene:button("cancel", 1, height, 8, 1, "< BACK",
+    scene:button("cancel", 1, height, 8, 1, "< Back",
         { background = ui.theme.panel })
     local action = scene:wait()
     if action == "admit" then
@@ -553,21 +553,21 @@ local function ticketResultScreen(result)
             ticket_id = ticket.ticket_id,
         }, true)
         if used then
-            ui.message(target, "success", "GUEST ADMITTED",
+            ui.message(target, "success", "Guest admitted",
                 result.holder .. " - " .. ticketType.name, 1.2)
-        else ui.message(target, "error", "COULD NOT ADMIT", err, 1.1) end
+        else ui.message(target, "error", "Could not admit", err, 1.1) end
     end
 end
 
 local function verifyTicket()
-    local code = ui.input(target, "VERIFY TICKET", {
+    local code = ui.input(target, "Verify ticket", {
         hint = "Eight-character entry code",
         mode = "code", maxLength = 8, minLength = 8,
     })
     if not code then return end
     local result, err = request("VERIFY_TICKET", { code = code }, true)
     if result then ticketResultScreen(result)
-    else ui.message(target, "error", "TICKET REJECTED", err, 1.2) end
+    else ui.message(target, "error", "Ticket rejected", err, 1.2) end
 end
 
 -- Proximity ticket scanning. Turn it on at the door and the Bank asks
@@ -581,7 +581,7 @@ local function pickScanEvent()
         if event.status == "active" then open[#open + 1] = event end
     end
     if #open == 0 then
-        ui.message(target, "info", "NO OPEN EVENTS",
+        ui.message(target, "info", "No open events",
             "Create an event first", 1.4)
         return nil
     end
@@ -590,7 +590,7 @@ local function pickScanEvent()
     while running do
         local width, height = target.getSize()
         ui.clear(target)
-        ui.header(target, "SCAN WHICH EVENT", #open .. " open",
+        ui.header(target, "Scan which event", #open .. " open",
             util.formatClock())
         local pageItems, actualPage, pages = util.page(open, page, 4)
         page = actualPage
@@ -600,7 +600,7 @@ local function pickScanEvent()
                 width - 2, 2, ui.truncate(event.title, width - 6),
                 { background = ui.theme.panel })
         end
-        scene:button("back", 1, height, 8, 1, "< BACK",
+        scene:button("back", 1, height, 8, 1, "< Back",
             { background = ui.theme.panel })
         if pages > 1 then
             scene:button("prev", width - 11, height, 4, 1, "<",
@@ -642,7 +642,7 @@ local function proximityScan()
             position = net.locate(1),
         }, true)
         if not started then
-            requestId, status, detail = nil, "NOT SCANNING", err or "Try again"
+            requestId, status, detail = nil, "Not scanning", err or "Try again"
             return
         end
         requestId = started.scan.request_id
@@ -654,7 +654,7 @@ local function proximityScan()
     while running and sessionToken do
         local width, height = target.getSize()
         ui.clear(target)
-        ui.header(target, "PROXIMITY SCAN",
+        ui.header(target, "Proximity scan",
             ui.truncate(event.title, width - 4), util.formatClock(blink))
         local accent = status == "ADMITTED" and ui.theme.success
             or status == "REFUSED" and ui.theme.danger
@@ -664,13 +664,13 @@ local function proximityScan()
         ui.text(target, 4, 6, status, accent, ui.theme.panel, width - 6)
         ui.wrappedText(target, 4, 7, detail, width - 6, 2,
             ui.theme.ink, ui.theme.panel)
-        ui.text(target, 2, 11, "ADMITTED  " .. #admitted, ui.theme.muted)
+        ui.text(target, 2, 11, "Admitted  " .. #admitted, ui.theme.muted)
         for index = 1, math.min(#admitted, height - 15) do
             ui.text(target, 2, 11 + index,
                 ui.truncate(admitted[index], width - 3), ui.theme.ink)
         end
         local scene = ui.scene(target)
-        scene:button("stop", 2, height - 2, width - 2, 2, "STOP SCANNING",
+        scene:button("stop", 2, height - 2, width - 2, 2, "Stop scanning",
             { background = ui.theme.danger })
         local action = scene:wait({ tickRate = 1 })
         blink = not blink
@@ -720,7 +720,7 @@ local function dashboard()
         while running and sessionToken do
             local width, height = target.getSize()
             ui.clear(target)
-            ui.header(target, "EVENT DASHBOARD", organizer.name, util.formatClock(blink))
+            ui.header(target, "Event dashboard", organizer.name, util.formatClock(blink))
             local cardWidth = math.floor((width - 5) / 3)
             local cards = {
                 { "ACTIVE", stats.active_events, ui.theme.accent },
@@ -742,19 +742,19 @@ local function dashboard()
             -- FoxyOS 15.1: Beta Updates, beside Create.
             local betaOn = util.betaJoined(ROOT)
             local createY, createH = roomy and 11 or bottom - 2, roomy and 3 or 1
-            scene:button("create", 2, createY, width - 11, createH, "CREATE EVENT",
+            scene:button("create", 2, createY, width - 11, createH, "Create event",
                 { background = ui.theme.accent, foreground = ui.theme.accentInk,
                   shadow = roomy })
-            scene:button("beta", width - 8, createY, 8, createH, "BETA",
+            scene:button("beta", width - 8, createY, 8, createH, "Beta",
                 { background = betaOn and ui.theme.success or ui.theme.panel,
                   foreground = betaOn and colors.black or ui.theme.ink })
             local third = math.floor((width - 4) / 3)
             local rowY, rowH = roomy and bottom - 1 or bottom, roomy and 2 or 1
-            scene:button("color", 2, rowY, third, rowH, "COLOUR",
+            scene:button("color", 2, rowY, third, rowH, "Colour",
                 { background = ui.theme.panel })
-            scene:button("logout", 3 + third, rowY, third, rowH, "LOG OUT",
+            scene:button("logout", 3 + third, rowY, third, rowH, "Log out",
                 { background = ui.theme.panel })
-            scene:button("exit", 4 + third * 2, rowY, width - 3 - third * 2, rowH, "CLOSE",
+            scene:button("exit", 4 + third * 2, rowY, width - 3 - third * 2, rowH, "Close",
                 { background = ui.theme.danger, foreground = ui.inkOn(ui.theme.danger) })
             tabBar(scene, spec)
             local action = scene:wait({ tickRate = 0.5 })
@@ -776,8 +776,8 @@ local function dashboard()
             elseif action == "beta" then
                 ui.betaUpdates(target, ROOT, { kind = "kiosk", version = config.version })
             elseif action == "logout" then
-                if ui.confirm(target, "LOG OUT", "End organizer session?", "LOG OUT",
-                    "BACK") then
+                if ui.confirm(target, "Log out", "End organizer session?", "Log out",
+                    "Back") then
                     sessionToken, organizer = nil, nil
                     return nil
                 end
@@ -794,7 +794,7 @@ local function dashboard()
         while running and sessionToken do
             local width = target.getSize()
             ui.clear(target)
-            ui.header(target, "AT THE DOOR", organizer.name, util.formatClock())
+            ui.header(target, "At the door", organizer.name, util.formatClock())
             local scene = ui.scene(target)
             -- Two big buttons, as tall as the screen allows.
             local tall = math.max(2, math.min(4,
@@ -808,7 +808,7 @@ local function dashboard()
                 { background = colors.purple, shadow = true })
             -- FoxyOS 12: somebody says their MyID Code at the door.
             if 7 + tall * 2 <= ui.contentBottom(target) then
-                scene:button("myid", 2, 7 + tall * 2, width - 2, 1, "MYID VERIFIER",
+                scene:button("myid", 2, 7 + tall * 2, width - 2, 1, "MyID verifier",
                     { background = colors.lightBlue, foreground = colors.black })
             end
             tabBar(scene, spec)
@@ -838,13 +838,13 @@ local function dashboard()
     })
 end
 
-ui.boot(target, "EVENT KIOSK", (ui.osLabel and ui.osLabel(config) or "FoxyOS"))
+ui.boot(target, "Event Kiosk", (ui.osLabel and ui.osLabel(config) or "FoxyOS"))
 -- Check for a new release at every restart, straight from the public
 -- manifest. The Bank Server no longer has to hold a copy for us.
 net.autoUpdate(config, "event", ROOT, client,
     { force = true, programVersion = PROGRAM_VERSION })
 if not client:discover() then
-    ui.message(target, "error", "BANK OFFLINE", "Check the modem", 1.4)
+    ui.message(target, "error", "Bank offline", "Check the modem", 1.4)
 end
 
 while running do

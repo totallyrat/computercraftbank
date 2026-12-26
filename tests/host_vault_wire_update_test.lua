@@ -349,7 +349,7 @@ end
 freeNow = 4000
 assert(core.pair.updateScreen(display) == false)
 local screen = table.concat(drawn, "")
-assert(screen:find("VAULT NOT UPDATED", 1, true) and screen:find("delete", 1, true)
+assert(screen:find("Vault not updated", 1, true) and screen:find("delete", 1, true)
     and screen:find("/updates", 1, true), "a full disk says what to do about it")
 freeNow = 1000000
 reset()
@@ -360,7 +360,7 @@ local dashboard = source("../bank_server.lua"):match(
 -- only while the Vault is behind.
 local repair = dashboard and dashboard:find('label = pair.paired() and "RE-PAIR"', 1, true)
 local behind = dashboard and dashboard:find("if pair.vaultBehind() then", repair or 1, true)
-local update = dashboard and dashboard:find('id = "update", label = "UPDATE VAULT"', 1, true)
+local update = dashboard and dashboard:find('id = "update", label = "Update vault"', 1, true)
 assert(repair and behind and update and repair < behind and behind < update
     and dashboard:find("pair.updateScreen(target)", 1, true),
     "UPDATE VAULT sits beside RE-PAIR while the Vault is behind")

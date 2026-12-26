@@ -150,7 +150,7 @@ seen = h.run(terminal, h.concat(
         assert(h.has(screen, "> pickup_"), "the box shows what was typed")
         return key("enter")
     end,
-    expect("DELIVERY TERMINAL", key("enter"))
+    expect("Delivery Terminal", key("enter"))
 ))
 assert(seen.rebooted)
 assertInstalled(terminal, "delivery", "delivery_terminal.lua")
@@ -220,7 +220,7 @@ h.run(nothing, h.concat(key("down"), typed("zebra"),
 for _, back in ipairs({
     { key("down"), key("up") },
     { key("down"), { "char", "x" }, key("backspace"), key("backspace") },
-    { key("down"), tap("^ POCKET") },
+    { key("down"), tap("^ Pocket") },
 }) do
     local computer = fresh()
     local script = h.concat(back, expect("INSTALL POCKET", { "terminate" }))
@@ -234,7 +234,7 @@ h.run(web, h.concat(key("down"), typed("server"), key("down"),
     function(screen)
         return tap("Internet Server")(screen)
     end,
-    expect("INTERNET SERVER", tap("< BACK")),
+    expect("Internet Server", tap("< Back")),
     expect("> server_", { "terminate" })))
 
 -- The operator's code --------------------------------------------------------------------
@@ -242,14 +242,14 @@ h.run(web, h.concat(key("down"), typed("server"), key("down"),
 local bank = fresh()
 seen = h.run(bank, h.concat(
     key("down"), typed("bank"), key("enter"),
-    expect("BANK SERVER", key("enter")),
-    expect("OPERATOR CODE", { "char", "1" }), typed("234"),
+    expect("Bank Server", key("enter")),
+    expect("Operator code", { "char", "1" }), typed("234"),
     -- Wrong: nothing is installed, and the Bank's screen is back.
-    expect("BANK SERVER", key("enter")),
+    expect("Bank Server", key("enter")),
     typed("4040")
 ))
 assert(seen.rebooted)
-assert(said(seen, "OPERATOR CODE") and said(seen, "WRONG CODE"),
+assert(said(seen, "Operator code") and said(seen, "Wrong code"),
     "the code is asked for, and a wrong one refused")
 config = assertInstalled(bank, "bank", "bank_server.lua")
 assert(bank.disk["pumpe/config.lua"] == h.published("config.lua"),
@@ -266,13 +266,13 @@ assert(bank.disk["pumpe/bank_server.lua"] == h.readRepo("dist/bank_server.lua"),
 local newWorld = fresh({ network = { bank = false } })
 seen = h.run(newWorld, h.concat(
     function(screen)
-        assert(h.has(screen, "WELCOME TO FOXY") and h.has(screen, "GET THE BANK SERVER"),
+        assert(h.has(screen, "Welcome to Foxy") and h.has(screen, "Get the Bank Server"),
             "a world with no Bank starts with one:\n" .. table.concat(screen, "\n"))
-        assert(select(2, h.where(screen, "WELCOME TO FOXY")) == 8, "under the FOXY wordmark")
+        assert(select(2, h.where(screen, "Welcome to Foxy")) == 8, "under the FOXY wordmark")
         assert(h.has(screen, "From GitHub"), "and says where it comes from")
-        return tap("GET THE BANK SERVER")(screen)
+        return tap("Get the Bank Server")(screen)
     end,
-    expect("OPERATOR CODE", { "char", "4" }), typed("040")
+    expect("Operator code", { "char", "4" }), typed("040")
 ))
 assert(newWorld.network.asked[1] == "PUMPE_BANK_V5", "it asked the network for a Bank")
 assert(seen.rebooted, "installed, it restarts as the Bank")
@@ -281,7 +281,7 @@ assertInstalled(newWorld, "bank", "bank_server.lua")
 -- Not now: the PUMPE's screen, as ever.
 local later = fresh({ network = { bank = false } })
 h.run(later, h.concat(
-    expect("WELCOME TO FOXY", tap("NOT NOW")),
+    expect("Welcome to Foxy", tap("Not now")),
     expect("INSTALL POCKET", { "terminate" })))
 
 -- A world with a Bank goes straight to the PUMPE, and so does a computer
@@ -403,7 +403,7 @@ assert(said(seen, "was kept"))
 -- HTTP switched off.
 local offline = fresh({ http = false })
 seen = h.run(offline, { expect("HTTP is off", key("enter")), { "terminate" } })
-assert(said(seen, "HTTP IS OFF"), "it says why")
+assert(said(seen, "HTTP is off"), "it says why")
 assert(offline.disk["startup.lua"] == h.installer and not offline.disk["pumpe/pumpe.lua"],
     "and nothing was installed")
 
@@ -416,13 +416,13 @@ local tampered = fresh({ disk = {
 }, served = { ["dist/lib/ui.lua"] = "X" .. realUi:sub(2) } })
 before = snapshot(tampered.disk)
 seen = h.run(tampered, { key("enter"), { "terminate" } })
-assert(said(seen, "INSTALL FAILED") and said(seen, "match the release"))
+assert(said(seen, "Install failed") and said(seen, "match the release"))
 assert(sameDisk(before, tampered.disk), "a failed download changes nothing")
 
 -- A disk too full to take it.
 local full = fresh({ free = 200 * 1024 })
 seen = h.run(full, { key("enter"), { "terminate" } })
-assert(said(seen, "INSTALL FAILED") and said(seen, "free space"),
+assert(said(seen, "Install failed") and said(seen, "free space"),
     "it says it needs room")
 assert(not full.disk["pumpe/pumpe.lua"])
 
@@ -464,7 +464,7 @@ assert(seen.launched[1] == "pumpe/pumpe.lua")
 -- A program it does not know opens the menu rather than stopping.
 seen = h.run(fresh(), { expect("INSTALL POCKET", { "terminate" }) },
     { "--boot", "nonsense" })
-assert(said(seen, "UNKNOWN PROGRAM"))
+assert(said(seen, "Unknown program"))
 
 -- A counter in Pickup mode ignores Ctrl+T from the start, and a program that
 -- ends is started again rather than leaving the shell at a public counter.
@@ -608,7 +608,7 @@ for _, size in ipairs({ { 26, 20 }, { 51, 19 }, { 39, 13 }, { 57, 24 } }) do
         expect("INSTALL", key("down")),
         typed("door"),
         expect("Event Kiosk", key("enter")),
-        expect("EVENT KIOSK", tap("< BACK")),
+        expect("Event Kiosk", tap("< Back")),
         { "terminate" }
     ))
 end

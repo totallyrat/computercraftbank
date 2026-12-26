@@ -82,7 +82,7 @@ return function(api)
                     ui.theme.muted)
             else
                 ui.card(target, 2, 5, width - 2, 5, REVO)
-                ui.text(target, 4, 6, "0% FEES", ui.theme.ink, ui.theme.panel)
+                ui.text(target, 4, 6, "0% Fees", ui.theme.ink, ui.theme.panel)
                 ui.wrappedText(target, 4, 7, "Take payments in person for"
                     .. " nothing. Money clears in one hour.", width - 6, 3,
                     ui.theme.muted, ui.theme.panel)
@@ -460,7 +460,7 @@ return function(api)
         ui.clear(target)
         ui.header(target, "Account ID", "Revolution", util.formatClock())
         ui.card(target, 2, 5, width - 2, 5, ui.theme.accent)
-        ui.text(target, 4, 5, "YOUR ACCOUNT ID", ui.theme.muted, ui.theme.panel)
+        ui.text(target, 4, 5, "Your account ID", ui.theme.muted, ui.theme.panel)
         ui.text(target, 4, 7, me.formatted:sub(1, 9), ui.theme.ink,
             ui.theme.panel)
         ui.text(target, 4, 8, me.formatted:sub(11), ui.theme.ink,
@@ -506,7 +506,7 @@ return function(api)
         ui.clear(target)
         ui.header(target, "Revolution", me.name, util.formatClock())
         ui.card(target, 2, 5, width - 2, 4, REVO)
-        ui.text(target, 4, 5, "AVAILABLE", ui.theme.muted, ui.theme.panel)
+        ui.text(target, 4, 5, "Available", ui.theme.muted, ui.theme.panel)
         ui.text(target, 4, 6, money(me.balance), ui.theme.ink, ui.theme.panel)
         ui.text(target, 4, 7, ui.truncate((me.pending or 0) > 0
             and (money(me.pending) .. " clearing") or "Nothing clearing",

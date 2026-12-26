@@ -387,7 +387,7 @@ end
 local function dashboardLoop()
     ui.serverTabs({
         version = config.version,
-        target = target, title = "CLOUD SERVER", subtitle = "v" .. config.version,
+        target = target, title = "Cloud Server", subtitle = "v" .. config.version,
         cards = function()
             return { { "PIECES", held.count, ui.theme.accent },
                 { "USED", util.sizeText(held.bytes), colors.magenta },
@@ -407,9 +407,9 @@ local function dashboardLoop()
         actions = { { id = "stop", label = "STOP",
             hint = "Files with pieces here cannot be opened",
             color = ui.theme.danger, run = function(terminated)
-                if terminated or ui.confirm(target, "STOP CLOUD SERVER",
-                    "FoxyCloud files with pieces here will not open.", "STOP",
-                    "BACK") then
+                if terminated or ui.confirm(target, "Stop Cloud Server",
+                    "FoxyCloud files with pieces here will not open.", "Stop",
+                    "Back") then
                     running = false
                     save()
                     return true
@@ -424,10 +424,10 @@ end
 local function register()
     while running and not state.server_token do
         if not bank:discover() then
-            ui.message(target, "error", "BANK OFFLINE",
+            ui.message(target, "error", "Bank offline",
                 "Start the Bank Server and check the modem", 2)
         else
-            local code = ui.input(target, "OPERATOR CODE", {
+            local code = ui.input(target, "Operator code", {
                 hint = "The same code that installs a Bank Server",
                 mode = "number", maxLength = 8,
             })
@@ -441,7 +441,7 @@ local function register()
                 logActivity("Registered as " .. tostring(registered.server_id),
                     colors.lime)
             else
-                ui.message(target, "error", "NOT REGISTERED", err, 2)
+                ui.message(target, "error", "Not registered", err, 2)
             end
         end
     end
@@ -456,7 +456,7 @@ end
 
 if type(ui.useMainColor) == "function" then ui.useMainColor(ROOT) end
 ui.usePhoneStyle(false)
-ui.boot(target, "CLOUD SERVER", (ui.osLabel and ui.osLabel(config) or "FoxyOS"))
+ui.boot(target, "Cloud Server", (ui.osLabel and ui.osLabel(config) or "FoxyOS"))
 net.autoUpdate(config, "cloud", ROOT, nil,
     { force = true, programVersion = PROGRAM_VERSION })
 net.openModems()

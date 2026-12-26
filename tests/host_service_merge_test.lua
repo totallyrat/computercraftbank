@@ -43,7 +43,7 @@ kiosk.push(script.actions, function(seen)
     assert(kiosk.has(frame, "The Service Kiosk has merged with the Company app in the Pocket"),
         "it says so, in so many words")
     assert(kiosk.has(frame, "WITHDRAW $25 FIRST"), "the money it holds is offered")
-    assert(kiosk.has(frame, "DOWNLOAD POCKET"))
+    assert(kiosk.has(frame, "Download Pocket"))
     return "withdraw"
 end, function(seen)
     local code
@@ -54,7 +54,7 @@ end, function(seen)
     bank.request("PAY_CODE_CONFIRM", bank.as(ana, { code = code, pin = "1234" }))
     return "__tick"
 end, function(seen)
-    assert(kiosk.said(seen, "PAID OUT"), "paid out")
+    assert(kiosk.said(seen, "Paid out"), "paid out")
     assert(not kiosk.has(seen.frames[#seen.frames], "WITHDRAW"),
         "and nothing left to withdraw")
     return "pocket"

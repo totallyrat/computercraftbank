@@ -122,7 +122,7 @@ assert(#edit({ op = "loop", on = false }).playlist == 1, "Fox Trot is on; the br
 local songMs = stream.item.length_ms
 bank.advanceMs(songMs + 100)
 stream = player("MUSIC_STREAM")
-assert(stream.item.kind == "host" and stream.item.label == "ON AIR")
+assert(stream.item.kind == "host" and stream.item.label == "On air")
 -- Not a song: refused.
 refused("NOT_FOUND", "STATION_EDIT", { station_id = auth.station_id,
     station_token = auth.station_token, op = "add", type = "song", track_id = host }, BROADCASTER)

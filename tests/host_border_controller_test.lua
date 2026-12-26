@@ -169,7 +169,7 @@ function ui.progress(_, x, y, width)
     assertBox("progress", x, y, width, 1)
 end
 function ui.input(_, title)
-    assert(title == "ENTER COUNTRY" or title == "EXIT COUNTRY")
+    assert(title == "Enter country" or title == "Exit country")
     return "ABCD2345"
 end
 function ui.pin() return "1234" end
@@ -208,7 +208,7 @@ assert(loadfile("../border_controller.lua"))()
 assert(#actions == 0)
 local betaOnOwner = false
 for _, label in ipairs(borderLabels) do
-    if label == "BETA UPDATES" then betaOnOwner = true end
+    if label == "Beta Updates" then betaOnOwner = true end
 end
 assert(betaOnOwner, "FoxyOS 15.1: Beta Updates is on the Owner tab")
 assert(oneSecondSleeps == 10)
@@ -228,6 +228,6 @@ assert(contains(requests, "BORDER_STATUS"))
 assert(contains(requests, "BORDER_CHECK"))
 assert(contains(requests, "BORDER_OWNER_PIN"))
 assert(contains(drawnText, "LEAVE BY DAY  47"))
-assert(contains(drawnText, "TEMPORARY VISA NOW LOCKED"))
+assert(contains(drawnText, "Temporary visa now locked"))
 
 print("host_border_controller_test: OK")

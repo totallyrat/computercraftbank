@@ -43,11 +43,11 @@ local display = screen.terminal(51, 19)
 local steps = {}
 local ui = screen.install({ display = display, steps = steps, event = "mouse_click" })
 screen.push(steps, function()
-    assert(display.has("BETA UPDATES") and display.has("Not signed up"))
+    assert(display.has("Beta Updates") and display.has("Not signed up"))
     assert(display.has("Running v15.1.0"), "what it runs")
     return "join"
 end, function()
-    assert(display.has("SIGN UP?"), "asked first")
+    assert(display.has("Sign up?"), "asked first")
     return "yes"
 end, function()
     assert(util.betaJoined("/pumpe"), "signed up, on disk")
@@ -83,17 +83,17 @@ steps = {}
 ui = screen.install({ display = display, steps = steps, event = "mouse_click" })
 local running = true
 screen.push(steps, "tab:server", function()
-    assert(display.has("BETA UPDATES"), "every server has it on its Server tab")
+    assert(display.has("Beta Updates"), "every server has it on its Server tab")
     return "__beta"
 end, function()
     assert(display.has("a beta here is a beta for everybody"), "the Bank warns first")
     return "join"
 end, "yes", "back", function()
-    assert(display.has("BETA: ON"), "and shows it is on")
+    assert(display.has("Beta: on"), "and shows it is on")
     running = false
     return { tick = true }
 end)
-ui.serverTabs({ target = display, title = "BANK SERVER", version = "15.1.0",
+ui.serverTabs({ target = display, title = "Bank Server", version = "15.1.0",
     betaRoot = "/bank", betaWarning = "Every Pocket uses this Bank, and the Vault"
         .. " follows it: a beta here is a beta for everybody.",
     running = function() return running end })

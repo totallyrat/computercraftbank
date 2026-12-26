@@ -92,8 +92,8 @@ end, function(seen)
     return "tab:favorites"
 end, function(seen)
     local frame = phone.last(seen)
-    assert(phone.has(frame, "STATE RADIOS") and phone.has(frame, "Foxy State"))
-    assert(phone.has(frame, "FEATURED TODAY") and phone.has(frame, "SAVED"))
+    assert(phone.has(frame, "State radios") and phone.has(frame, "Foxy State"))
+    assert(phone.has(frame, "Featured today") and phone.has(frame, "SAVED"))
     return "station:" .. made.station_id
 end, function(seen)
     assert(phone.said(seen, "Playing") and player().frequency == 985,

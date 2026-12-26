@@ -308,13 +308,13 @@ local function pressed(label)
 end
 
 -- The ticket check took the whole screen and was accepted.
-assert(drew("TICKET CHECK"), "a ticket check takes over the screen")
+assert(drew("Ticket check"), "a ticket check takes over the screen")
 assert(pressed("Scan my ticket"))
 assert(scanAccepted == "SCAN01", "accepting reaches the Bank")
 
 -- The border check warns to stand close, because the gate opens for two
 -- seconds and then closes again.
-assert(drew("BORDER CHECK"))
+assert(drew("Border check"))
 assert(pressed("Open the gate"))
 -- The warning wraps across lines, so match it on the rejoined screen.
 assert(table.concat(drawnText, " "):find("two seconds", 1, true),
@@ -324,7 +324,7 @@ assert(table.concat(drawnText, " "):find("stand close", 1, true),
 assert(scanDeclined == "SCAN02", "declining passes it to the next person")
 
 -- Portable Mode: claim first, basket second, pay last.
-assert(drew("PAYING HERE?"), "the sale finds the customer before the basket")
+assert(drew("Paying here?"), "the sale finds the customer before the basket")
 assert(pressed("That is me"))
 assert(claimed == "NEAR01")
 assert(drew("Your Basket"), "the itemised basket arrives on the PUMPE")

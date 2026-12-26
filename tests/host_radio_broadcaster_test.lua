@@ -160,6 +160,6 @@ assert(#s.playlist == 0 and next(server.state.clips) == nil, "removed, and its p
 -- What the On Air page shows.
 radio.shared.page = "air"
 screenOnce({})
-assert(display.has("ON AIR") and display.has("RADIO+") and display.has("SKIP"), display.dump())
+assert(display.has("On air") and display.has("RADIO+") and display.has("SKIP"), display.dump())
 
 io.write("host_radio_broadcaster_test: OK\n")

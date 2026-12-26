@@ -298,7 +298,7 @@ assert(home.screen == "over", "up into the wall, and it is over")
 state = console.handle(home, "HOME_STATE", { token = token }, 7)
 assert(state.screen == "over" and state.status == "Hit the wall")
 console.draw(home)
-assert(has("GAME OVER"))
+assert(has("Game over"))
 
 -- A best score is kept on the console, and said when it is beaten.
 home.play.score = 12
@@ -307,7 +307,7 @@ console.tick(home)
 assert(device.home_best.snake == 12 and home.record, "a new best is kept")
 assert(saved[#saved].home_best.snake == 12, "on the console's disk")
 console.draw(home)
-assert(has("NEW BEST!"))
+assert(has("New best!"))
 state = console.handle(home, "HOME_STATE", { token = token }, 7)
 assert(state.best == 12 and state.record)
 for _, game in ipairs(state.games) do
@@ -349,7 +349,7 @@ WIDTH, HEIGHT = 29, 19
 hosted = {}
 pins = { "0000" }
 console.home_mode()
-assert(messages[#messages] == "WRONG PIN" and hosted.PUMPE_CCG_HOME == nil,
+assert(messages[#messages] == "Wrong PIN" and hosted.PUMPE_CCG_HOME == nil,
     "a wrong PIN hosts nothing")
 pins = { false }
 console.home_mode()
