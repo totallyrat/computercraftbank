@@ -740,7 +740,7 @@ end
 GUIDE.tour = {
     { id = "next", title = "Pages", text = "Your apps are on pages. Tap \16 to turn one, or"
         .. " scroll." },
-    { id = "prev", title = "Notifications", text = "The last page has your notifications."
+    { id = "prev", title = "Alerts", text = "The last page has your notifications."
         .. " Tap \17 to go back." },
     { id = "search", title = "Search", text = "Finds any app, action or setting. Tap it." },
     { id = "open:ext:FOXY", title = "Foxy", text = "Your bank: balance, Foxy Cash and"
@@ -6893,7 +6893,10 @@ local function storeRequest(action, payload, silent, timeout)
         end
         return nil, "Modem is off", "MODEM_OFF"
     end
-    local result, err, code = appServer():request(action, payload or {}, timeout)
+    payload = payload or {}
+    -- FoxyOS 19: which apps this Pocket can run depends on its release.
+    if action == "APP_LIST" then payload.release = config.version end
+    local result, err, code = appServer():request(action, payload, timeout)
     if not result and not silent then
         ui.message(target, "error", "App Server offline",
             err or "Nobody is hosting apps", 1.8)

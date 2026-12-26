@@ -600,7 +600,7 @@ end
 for _, size in ipairs({ { 26, 20 }, { 51, 19 }, { 39, 13 }, { 57, 24 } }) do
     local computer = fresh({ width = size[1], height = size[2] })
     h.run(computer, h.concat(
-        expect("Search programs", key("down")),
+        expect("Search", key("down")),
         typed("door"),
         expect("Event Kiosk", key("enter")),
         expect("KiB", key("backspace")),

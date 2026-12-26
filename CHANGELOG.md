@@ -5,7 +5,8 @@
 FoxyOS 19: everything on every screen has been drawn again, and typing works
 the way you expect. Every device installs it by itself after 30 seconds
 unless somebody presses Cancel & Delete. Nothing the servers say to each
-other has changed, so the order does not matter.
+other has changed, so the order does not matter. A Pocket that has not
+updated yet keeps the apps it has, and they keep working.
 
 **Text boxes show what you type.** A box grows as you write and follows the
 cursor when it is full, so the words you are typing are always on the screen.

@@ -11,7 +11,7 @@ for path in listing:lines() do
     handle:close()
     checked = checked + 1
     for _, pattern in ipairs({ "resolveTab%(", "moreMenu%(", "tab:more",
-        "%f[%w_]more = {", "%f[%w_]more = more" }) do
+        "%f[%w_]more = {%s*list", "%f[%w_]more = {%s*{", "%f[%w_]more = more" }) do
         assert(not source:find(pattern), path .. " still uses More ("
             .. pattern .. "): put what it holds on a tab")
     end

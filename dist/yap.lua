@@ -19,6 +19,12 @@
 
 return function(api)
 local ui, util, target, colors = api.ui, api.util, api.target, api.colors
+
+if type(ui.form) ~= "function" then
+ui.message(target, "warning", "Update your Pocket", "This needs FoxyOS 19: Settings,"
+.. " Updates, Check now", 3)
+return
+end
 local request = api.request
 
 local FEED, CHAT, MAP = colors.cyan, colors.magenta, colors.lime

@@ -17,6 +17,12 @@
 
 return function(api)
     local ui, util, target = api.ui, api.util, api.target
+    -- A Pocket still on FoxyOS 18 has none of what this draws with.
+    if type(ui.form) ~= "function" then
+        ui.message(target, "warning", "Update your Pocket", "This needs FoxyOS 19: Settings,"
+            .. " Updates, Check now", 3)
+        return
+    end
     local colors = api.colors
 
     local NET = colors.lightBlue

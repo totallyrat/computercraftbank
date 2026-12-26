@@ -255,6 +255,9 @@ local function seedShippedApps()
                 fee_rate = select(2, declaredTerms(body)),
                 -- FoxyOS 17: the icon it declares, painted in Icon Creator.
                 icon = util.appIcon and util.appIcon(body) or nil,
+                -- FoxyOS 19: drawn with what only a Pocket on 19 has. This is
+                -- the version a Pocket from before 19 is told of, below.
+                before_19 = existing and (existing.before_19 or existing.version) or nil,
             }
             if not existing then
                 table.insert(state.order, 1, shipped.id)
@@ -299,9 +302,21 @@ function actions.APP_BANKS()
     return { apps = catalogue(true, "app") }
 end
 
+-- FoxyOS 19: Foxy's apps need the Pocket to be on 19 too. A Pocket fetches an
+-- app when the version listed is not the one it has, so one still on 18 -- it
+-- does not say its release -- is told of the version from before, and keeps
+-- an app that works until it has updated itself.
 function actions.APP_LIST(payload)
     local kind = payload and payload.kind
-    return { apps = catalogue(false, kind), kind = kind == "game" and "game" or "app",
+    local apps = catalogue(false, kind)
+    local release = tonumber(tostring(payload and payload.release or ""):match("^(%d+)")) or 0
+    if release < 19 then
+        for _, app in ipairs(apps) do
+            local before = state.apps[app.app_id].before_19
+            if before then app.version = before end
+        end
+    end
+    return { apps = apps, kind = kind == "game" and "game" or "app",
         server_version = config.version }
 end
 

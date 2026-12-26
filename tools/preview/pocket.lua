@@ -188,8 +188,11 @@ os.cancelTimer = function() end
 os.queueEvent = function(...) queued[#queued + 1] = table.pack(...) end
 os.pullEventRaw = coroutine.yield
 os.pullEvent = function(filter)
-    local event = table.pack(coroutine.yield(filter))
-    if event[1] == "terminate" then error("Terminated", 0) end
+    local event
+    repeat
+        event = table.pack(coroutine.yield(filter))
+        if event[1] == "terminate" then error("Terminated", 0) end
+    until not filter or event[1] == filter
     return table.unpack(event, 1, event.n)
 end
 local current = display
@@ -447,6 +450,8 @@ function p.program(file, options)
     start(function() assert(realLoadfile("../" .. file))(table.unpack(options.args or {})) end)
 end
 function p.stopped() return dead end
+function p.has(what) return display.find(what) ~= nil end
+function p.dump() return display.dump() end
 function p.run(fn) start(fn) end
 function p.click(x, y) send("mouse_click", 1, x, y) end
 function p.tap(what, y)

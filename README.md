@@ -4,7 +4,7 @@
 
 Every computer in it runs FoxyOS. The phone is the **Pocket**; on a standing computer it becomes the **Pocket Desktop**. Everything is touch-first, and a keyboard works too.
 
-> **FoxyOS 18** brings **FoxyMusic+** and **Offline Listening**, a Music Server that keeps playing when the Bank is down, the **Pocket Desktop**, and a new way to set up a Pocket, with a guide that runs on the Home Screen itself. **18.1** adds **Trivia** to the CCG Casino, all or nothing, and the casino table's controls on its own computer. **18.2** brings the **Radio Broadcaster**, **Radio+**, the **Radio** app and **Company Money**, and every update now asks first. **18.3** brings **Music for Artists**, Artist Profiles, **covers**, **playlists** and a Library in rows; **18.3.1** brings automatic updates back, with 30 seconds to say no, and the Pocket's circles on every device. **18.4** rebuilds **Music** around **Music**, **Search** and **Me**, on Pockets and Music Players, with **genres**, daily **mixes** and **charts**, and square covers. See [`CHANGELOG.md`](CHANGELOG.md).
+> **FoxyOS 19** draws every screen again, on every device: text boxes that follow what you type, messages written where you read them, one page instead of ten questions, and a look of its own for everything. **FoxyOS 18** brought **FoxyMusic+** and **Offline Listening**, a Music Server that keeps playing when the Bank is down, the **Pocket Desktop**, and a new way to set up a Pocket, with a guide that runs on the Home Screen itself. **18.1** adds **Trivia** to the CCG Casino, all or nothing, and the casino table's controls on its own computer. **18.2** brings the **Radio Broadcaster**, **Radio+**, the **Radio** app and **Company Money**, and every update now asks first. **18.3** brings **Music for Artists**, Artist Profiles, **covers**, **playlists** and a Library in rows; **18.3.1** brings automatic updates back, with 30 seconds to say no, and the Pocket's circles on every device. **18.4** rebuilds **Music** around **Music**, **Search** and **Me**, on Pockets and Music Players, with **genres**, daily **mixes** and **charts**, and square covers. See [`CHANGELOG.md`](CHANGELOG.md).
 
 ## Contents
 
@@ -385,7 +385,7 @@ end
 | `api.screens()` | Customer monitors on a standing computer |
 | `api.desktop.kiosk(on)` | On the Pocket Desktop, the whole screen until it lets go |
 
-**Layout.** `ui.runTabs{}` and `ui.tabBar()` give an app made of tabs a floating bar along the bottom on a Pocket and a sidebar on the Pocket Desktop, automatically. Since FoxyOS 18.4 an app doesn't have to use them: Music draws a bar of its own (`lib/musicui.lua`). **Settings → App Settings** lists every permission an app has asked for. `apps/README.md` has the full contract.
+**Layout.** `ui.runTabs{}` and `ui.tabBar()` give an app made of tabs a bar along the bottom and, on the Pocket Desktop, a sidebar, automatically. Since FoxyOS 19 there is also `ui.form` (several fields on one page, checked together), `ui.field` and `ui.composer` (typing on the page itself), `ui.choose`, `ui.rows`, `ui.stats`, `ui.callout` and `ui.empty`; apps written for 18 work as they are. Since FoxyOS 18.4 an app doesn't have to use them: Music draws a bar of its own (`lib/musicui.lua`). **Settings → App Settings** lists every permission an app has asked for. `apps/README.md` has the full contract.
 
 ---
 
@@ -536,4 +536,4 @@ QA_CHECKLIST.md            what to try in a real world after a release
 
 ---
 
-**FoxyOS 18.4.1**, release `18.4.1`.
+**FoxyOS 19**, release `19.0.0`.

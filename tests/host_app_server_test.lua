@@ -333,6 +333,28 @@ assert(server.state.apps[newest.app_id].daily[400] == nil,
 assert(entry(newest.app_id).trending == 1 and entry(plain.app_id).trending == 0)
 os.day = function() return 400 end
 
+-- FoxyOS 19: a Pocket still on 18 is told of the version it already has, and
+-- one on 19 of the new one.
+do
+    local yap = server.state.apps.YAP
+    local function told(release)
+        for _, app in ipairs(actions.APP_LIST({ release = release }).apps) do
+            if app.app_id == "YAP" then return app.version end
+        end
+    end
+    local was = yap.version
+    yap.before_19, yap.checksum = nil, "another"
+    server.seed()
+    yap = server.state.apps.YAP
+    assert(yap.version == was + 1 and yap.before_19 == was, "a release brings a new Yap!")
+    assert(told(nil) == was and told("18.4.1") == was, "a Pocket on 18 keeps the one it has")
+    assert(told("19.0.0") == was + 1 and told("20.1.0") == was + 1, "one on 19 fetches it")
+    yap.checksum = "another"
+    server.seed()
+    assert(server.state.apps.YAP.before_19 == was and told(nil) == was
+        and told("19.1.0") == was + 2, "also after the next release")
+end
+
 print("host_app_server_test: OK")
 
 -- 9.2: publishing is when the Bank is told who owns an app, because it is

@@ -7,6 +7,30 @@ Run this after installing into a ComputerCraft world.
 - [ ] Bank Server has an open wireless or Ender modem.
 - [ ] **Both Bank Servers have a wired modem, joined by networking cable, with both modems right-clicked so they light up.** A Bank is two computers since 9.3 and they will not pair over the air.
 
+## FoxyOS 19 (19.0.0)
+
+Nothing in 19 was tried in a world before release: what was run is the same code in a simulator. The sections below this one name buttons as they were before 19.
+
+### What a simulator cannot show
+
+- [ ] Hold a key while typing a long message in **Messages**: no letter is lost, the last word stays in view, and nothing flickers. Again in a chat somebody is writing to you in.
+- [ ] Paste (Ctrl+V) into a box; the scroll wheel on every long list; the arrow keys and Tab in a form.
+- [ ] On a **monitor** (Event Kiosk, Delivery Terminal in Pickup mode, Border Controller): tapping a box brings up the drawn keyboard, and the tabs on the last row are easy to hit.
+- [ ] The rounded corners look round on an Advanced Computer, an Advanced Pocket and a monitor at the text scale you use.
+
+### Money, once each
+
+- [ ] Foxy Cash to a friend; Foxy Pay at a till; an order in **Shop** with a discount code; a ticket from the queue; a bet on the roulette table (three spots at once, one taken off again) and what it pays.
+
+### Update from 18.4.1
+
+- [ ] Cancel the update on one Pocket: its apps still open and look as before. Then **Settings, Updates, Check now**: it updates, and its apps follow within ten minutes.
+- [ ] Every other device installs by itself after 30 seconds and comes back on its own screen.
+
+### Devices
+
+- [ ] Delivery Terminal: an order sent out, and one collected by typing its code. Event Kiosk: a new event on one form, a ticket checked at **Door**. Border Controller: somebody let through and somebody refused. CCG Home: pair with the code typed on the page, play Snake. CCG Casino: the console's tabs, and Trivia. Music Player: sign in, play, the wall display. Radio Broadcaster: a song from **Add** to on air.
+
 ## FoxyOS 18.4.1 (18.4.1)
 
 - [ ] A Pocket that said "needs the FoxyOS 18.4 update" in Music: after 18.4.1 installs itself, Music opens with its Music, Search and Me tabs.
