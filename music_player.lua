@@ -734,8 +734,8 @@ end
 -- FoxyOS 18.4: every song as a list, and the songs downloaded here -- from
 -- Me, and the Music tab itself while the Music Server is off. FoxyOS 19: one
 -- list that goes on as it is scrolled, with the search on the page.
-local SORTS = { { "new", "Newest" }, { "title", "A to Z" }, { "popular", "Popular" },
-    { "kept", "Downloaded" } }
+local SORTS = { { id = "new", label = "Newest" }, { id = "title", label = "A to Z" },
+    { id = "popular", label = "Popular" }, { id = "kept", label = "Downloaded" } }
 local function libraryPage(app)
     local block = musicui.block
     local down = shared.server_down
@@ -759,23 +759,18 @@ local function libraryPage(app)
     end
     local function chips()
         return { kind = "text", height = 2, draw = function(_, scene, y)
-            local x = 2
+            local shown = {}
             for _, sort in ipairs(SORTS) do
-                if sort[1] ~= "kept" or next(state.offline)
+                if sort.id ~= "kept" or next(state.offline)
                     or (shared.player and shared.player.offline) then
-                    local on = view.sort == sort[1]
-                    ui.text(target, x, y, sort[2], on and ui.theme.accent or ui.theme.muted)
-                    if on then
-                        ui.text(target, x, y + 1, string.rep("\131", #sort[2]), ui.theme.accent)
-                    end
-                    scene:hotspot("sort:" .. sort[1], x, y, #sort[2] + 1, 2)
-                    app.handlers["sort:" .. sort[1]] = function()
-                        view.sort = sort[1]
+                    shown[#shown + 1] = sort
+                    app.handlers["sort:" .. sort.id] = function()
+                        view.sort = sort.id
                         return "refresh"
                     end
-                    x = x + #sort[2] + 2
                 end
             end
+            ui.filters(scene, y, "sort", shown, view.sort)
         end }
     end
     return app:feed({ title = down and "Downloaded" or "Every song", back = not down,
@@ -819,7 +814,7 @@ end
 -- FoxyOS 18.2: the Radio app, on a computer. FoxyOS 19: the dial on the left,
 -- and on the right the State Radios, today's Featured station and the Radio+
 -- stations saved on this player.
-local dial = { LOW = 875, HIGH = 1080, list = { offset = 0 } }
+local dial = { list = { offset = 0 } }
 
 function dial.label(frequency)
     return string.format("%d.%d", math.floor(frequency / 10), frequency % 10)
@@ -857,26 +852,7 @@ function dial.draw(scene, x, y, room, bottom, frequency, found, reachable)
         ui.text(target, x + math.floor((room - #line) / 2), y + 1, line, reachable
             and ui.theme.muted or ui.theme.warning)
     end
-    y = bottom - 4
-    local at = math.floor((frequency - dial.LOW) / (dial.HIGH - dial.LOW) * (room - 1) + 0.5)
-    ui.fill(target, x, y, room, 2, ui.theme.panel)
-    for column = 0, room - 1 do
-        local value = dial.LOW + math.floor(column * (dial.HIGH - dial.LOW) / (room - 1) + 0.5)
-        if column == at then
-            ui.fill(target, x + column, y, 1, 2, found and tint or ui.theme.accent)
-        else
-            ui.text(target, x + column, y, column % 5 == 0 and "\149" or "'", ui.theme.muted,
-                ui.theme.panel)
-        end
-        scene:hotspot("dial:" .. value, x + column, y, 1, 2)
-    end
-    local quarter = math.floor((room - 3) / 4)
-    for index, step in ipairs({ { "down10", "\17\17" }, { "down", "\17" }, { "up", "\16" },
-        { "up10", "\16\16" } }) do
-        scene:button(step[1], x + (index - 1) * (quarter + 1), bottom - 1,
-            index == 4 and (room - 3 * (quarter + 1)) or quarter, 2, step[2],
-            { background = ui.theme.panel, flash = false })
-    end
+    ui.dial(scene, x, bottom - 4, room, frequency, found and tint or nil)
 end
 
 local function radioPage(app)
@@ -932,14 +908,10 @@ local function radioPage(app)
             local result = nowPage(app)
             if musicui.leaving(result) then return result end
         end
-        local moves = { down10 = -10, down = -1, up = 1, up10 = 10 }
-        local dialed = tonumber(action and action:match("^dial:(%d+)$"))
+        local value = ui.dialed(action, frequency)
         local radioId = action and action:match("^radio:(.+)$")
         local stationId = action and action:match("^station:(.+)$")
-        if moves[action] or dialed then
-            local value = dialed or frequency + moves[action]
-            if value < dial.LOW then value = dial.HIGH end
-            if value > dial.HIGH then value = dial.LOW end
+        if value then
             state.frequency = value
             save()
             control("tune", { frequency = value })

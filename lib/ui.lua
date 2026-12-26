@@ -2236,6 +2236,59 @@ function ui.progress(target, x, y, width, value, maximum, foreground, background
         foreground or ui.theme.accent)
 end
 
+-- FoxyOS 19: a radio dial, five rows tall and `room` wide: a slider to tap
+-- anywhere along ("dial:<frequency>", in tenths) and steps of a whole one and
+-- a tenth ("down10", "down", "up", "up10").
+ui.DIAL_LOW, ui.DIAL_HIGH = 875, 1080
+function ui.dial(scene, x, y, room, frequency, tint)
+    local target, span = scene.target, ui.DIAL_HIGH - ui.DIAL_LOW
+    local at = math.floor((frequency - ui.DIAL_LOW) / span * (room - 1) + 0.5)
+    ui.fill(target, x, y, room, 2, ui.theme.panel)
+    for column = 0, room - 1 do
+        if column == at then
+            ui.fill(target, x + column, y, 1, 2, tint or ui.theme.accent)
+        else
+            ui.text(target, x + column, y, column % 5 == 0 and "\149" or "'", ui.theme.muted,
+                ui.theme.panel)
+        end
+        scene:hotspot("dial:" .. (ui.DIAL_LOW + math.floor(column * span / (room - 1) + 0.5)),
+            x + column, y, 1, 2)
+    end
+    local quarter = math.floor((room - 3) / 4)
+    for index, step in ipairs({ { "down10", "\17\17" }, { "down", "\17" }, { "up", "\16" },
+        { "up10", "\16\16" } }) do
+        scene:button(step[1], x + (index - 1) * (quarter + 1), y + 3,
+            index == 4 and (room - 3 * (quarter + 1)) or quarter, 2, step[2],
+            { background = ui.theme.panel, flash = false })
+    end
+end
+
+-- Where a press on the dial leaves it, round the end and back; or nil.
+function ui.dialed(action, frequency)
+    local steps = { down10 = -10, down = -1, up = 1, up10 = 10 }
+    local value = tonumber(tostring(action or ""):match("^dial:(%d+)$"))
+        or steps[action] and frequency + steps[action]
+    if not value then return nil end
+    if value < ui.DIAL_LOW then return ui.DIAL_HIGH end
+    if value > ui.DIAL_HIGH then return ui.DIAL_LOW end
+    return value
+end
+
+-- What a list is narrowed to: words along a row, the one that is on
+-- underlined. Two rows tall. Each is "<id>:<option id>".
+function ui.filters(scene, y, id, options, chosen)
+    local target, x = scene.target, 2
+    for _, option in ipairs(options) do
+        local on = option.id == chosen
+        ui.text(target, x, y, option.label, on and ui.theme.accent or ui.theme.muted)
+        if on then
+            ui.text(target, x, y + 1, string.rep("\131", #option.label), ui.theme.accent)
+        end
+        scene:hotspot(id .. ":" .. option.id, x, y, #option.label + 1, 2)
+        x = x + #option.label + 2
+    end
+end
+
 -- A panel with a coloured edge down its left side, rounded.
 function ui.card(target, x, y, width, height, accent)
     target = surface(target)
