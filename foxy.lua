@@ -865,7 +865,7 @@ return function(api)
             scene:row("name", 2, 11, width - 2, { title = "Change your name", right = "\16",
                 detail = "What everybody sees", mark = FOX })
             scene:row("pin", 2, 14, width - 2, { title = "Change your PIN", right = "\16",
-                detail = "Four digits, only yours", mark = ui.theme.danger })
+                detail = "Only you know it", mark = ui.theme.danger })
             ui.text(target, 2, 17, "Account " .. tostring(account.account_id), ui.theme.muted)
             ui.tabBar(scene, target, TABS, "account", FOX)
             local action = scene:wait({ tickRate = 5 })

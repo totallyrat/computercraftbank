@@ -87,6 +87,40 @@ if companyId then
     end
 end
 
+-- Kit's store, with a till and a pickup point.
+do
+    local function terminal(name)
+        local made = try("KIOSK_REGISTER", { name = name })
+        local function as(extra)
+            local payload = { terminal_id = made.terminal_id, terminal_token = made.terminal_token }
+            for key, value in pairs(extra or {}) do payload[key] = value end
+            return payload
+        end
+        local owner = try("KIOSK_OWNER_LOGIN", as({ name = "Kit Wolf", pin = "5678" }))
+        return as, owner and owner.owner_session
+    end
+    local till, session = terminal("Wolf Goods Till")
+    local made = try("CREATE_COMPANY", till({ owner_session = session,
+        company_name = "Wolf Goods" }))
+    local id = made and made.company.company_id
+    try("LINK_TERMINAL", till({ owner_session = session, company_id = id }))
+    for _, item in ipairs({ { "Oak lamp", 20, "Bright, and it does not burn" },
+        { "Wool rug", 35, "Three by two" }, { "Copper kettle", 14, "Sings when it boils" },
+        { "Fishing rod", 9 }, { "Winter coat", 60, "Wolf-warm" } }) do
+        local added = try("ADD_PRODUCT", till({ name = item[1], price = item[2],
+            kind = "one_time" }))
+        if added then
+            try("SHOP_PRODUCT", till({ item_id = added.item.item_id, online = true,
+                blurb = item[3] }))
+        end
+    end
+    try("SHOP_SETUP", till({ color = "cyan", tagline = "Lamps, rugs, warm things", home = true,
+        pickup = true, fee = 5, open = true }))
+    local depot, depotSession = terminal("Warehouse")
+    try("LINK_TERMINAL", depot({ owner_session = depotSession, company_id = id }))
+    try("PICKUP_REGISTER", depot({ name = "Spawn Lockers", x = 10, y = 64, z = -20 }))
+end
+
 -- Music -----------------------------------------------------------------------------------------
 
 local server = world.attach(MUSIC_ID, "music_server.lua", config.music_protocol, "music_server")
@@ -205,6 +239,7 @@ yap(ana, "Shop opens tomorrow")
 try("APP_DATA_REACT", bank.as(ana, { app_id = "YAP", collection = "posts", id = cake, on = true }))
 pocket.device.included = { YAP = true, CLOUD = true, MUSIC = true, RADIO = true, ARTISTS = true }
 
+world.beatAll()
 local p = { bank = bank, world = world, server = server, pocket = pocket, ui = ui,
     ana = ana, kit = kit, noa = noa, pia = pia, lee = lee, display = display,
     company_id = companyId, kit_chat = kitChat }

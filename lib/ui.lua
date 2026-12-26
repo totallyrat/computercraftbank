@@ -949,6 +949,7 @@ function Scene:scrollBy(step)
     if not scroller then return false end
     local offset = math.max(0, math.min(scroller.most, scroller.state.offset + step))
     local moved = offset ~= scroller.state.offset
+    if moved and scroller.field then scroller.field.focused = false end
     scroller.state.offset = offset
     return moved
 end
@@ -1111,6 +1112,10 @@ function Scene:wait(options)
             local action = options.keys and options.keys[code]
             if focus then
                 if code == keys.enter or (keys.numPadEnter and code == keys.numPadEnter) then
+                    if focus.field.breaks and not action then
+                        ui.fieldInsert(focus.field, "\n")
+                        return finish("__edit")
+                    end
                     return finish(action or ("submit:" .. focus.id))
                 end
                 if typing.key(focus.field, code) then return finish("__edit") end
@@ -2700,14 +2705,22 @@ function ui.field(spec)
     local value = tostring(spec.value or "")
     return { value = value, cursor = #value, maxLength = spec.maxLength or 24, mode = spec.mode,
         mask = spec.mask, placeholder = spec.placeholder, focused = spec.focused == true, top = 1,
-        lines = spec.lines, clock = 0 }
+        lines = spec.lines, breaks = spec.breaks, clock = 0 }
 end
 
 -- The rows a field's text falls into at `width`, each { from, to } into it,
 -- broken at spaces. The last column is kept for the cursor.
 local function fieldRows(text, width)
     local room, rows, from = math.max(1, width - 1), {}, 1
-    while #text - from + 1 > room do
+    while true do
+        -- A line that was ended with Enter, when it ends on this row.
+        local stop = text:find("\n", from, true)
+        while stop and stop - from <= room do
+            rows[#rows + 1] = { from = from, to = stop }
+            from = stop + 1
+            stop = text:find("\n", from, true)
+        end
+        if #text - from + 1 <= room then break end
         local to
         for index = from + room, from, -1 do
             if text:sub(index, index) == " " then to = index break end
@@ -2755,7 +2768,9 @@ end
 function ui.fieldInsert(field, text)
     local added = false
     for index = 1, #text do
-        local character = fieldCharacter(field, (text:sub(index, index):gsub("[\r\n\t]", " ")))
+        local character = text:sub(index, index)
+        character = field.breaks and character == "\n" and character
+            or fieldCharacter(field, (character:gsub("[\r\n\t]", " ")))
         if character and #field.value < field.maxLength then
             field.value = field.value:sub(1, field.cursor) .. character
                 .. field.value:sub(field.cursor + 1)
@@ -2809,8 +2824,10 @@ local function drawField(target, field, x, y, width, height, ink)
     local text = field.mask and string.rep(field.mask, #field.value) or field.value
     local rows = fieldRows(text, width)
     local at, column = cursorRow(rows, field.cursor)
-    if at < field.top then field.top = at end
-    if at > field.top + height - 1 then field.top = at - height + 1 end
+    if field.focused or not field.scroll then
+        if at < field.top then field.top = at end
+        if at > field.top + height - 1 then field.top = at - height + 1 end
+    end
     field.top = math.max(1, math.min(field.top, math.max(1, #rows - height + 1)))
     if text == "" and field.placeholder then
         ui.text(target, x + (field.focused and 1 or 0), y,
@@ -2818,12 +2835,15 @@ local function drawField(target, field, x, y, width, height, ink)
     end
     for line = 1, height do
         local row = rows[field.top + line - 1]
-        if row then ui.text(target, x, y + line - 1, text:sub(row.from, row.to), ink, nil, width) end
+        if row then
+            ui.text(target, x, y + line - 1, (text:sub(row.from, row.to):gsub("\n", "")), ink, nil,
+                width)
+        end
     end
     if field.focused and field.clock % 2 == 0 then
         local under = text:sub(field.cursor + 1, field.cursor + 1)
         local cursorX, cursorY = x + math.min(column, width - 1), y + at - field.top
-        ui.text(target, cursorX, cursorY, under ~= "" and under ~= " " and under or " ",
+        ui.text(target, cursorX, cursorY, under:match("[^%s]") and under or " ",
             colors.black, ui.theme.accent)
     end
     -- More above or below than the box can show.
@@ -2856,7 +2876,6 @@ function Scene:field(id, field, x, bottom, width, most, slim)
     return slim and top - 1 or top
 end
 
--- The field typing goes to, and what it does with a key or a character.
 -- A chat, drawn from the newest up between `top` and `bottom`, `scroll`
 -- bubbles back from the end. Each item is { lines, mine, background, ink },
 -- or { lines, system = true } for a line in the middle; `by` goes over it,
@@ -2945,6 +2964,23 @@ function Scene:composer(field, options)
     return floor
 end
 
+-- A page to write on: the whole of a long text, `height` rows of it, with the
+-- lines Enter makes (field.breaks). It scrolls with the wheel, and comes back
+-- to the cursor when somebody types.
+function Scene:editor(id, field, x, top, width, height)
+    field.breaks = true
+    field.scroll = field.scroll or { offset = 0 }
+    if not field.focused then field.top = field.scroll.offset + 1 end
+    local rows = drawField(self.target, field, x, top, width, height, ui.theme.ink)
+    field.scroll.offset = field.top - 1
+    self:hotspot("field:" .. id, x, top, width, height)
+    self.fields = self.fields or {}
+    self.fields[#self.fields + 1] = { id = id, field = field, x = x, y = top, rows = height }
+    self.scroller = { state = field.scroll, most = math.max(0, #rows - height),
+        page = math.max(1, height - 1), step = 3, field = field }
+end
+
+-- The field typing goes to, and what it does with a key or a character.
 function Scene:focus()
     for _, entry in ipairs(self.fields or {}) do
         if entry.field.focused then return entry end
