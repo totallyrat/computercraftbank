@@ -1,0 +1,281 @@
+-- A Pocket to look at: the real pumpe.lua, lib/ui and apps, signed in against
+-- a real Bank Core and Vault with people, chats, a shop, mail and music in
+-- it, on a screen that remembers every colour. Drive it with taps and typing
+-- and it writes each screen down for tools/preview/render.py to draw.
+--
+--   cd tests && lua5.3 ../tools/preview/pocket.lua <script.lua> <out.txt> [w h]
+--
+-- The script is given `p`: p.tap("words on the screen") or p.tap(x, y),
+-- p.press("button id"), p.type("text"), p.key(keys.enter), p.scroll(1),
+-- p.tick(n), p.app("YAP"), p.home(), p.shot("name").
+
+package.path = "../?.lua;../?/init.lua;" .. package.path
+local scriptPath, outPath = arg[1], arg[2]
+local WIDTH, HEIGHT = tonumber(arg[3]) or 26, tonumber(arg[4]) or 20
+local realLoadfile, realOpen = loadfile, io.open
+
+sleep = function() end
+require("config").cloud_chunk_size = 6000
+local harness = require("bank_pair_harness")
+local bank = harness.pair()
+local config, util, net = require("config"), require("lib.util"), require("lib.net")
+os.time = function() return 14.4 end
+local world = require("cloud_harness").start(harness, bank)
+local as = world.as
+world.beatAll()
+local POCKET, MUSIC_ID = world.pocket, 30
+
+-- People ----------------------------------------------------------------------------------
+
+local ana = bank.register("Ana Fox", "1234")
+local kit = bank.register("Kit Wolf", "5678")
+local noa = bank.register("Noa Hare", "4321")
+local pia = bank.register("Pia Badger", "2222")
+local lee = bank.register("Lee Owl", "1111")
+bank.fund(ana, 1840)
+bank.fund(kit, 900)
+bank.fund(noa, 300)
+local function try(action, payload)
+    local ok, result = pcall(bank.request, action, payload)
+    if not ok and os.getenv("PREVIEW_DEBUG") then
+        io.stderr:write(action, ": ", type(result) == "table" and tostring(result.message)
+            or tostring(result), "\n")
+    end
+    return ok and result or nil
+end
+for _, friend in ipairs({ kit, noa, pia }) do
+    try("FRIEND_REQUEST", bank.as(ana, { name = friend.name }))
+    try("FRIEND_REQUEST", bank.as(friend, { name = "Ana Fox" }))
+end
+try("FRIEND_REQUEST", bank.as(lee, { name = "Ana Fox" }))
+
+local function chat(who, other, lines)
+    local started = try("CHAT_START", bank.as(who, { account_ids = { other.id } }))
+    if not started then return end
+    local id = started.conversation.conversation_id
+    for _, line in ipairs(lines) do
+        bank.advanceMs(65000)
+        try("CHAT_SEND", bank.as(line[1], { conversation_id = id, body = line[2] }))
+    end
+    return id
+end
+local kitChat = chat(ana, kit, {
+    { kit, "Hey! Are you coming to the harbour tonight?" },
+    { ana, "Yes, after I close the shop. Around 9?" },
+    { kit, "Perfect. Bring the boat keys, I left mine at Noa's place" },
+    { ana, "Will do" },
+    { kit, "Also Pia says she found a whole stack of prismarine under the old bridge" },
+})
+try("CHAT_REQUEST_MONEY", bank.as(kit, { conversation_id = kitChat, amount = 24 }))
+chat(noa, ana, { { noa, "Did you see the new song?" } })
+chat(pia, ana, { { pia, "Thanks for the lift yesterday!" }, { ana, "Any time" } })
+local group = try("CHAT_START", bank.as(ana, { account_ids = { kit.id, noa.id },
+    title = "Harbour crew" }))
+if group then
+    try("CHAT_SEND", bank.as(noa, { conversation_id = group.conversation.conversation_id,
+        body = "Who has the map?" }))
+end
+
+-- A company with a shop.
+local company = try("COMPANY_CREATE", bank.as(ana, { company_name = "Fox Bakery" }))
+local companyId = company and (company.company_id or company.company and company.company.company_id)
+if companyId then
+    for _, product in ipairs({ { "Sourdough loaf", 6 }, { "Honey bun", 3 }, { "Berry pie", 11 },
+        { "Hot cocoa", 4 }, { "Fox cookie", 2 } }) do
+        try("COMPANY_PRODUCT_ADD", bank.as(ana, { app_id = "COMPANY", company_id = companyId,
+            name = product[1], price = product[2], kind = "one_time" }))
+    end
+end
+
+-- Music -----------------------------------------------------------------------------------------
+
+local server = world.attach(MUSIC_ID, "music_server.lua", config.music_protocol, "music_server")
+local registered = bank.core.actions.MUSIC_SERVER_REGISTER({ code = "4040" }, MUSIC_ID)
+server.state.server_token, server.state.server_id = registered.server_token,
+    registered.server_id
+as(MUSIC_ID, server.background.step)
+world.beatAll()
+for index, song in ipairs({ { "Harbour Lights", "Noa Hare", "Lo-fi" },
+    { "Fox Trot", "Ana Fox", "Swing" }, { "Night Run", "Kit & Noa Hare", "Synthwave" },
+    { "Prismarine", "Pia Badger", "Lo-fi" }, { "Redstone Heart", "Kit", "Synthwave" } }) do
+    as(MUSIC_ID, server.library.import, { title = song[1], artist = song[2], kind = "song",
+        genre = song[3], uploader_name = "Foxy Records" }, string.rep("s", 6000 * index))
+end
+
+-- The Pocket ------------------------------------------------------------------------------------
+
+local APPS = {
+    { "FOXY", "Foxy", "foxy.lua" }, { "MAIL", "FoxMail", "foxmail.lua" },
+    { "YAP", "Yap!", "yap.lua" }, { "CLOUD", "FoxyCloud", "foxycloud.lua" },
+    { "MUSIC", "Music", "music.lua" }, { "RADIO", "Radio", "radio.lua" },
+    { "ARTISTS", "Music for Artists", "artists.lua" }, { "COMPANY", "Company", "company.lua" },
+    { "SHOP", "Shop", "shop.lua" }, { "INVT", "INVT", "invt.lua" },
+    { "NET", "Internet", "internet.lua" }, { "WC", "Website Crafter", "wc.lua" },
+}
+local bodies, list = {}, {}
+for _, app in ipairs(APPS) do
+    local handle = assert(realOpen("../" .. app[3], "rb"))
+    bodies["pumpe/apps/" .. app[1] .. ".lua"] = handle:read("a")
+    handle:close()
+    list[#list + 1] = { app_id = app[1], name = app[2], version = "1", author = "Foxy",
+        description = app[2] }
+end
+world.disks.pumpe = { files = bodies, dirs = { ["pumpe/apps"] = true }, capacity = 50000000 }
+local loadTable = util.loadTable
+util.loadTable = function(path, fallback)
+    if tostring(path):find("pumpe_apps.dat", 1, true) then return { list = list } end
+    return loadTable(path, fallback)
+end
+loadfile = function(path, ...)
+    local key = tostring(path):gsub("^/+", "")
+    if bodies[key] then return load(bodies[key], "@" .. path, ...) end
+    return realLoadfile(path, ...)
+end
+
+local screen = dofile("screen_harness.lua")
+local display = screen.terminal(WIDTH, HEIGHT)
+window = dofile("window_stub.lua")
+parallel = { waitForAny = function(first) first() end }
+local timers, queued = {}, {}
+os.startTimer = function() timers[#timers + 1] = #timers + 1 return #timers end
+os.cancelTimer = function() end
+os.queueEvent = function(...) queued[#queued + 1] = table.pack(...) end
+os.pullEventRaw = coroutine.yield
+os.pullEvent = function(filter)
+    local event = table.pack(coroutine.yield(filter))
+    if event[1] == "terminate" then error("Terminated", 0) end
+    return table.unpack(event, 1, event.n)
+end
+local current = display
+term = { current = function() return current end,
+    redirect = function(to) local before = current current = to return before end }
+shell = { getRunningProgram = function() return "/pumpe/pumpe.lua" end }
+http = nil
+
+local ui = dofile("../lib/ui.lua")
+package.loaded["lib.ui"] = ui
+local latest
+local Scene = getmetatable(ui.scene(display)).__index
+local realWait = Scene.wait
+Scene.wait = function(self, ...)
+    latest = self
+    return realWait(self, ...)
+end
+PUMPE_DESK_TEST = true
+local pocket = as(POCKET, assert(realLoadfile("../pumpe.lua")))
+PUMPE_DESK_TEST = nil
+assert(as(POCKET, pocket.signIn, "Ana Fox", "1234"), "signed in")
+pocket.device.onboarding_complete, pocket.device.desktop = true, false
+pocket.device.guide_done, pocket.device.guide_seen = true, true
+pocket.device.included = { YAP = true, CLOUD = true, MUSIC = true, RADIO = true, ARTISTS = true }
+
+local p = { bank = bank, world = world, server = server, pocket = pocket, ui = ui,
+    ana = ana, kit = kit, noa = noa, pia = pia, lee = lee, display = display,
+    company_id = companyId, kit_chat = kitChat }
+local driver, dead
+local out = assert(realOpen(outPath, "w"))
+
+local function send(...)
+    local event = table.pack(...)
+    while event do
+        assert(not dead, "the Pocket has stopped")
+        local ok, why = as(POCKET, coroutine.resume, driver, table.unpack(event, 1, event.n))
+        if not ok then error(debug.traceback(driver, tostring(why)), 0) end
+        if coroutine.status(driver) == "dead" then dead = true return end
+        event = table.remove(queued, 1)
+    end
+end
+local function start(fn)
+    driver, dead = coroutine.create(fn), false
+    send()
+end
+function p.home() start(function() pocket.mainMenu() end) end
+-- The Home Screen is what reads the installed apps, so it is drawn once first.
+local function ready()
+    if not latest then p.home() end
+end
+function p.app(id, action)
+    ready()
+    start(function() pocket.openApp("ext:" .. id, action) end)
+end
+function p.open(id, action)
+    ready()
+    start(function() pocket.openApp(id, action) end)
+end
+function p.stopped() return dead end
+function p.run(fn) start(fn) end
+function p.click(x, y) send("mouse_click", 1, x, y) end
+function p.tap(what, y)
+    if y then return p.click(what, y) end
+    local x, row = display.find(what)
+    assert(x, "not on the screen: " .. tostring(what) .. "\n" .. display.dump())
+    p.click(x, row)
+end
+function p.press(id)
+    for index = #latest.buttons, 1, -1 do
+        local button = latest.buttons[index]
+        if button.id == id then
+            for y = button.y1, button.y2 do
+                for x = button.x1, button.x2 do
+                    if latest:hit(x, y) == id then return p.click(x, y) end
+                end
+            end
+        end
+    end
+    local shown = {}
+    for _, button in ipairs(latest.buttons) do shown[#shown + 1] = tostring(button.id) end
+    error("no button " .. id .. ". There is: " .. table.concat(shown, ", ") .. "\n"
+        .. display.dump(), 2)
+end
+function p.buttons()
+    local shown = {}
+    for _, button in ipairs(latest.buttons) do shown[#shown + 1] = tostring(button.id) end
+    return shown
+end
+function p.type(text) for index = 1, #text do send("char", text:sub(index, index)) end end
+function p.key(code) send("key", code, false) end
+function p.enter() p.key(keys.enter) end
+function p.scroll(direction) send("mouse_scroll", direction, 5, 8) end
+function p.tick(count)
+    for _ = 1, count or 1 do
+        local due = timers
+        timers = {}
+        for _, id in ipairs(due) do if not dead then send("timer", id) end end
+    end
+end
+local HEX = "0123456789abcdef"
+local function hex(color)
+    local at = math.floor(math.log(color or 1, 2) + 0.5) + 1
+    return HEX:sub(at, at)
+end
+-- One screen, written down: its name, its size, then for each row the
+-- characters as hex and the two colours of every cell.
+function p.shot(name)
+    local palette = {}
+    for index = 0, 15 do
+        palette[index + 1] = string.format("%06x", display.palette[2 ^ index] or 0)
+    end
+    out:write("PALETTE ", table.concat(palette, " "), "\n")
+    out:write("SHOT ", name, "\n", WIDTH, " ", HEIGHT, "\n")
+    local lines = display.lines()
+    for y = 1, HEIGHT do
+        local chars, fores, backs = {}, {}, {}
+        for x = 1, WIDTH do
+            chars[x] = string.format("%02x", lines[y]:byte(x))
+            fores[x], backs[x] = hex(display.foreAt(x, y) or 1), hex(display.backAt(x, y) or 32768)
+        end
+        out:write(table.concat(chars), " ", table.concat(fores), " ", table.concat(backs), "\n")
+    end
+end
+-- p.try("name", fn): a part of the script that may fail without ending the
+-- rest; where it got to is drawn as "name: stopped".
+function p.try(name, fn)
+    local ok, why = pcall(fn)
+    if not ok then
+        io.stderr:write(name, ": ", tostring(why):sub(1, 900), "\n")
+        p.shot(name .. ": stopped")
+    end
+end
+local ok, why = pcall(assert(realLoadfile(scriptPath)), p)
+if not ok then io.stderr:write("preview stopped: ", tostring(why), "\n") p.shot("STOPPED") end
+out:close()

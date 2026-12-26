@@ -1,5 +1,5 @@
 -- PUMPE APP: Radio
--- PUMPE APP ICON: f1ffff1f/1ff11ff1/1ff88ff1/f1f88f1f/ff8ff8ff/f8ffff8f
+-- PUMPE APP ICON: a0aaaa0a/0aa00aa0/0aa44aa0/a0a44a0a/aa4aa4aa/a4aaaa4a
 -- PUMPE APP ACTION: dial | Dial | Turn the dial, find a station
 -- PUMPE APP ACTION: favorites | Favorites | State Radios, Featured, saved
 --

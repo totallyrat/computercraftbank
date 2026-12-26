@@ -42,6 +42,9 @@ function screen.terminal(width, height)
     t.getSize = function() return width, height end
     t.isColor = function() return true end
     t.isColour = t.isColor
+    t.palette = {}
+    t.setPaletteColour = function(color, rgb) t.palette[color] = rgb end
+    t.setPaletteColor = t.setPaletteColour
     t.setTextScale = function() end
     t.getTextScale = function() return 0.5 end
     t.setCursorBlink = function() end

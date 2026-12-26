@@ -485,76 +485,79 @@ local function unlockAnimation()
     end
 end
 
--- The lock screen, 12.0: the time in big block digits in the main colour,
--- whose phone this is, and one pill at the bottom saying what opens it.
-local function drawLockScreen(name, blink, prompt, promptColor)
+-- The lock screen: the time as large as the screen takes it, whose phone this
+-- is, and what opens it. FoxyOS 19: a digit typed here is the first of the
+-- PIN rather than lost, and a wrong PIN is said here.
+local function drawLockScreen(name, prompt, promptColor)
     local width, height = target.getSize()
     ui.clear(target)
-    ui.text(target, 2, 1, "Pocket", ui.theme.muted, ui.theme.background)
-    ui.text(target, width - 2, 1, "[]", ui.theme.success, ui.theme.background)
-    local clock = util.formatClock(blink)
-    if not ui.wordmark(target, 4, clock, nil, ui.theme.accent) then
-        ui.center(target, 5, clock, ui.theme.ink)
+    local clock = util.formatClock()
+    local scale = width >= ui.bigWidth(clock, 2) + 2 and height >= 16 and 2 or 1
+    ui.big(target, math.floor((width - ui.bigWidth(clock, scale)) / 2) + 2, 4, clock,
+        ui.theme.accent, scale)
+    ui.center(target, 5 + scale * 2, "Day " .. util.ingameDay(), ui.theme.muted)
+    local y = math.floor(height * 0.6)
+    ui.avatar(target, math.floor((width - 3) / 2) + 1, y, name, ui.theme.panel)
+    ui.center(target, y + 3, ui.truncate(name, width - 4), ui.theme.ink)
+    if offline() then ui.center(target, y + 4, "Offline", ui.theme.muted) end
+    ui.center(target, height - 1, prompt, promptColor or ui.theme.muted)
+end
+
+-- Waits for a tap or a key. Returns the digit, when it was one, or true; nil
+-- to stop.
+local function lockTouched()
+    os.startTimer(5)
+    local event = { os.pullEvent() }
+    if event[1] == "terminate" then
+        running = false
+        return nil
+    elseif event[1] == "char" then
+        return event[2]:match("^%d$") or true
+    elseif event[1] == "mouse_click" or event[1] == "monitor_touch"
+        or event[1] == "key" and event[2] == keys.enter then
+        return true
     end
-    ui.center(target, 10, "Day " .. util.ingameDay(), ui.theme.muted)
-    ui.center(target, 13, ui.truncate(name, width - 4), ui.theme.ink)
-    ui.center(target, 14, offline() and "Offline" or "Foxy Account",
-        ui.theme.muted)
-    local pillWidth = math.min(width - 4, #prompt + 6)
-    local x = math.floor((width - pillWidth) / 2) + 1
-    ui.fill(target, x, height - 2, pillWidth, 1, promptColor)
-    ui.center(target, height - 2, prompt, ui.inkOn(promptColor), promptColor)
+    return false
 end
 
 local function lockScreen(forcePin)
     if not account then return end
-    local blink = true
+    local wrong
     while running and (sessionToken or offline()) do
         -- The PIN is checked by the Bank, and off the network there is no
         -- Bank to check it. Keeping the prompt would lock the phone for
         -- good; the money it guards is unreachable from here anyway, and
         -- the switch can only be thrown from inside an unlocked phone.
-        local pinRequired = not offline() and (forcePin
-            or ui.idleForMs()
+        local function pinRequired()
+            return not offline() and (forcePin or ui.idleForMs()
                 >= (tonumber(config.pumpe_pin_seconds) or 120) * 1000)
-        drawLockScreen(account.name, blink,
-            pinRequired and "PIN to unlock" or "Tap to open",
-            pinRequired and ui.theme.accent or ui.theme.panel)
-
-        os.startTimer(0.5)
-        local event = { os.pullEvent() }
-        if event[1] == "timer" then
-            blink = not blink
-        elseif event[1] == "terminate" then
-            running = false
-            return
-        elseif event[1] == "mouse_click" or event[1] == "monitor_touch"
-            or event[1] == "key" or event[1] == "char" then
-            local mustUsePin = not offline() and (forcePin
-                or ui.idleForMs()
-                    >= (tonumber(config.pumpe_pin_seconds) or 120) * 1000)
-            if mustUsePin then
-                local pin = ui.pin(target, "Unlock Pocket", true)
-                if pin then
-                    local result, err = client:request("LOGIN", {
-                        name = account.name,
-                        pin = pin,
-                    })
-                    if result then
-                        sessionToken = result.session_token
-                        account = result.account
-                        ui.noteActivity()
-                        unlockAnimation()
-                        return
-                    end
-                    ui.message(target, "error", "Pocket Locked",
-                        err or "Incorrect PIN", 0.8)
+        end
+        drawLockScreen(account.name, wrong or (pinRequired() and "Type your PIN" or "Tap to open"),
+            wrong and ui.theme.danger)
+        local touched = lockTouched()
+        if touched == nil then return end
+        if touched and pinRequired() then
+            local pin = ui.pin(target, "Unlock Pocket", true, touched)
+            if pin then
+                local result, err = client:request("LOGIN", {
+                    name = account.name,
+                    pin = pin,
+                })
+                if result then
+                    sessionToken = result.session_token
+                    account = result.account
+                    ui.noteActivity()
+                    unlockAnimation()
+                    return
                 end
+                wrong = ui.truncate(err or "Incorrect PIN", 24)
             else
-                ui.noteActivity()
-                unlockAnimation()
-                return
+                wrong = nil
             end
+        elseif touched then
+            ui.noteActivity()
+            unlockAnimation()
+            return
         end
     end
 end
@@ -564,19 +567,14 @@ end
 -- there is no sign-in screen to wander off to. Taking the account off the
 -- phone is done from inside it, in Settings. Returns true once unlocked.
 local function lockedStart()
-    local blink = true
+    local wrong
     while running and not sessionToken do
-        drawLockScreen(device.last_name, blink, "PIN to unlock", ui.theme.accent)
-        os.startTimer(0.5)
-        local event = { os.pullEvent() }
-        if event[1] == "timer" then
-            blink = not blink
-        elseif event[1] == "terminate" then
-            running = false
-            return false
-        elseif event[1] == "mouse_click" or event[1] == "monitor_touch"
-            or event[1] == "key" or event[1] == "char" then
-            local pin = ui.pin(target, "Unlock Pocket", true)
+        drawLockScreen(device.last_name, wrong or "Type your PIN", wrong and ui.theme.danger)
+        local touched = lockTouched()
+        if touched == nil then return false end
+        if touched then
+            local pin = ui.pin(target, "Unlock Pocket", true, touched)
+            wrong = nil
             if pin then
                 local result, err = client:request("LOGIN", {
                     name = device.last_name, pin = pin })
@@ -587,8 +585,7 @@ local function lockedStart()
                     unlockAnimation()
                     return true
                 end
-                ui.message(target, "error", "Pocket Locked",
-                    err or "Incorrect PIN", 0.8)
+                wrong = ui.truncate(err or "Incorrect PIN", 24)
             end
         end
     end
@@ -4028,198 +4025,170 @@ local function pickFriend(title, friends, hint)
             "Add someone in the Friends app first", 1.4)
         return nil
     end
-    local page = 1
+    local state = { offset = 0 }
     while true do
         local width, height = target.getSize()
         ui.clear(target)
-        ui.header(target, title, hint or (#friends .. " friends"),
+        ui.header(target, title, hint or (#friends .. (#friends == 1 and " friend" or " friends")),
             util.formatClock())
         local scene = ui.scene(target)
-        local pageItems, actualPage, pages = util.page(friends, page, 4)
-        page = actualPage
-        for index, friend in ipairs(pageItems) do
-            scene:button("friend:" .. friend.account_id, 2, 4 + (index - 1) * 4,
-                width - 2, 3, friend.name, { background = ui.theme.accentDark })
-        end
-        pageFooter(scene, page, pages)
-        local action = scene:wait({ tickRate = 0.5 })
-        if action == "back" or action == "__terminate" then return nil
-        elseif action == "prev" then page = page - 1
-        elseif action == "next" then page = page + 1
-        else
-            local id = action and action:match("^friend:(.+)$")
-            if id then
-                for _, friend in ipairs(friends) do
-                    if friend.account_id == id then return friend end
-                end
-            end
+        scene:list({ items = friends, top = 5, bottom = height - 2, pitch = 3, gap = 1,
+            state = state, draw = function(friend, _, y, room)
+                scene:row("friend:" .. friend.account_id, 2, y, room - 2,
+                    { avatar = friend.name, title = friend.name, detail = "Foxy Account" })
+            end })
+        pageFooter(scene, 1, 1)
+        local action = scene:wait({ tickRate = 5 })
+        if action == "back" or action == "__terminate" then return nil end
+        local id = action and action:match("^friend:(.+)$")
+        for _, friend in ipairs(id and friends or {}) do
+            if friend.account_id == id then return friend end
         end
     end
 end
 
+-- FoxyOS 19: the box and what it finds on one page, looked up as you type.
 local function friendSearchScreen()
-    local query = ui.input(target, "Find a Foxy Account", {
-        hint = "Type part of their name",
-        maxLength = 20,
-        minLength = 2,
-        allowSpace = true,
-    })
-    if not query then return end
-    local result = request("FRIEND_SEARCH", { query = query })
-    if not result then return end
-    local results, page = result.results, 1
+    local field = ui.field({ maxLength = 20, placeholder = "Part of their name", focused = true })
+    local results, asked, state = nil, "", { offset = 0 }
+    local function look()
+        asked = util.trim(field.value)
+        if #asked < 2 then results = nil return end
+        local found = request("FRIEND_SEARCH", { query = asked }, true)
+        results = found and found.results or {}
+        state.offset = 0
+    end
     while true do
         local width, height = target.getSize()
         ui.clear(target)
-        ui.header(target, "Search", #results .. " found", util.formatClock())
-        if #results == 0 then
-            ui.center(target, 9, "Nobody matched", ui.theme.muted)
-        end
+        ui.header(target, "Add a friend", results and (#results .. " found") or "Find anybody",
+            util.formatClock())
         local scene = ui.scene(target)
-        local pageItems, actualPage, pages = util.page(results, page, 4)
-        page = actualPage
-        for index, item in ipairs(pageItems) do
-            local state = item.friend and "Friend"
-                or item.requested and "Asked"
-                or item.incoming and "Wants you"
-                or "Tap to add"
-            scene:button("add:" .. item.account_id, 2, 4 + (index - 1) * 4,
-                width - 2, 3, item.name .. "\n" .. state, {
-                    background = item.friend and ui.theme.success
-                        or ui.theme.accentDark,
-                    foreground = item.friend and colors.black or colors.white,
-                    disabled = item.friend,
-                })
-        end
-        pageFooter(scene, page, pages)
-        local action = scene:wait({ tickRate = 0.5 })
-        if action == "back" or action == "__terminate" then return
-        elseif action == "prev" then page = page - 1
-        elseif action == "next" then page = page + 1
+        scene:field("query", field, 2, 6, width - 2, 1, true)
+        if not results then
+            ui.empty(target, 9, height - 2, "Who is it?", "Two letters of a name is enough.")
+        elseif #results == 0 then
+            ui.empty(target, 9, height - 2, "Nobody matched", "Check the spelling, or try a"
+                .. " shorter part of the name.")
         else
-            local id = action and action:match("^add:(.+)$")
-            if id then
-                local sent = request("FRIEND_REQUEST", { account_id = id })
-                if sent then
-                    ui.message(target, "success",
-                        sent.status == "friends" and "Now friends"
-                            or "Request sent", sent.name, 1.2)
-                    result = request("FRIEND_SEARCH", { query = query }, true)
-                    results = result and result.results or results
-                end
+            scene:list({ items = results, top = 9, bottom = height - 1, pitch = 3, gap = 1,
+                state = state, draw = function(item, _, y, room)
+                    local can = not item.friend and not item.requested
+                    scene:row(can and "add:" .. item.account_id or nil, 2, y, room - 2, {
+                        avatar = item.name, title = item.name,
+                        detail = item.friend and "Your friend" or item.requested and "Asked"
+                            or item.incoming and "Wants to be friends" or "Tap to add" })
+                    if can then
+                        ui.text(target, room - 5, y, item.incoming and "Accept" or "  Add",
+                            ui.theme.accent)
+                    end
+                end })
+        end
+        pageFooter(scene, 1, 1)
+        local action = scene:wait({ tickRate = 0.4 })
+        if action == "back" or action == "__terminate" then return end
+        field.clock = action == "__tick" and field.clock + 1 or 0
+        if action == "submit:query" or action == "__tick" and util.trim(field.value) ~= asked
+            and ui.typingPause() < 1000 then
+            look()
+        end
+        local id = action and action:match("^add:(.+)$")
+        if id then
+            local sent = request("FRIEND_REQUEST", { account_id = id })
+            if sent then
+                ui.message(target, "success", sent.status == "friends" and "Now friends"
+                    or "Request sent", sent.name, 1.2)
+                look()
             end
         end
     end
 end
 
 local function friendRequestsScreen(incoming)
-    local page = 1
+    local state = { offset = 0 }
     while #incoming > 0 do
         local width, height = target.getSize()
         ui.clear(target)
         ui.header(target, "Requests", #incoming .. " waiting", util.formatClock())
         local scene = ui.scene(target)
-        local pageItems, actualPage, pages = util.page(incoming, page, 2)
-        page = actualPage
-        for index, item in ipairs(pageItems) do
-            local y = 4 + (index - 1) * 7
-            ui.card(target, 2, y, width - 2, 3, ui.theme.accent)
-            ui.wrappedText(target, 4, y + 1, item.name, width - 6, 2,
-                ui.theme.ink, ui.theme.panel)
-            scene:button("yes:" .. item.account_id, 2, y + 4,
-                math.floor((width - 3) / 2), 2, "Accept",
-                { background = ui.theme.success, foreground = colors.black })
-            scene:button("no:" .. item.account_id,
-                2 + math.floor((width - 3) / 2) + 1, y + 4,
-                width - 3 - math.floor((width - 3) / 2), 2, "Decline",
-                { background = ui.theme.danger })
-        end
-        pageFooter(scene, page, pages)
-        local action = scene:wait({ tickRate = 0.5 })
-        if action == "back" or action == "__terminate" then return
-        elseif action == "prev" then page = page - 1
-        elseif action == "next" then page = page + 1
-        else
-            local yesId = action and action:match("^yes:(.+)$")
-            local noId = action and action:match("^no:(.+)$")
-            local id = yesId or noId
-            if id then
-                local answered = request("FRIEND_RESPOND", {
-                    account_id = id,
-                    accept = yesId ~= nil,
-                })
-                if answered then
-                    ui.message(target, yesId and "success" or "info",
-                        yesId and "Now friends" or "Declined",
-                        answered.name, 1)
-                    local refreshed = request("FRIEND_OVERVIEW", {}, true)
-                    incoming = refreshed and refreshed.incoming or {}
-                end
+        scene:list({ items = incoming, top = 5, bottom = height - 1, pitch = 6, gap = 1,
+            state = state, draw = function(item, _, y, room)
+                scene:row(nil, 2, y, room - 2, { avatar = item.name, title = item.name,
+                    detail = "Wants to be friends" })
+                local half = math.floor((room - 3) / 2)
+                scene:button("no:" .. item.account_id, 2, y + 3, half, 2, "Decline",
+                    { background = ui.theme.panel })
+                scene:button("yes:" .. item.account_id, 3 + half, y + 3, room - 3 - half, 2,
+                    "Accept", { background = ui.theme.success, foreground = colors.black })
+            end })
+        pageFooter(scene, 1, 1)
+        local action = scene:wait({ tickRate = 5 })
+        if action == "back" or action == "__terminate" then return end
+        local yesId = action and action:match("^yes:(.+)$")
+        local noId = action and action:match("^no:(.+)$")
+        local id = yesId or noId
+        if id then
+            local answered = request("FRIEND_RESPOND", {
+                account_id = id,
+                accept = yesId ~= nil,
+            })
+            if answered then
+                ui.message(target, yesId and "success" or "info",
+                    yesId and "Now friends" or "Declined",
+                    answered.name, 1)
+                local refreshed = request("FRIEND_OVERVIEW", {}, true)
+                incoming = refreshed and refreshed.incoming or {}
             end
         end
     end
 end
 
+-- FoxyOS 19: one friend, and what there is to do with them -- rather than a
+-- red X beside every name. Returns true when the list has changed.
+local friendPage
+
 local function friendsScreen(tabs)
-    local page = 1
+    local overview, state = nil, { offset = 0 }
     while true do
-        local overview = request("FRIEND_OVERVIEW")
+        overview = overview or request("FRIEND_OVERVIEW")
         if not overview then return end
         local friends, incoming = overview.friends, overview.incoming
         local width, height = target.getSize()
         ui.clear(target)
-        ui.header(target, "Friends", #friends .. " friends", util.formatClock())
+        ui.header(target, "Friends", #friends .. (#friends == 1 and " friend" or " friends"),
+            util.formatClock())
         local scene = ui.scene(target)
-        scene:button("add", 2, 4, math.floor((width - 3) / 2), 2, "Add",
-            { background = ui.theme.accentDark })
-        scene:button("requests", 2 + math.floor((width - 3) / 2) + 1, 4,
-            width - 3 - math.floor((width - 3) / 2), 2,
-            #incoming > 0 and ("Requests " .. #incoming) or "Requests", {
-                background = #incoming > 0 and ui.theme.warning
-                    or ui.theme.panel,
-                foreground = #incoming > 0 and colors.black or colors.white,
-            })
+        scene:action("add", "+ Add")
+        local top = 5
+        if #incoming > 0 then
+            scene:button("requests", 2, top, width - 2, 2, #incoming == 1
+                and (ui.truncate(incoming[1].name, width - 14) .. " asked you")
+                or (#incoming .. " friend requests"),
+                { background = ui.theme.warning, foreground = colors.black })
+            top = top + 3
+        end
         if #friends == 0 then
-            ui.center(target, 10, "No friends yet", ui.theme.muted)
-            ui.center(target, 12, "Tap Add to search", ui.theme.muted)
+            ui.empty(target, top, height - 3, "No friends yet", "Add somebody to message them,"
+                .. " call them and send them money.")
         end
-        local pageItems, actualPage, pages = util.page(friends, page, 3)
-        page = actualPage
-        for index, friend in ipairs(pageItems) do
-            local y = 7 + (index - 1) * 4
-            scene:button("open:" .. friend.account_id, 2, y,
-                width - 9, 3, friend.name, { background = ui.theme.panel })
-            scene:button("drop:" .. friend.account_id, width - 6, y, 6, 3,
-                "X", { background = ui.theme.danger })
-        end
-        pageFooter(scene, page, pages, tabs)
-        local action = scene:wait({ tickRate = 0.5 })
+        scene:list({ items = friends, top = top, bottom = height - 3, pitch = 3, gap = 1,
+            state = state, draw = function(friend, _, y, room)
+                scene:row("open:" .. friend.account_id, 2, y, room - 2,
+                    { avatar = friend.name, title = friend.name, detail = "Message, call, pay" })
+            end })
+        pageFooter(scene, 1, 1, tabs)
+        local action = scene:wait({ tickRate = 3 })
         if tabs and (action == "home" or (action or ""):match("^tab:")) then
             return action
         end
+        if action ~= "__scroll" then overview = nil end
         if action == "back" or action == "__terminate" then return
-        elseif action == "prev" then page = page - 1
-        elseif action == "next" then page = page + 1
         elseif action == "add" then friendSearchScreen()
         elseif action == "requests" then friendRequestsScreen(incoming)
         else
-            local dropId = action and action:match("^drop:(.+)$")
             local openId = action and action:match("^open:(.+)$")
-            if dropId then
-                local name = "this friend"
-                for _, friend in ipairs(friends) do
-                    if friend.account_id == dropId then name = friend.name end
-                end
-                if ui.confirm(target, "Remove friend",
-                    "Remove " .. name .. " from your friends?",
-                    "Remove", "Keep") then
-                    request("FRIEND_REMOVE", { account_id = dropId })
-                end
-            elseif openId then
-                local started = request("CHAT_START", { account_ids = { openId } })
-                if started then
-                    conversationScreen(started.conversation)
-                end
+            for _, friend in ipairs(openId and friends or {}) do
+                if friend.account_id == openId then friendPage(friend) end
             end
         end
     end
@@ -4227,44 +4196,7 @@ end
 
 -- Messages -------------------------------------------------------------------
 
-local function messageLines(item, width)
-    local prefix = item.kind == "system" and "* " or (item.sender_name .. ": ")
-    local body = item.body
-    if item.kind == "money_request" then
-        body = "asks " .. money(item.amount)
-            .. (item.status == "paid" and " (paid)"
-                or item.status == "declined" and " (declined)" or "")
-        if item.body ~= "" then body = body .. " - " .. item.body end
-    elseif item.kind == "money_sent" then
-        body = item.body
-    end
-    return ui.wrap(prefix .. body, width)
-end
 
-local function drawTranscript(items, top, bottom, width)
-    local lines = {}
-    for _, item in ipairs(items) do
-        for _, line in ipairs(messageLines(item, width - 3)) do
-            lines[#lines + 1] = { text = line, item = item }
-        end
-    end
-    local visible = bottom - top + 1
-    local first = math.max(1, #lines - visible + 1)
-    local row = top
-    for index = first, #lines do
-        local entry = lines[index]
-        local color = ui.theme.ink
-        if entry.item.kind == "system" then color = ui.theme.muted
-        elseif entry.item.kind == "money_request" then color = ui.theme.warning
-        elseif entry.item.kind == "money_sent" then color = ui.theme.success end
-        ui.text(target, 2, row, entry.text, color)
-        row = row + 1
-    end
-    if #lines == 0 then
-        ui.center(target, math.floor((top + bottom) / 2), "No messages yet",
-            ui.theme.muted)
-    end
-end
 
 local function pendingRequestFor(items, accountId)
     for index = #items, 1, -1 do
@@ -4334,6 +4266,7 @@ function chat.draw(scene, items, conversation, top, bottom, scroll)
     while index >= 1 and y >= top do
         local item = items[index]
         local bubble = chat.bubble(item, width)
+        if index < #items - scroll then y = y - 1 end
         if bubble.system then
             for line = #bubble.lines, 1, -1 do
                 if y >= top then
@@ -4344,10 +4277,16 @@ function chat.draw(scene, items, conversation, top, bottom, scroll)
         else
             local x = bubble.mine and (width - bubble.width) or 2
             local first = y - bubble.height + 1
+            -- Rounded when all of it is on the screen; cut off at the top when not.
+            if first >= top and not bubble.asking then
+                ui.box(target, x, first, bubble.width, #bubble.lines, bubble.background)
+            end
             for line, text in ipairs(bubble.lines) do
                 local row = first + line - 1
                 if row >= top then
-                    ui.fill(target, x, row, bubble.width, 1, bubble.background)
+                    if first < top or bubble.asking then
+                        ui.fill(target, x, row, bubble.width, 1, bubble.background)
+                    end
                     ui.text(target, x + 1, row, text, bubble.ink, bubble.background)
                 end
             end
@@ -4368,13 +4307,10 @@ function chat.draw(scene, items, conversation, top, bottom, scroll)
                 y = y - 1
             end
         end
-        -- A line between people; none between one person's messages.
-        local previous = items[index - 1]
-        if previous and previous.sender_id ~= item.sender_id then y = y - 1 end
         index = index - 1
     end
     if #items == 0 then
-        ui.center(target, math.floor((top + bottom) / 2), "Say hello", ui.theme.muted)
+        ui.empty(target, top, bottom, "Say hello", "Just type: it goes in the box below.")
     end
     return index >= 1
 end
@@ -4385,35 +4321,37 @@ end
 function chat.moneyTab(conversation, redraw, sync)
     local official = conversation.kind == "government"
     local amount = ""
-    local tall = 10
+    local tall = 13
     local function paint(scene, rows)
         local width, height = target.getSize()
         local top = height - rows + 1
         ui.fill(target, 1, top, width, rows, ui.theme.panel)
-        ui.fill(target, 1, top, width, 1, ui.theme.accent)
         if rows < tall then return end
-        ui.text(target, 2, top, "MONEY", ui.theme.accentInk or colors.black, ui.theme.accent)
-        scene:button("close", width - 3, top, 3, 1, "x",
-            { background = ui.theme.accent, foreground = ui.theme.accentInk or colors.black })
-        ui.center(target, top + 1, config.currency .. (amount ~= "" and amount or "0"),
-            ui.theme.ink, ui.theme.panel)
+        ui.text(target, 2, top, "Money", ui.theme.muted)
+        ui.text(target, width - 5, top, "Close", ui.theme.muted)
+        scene:hotspot("close", width - 6, top, 7, 1)
+        local shown = (config.currency or "$") .. (amount ~= "" and amount or "0")
+        ui.big(target, math.floor((width - ui.bigWidth(shown)) / 2) + 1, top + 2, shown,
+            amount ~= "" and ui.theme.ink or ui.theme.muted)
         local keysWide = math.floor((width - 4) / 3)
         for row, keysRow in ipairs({ { "1", "2", "3" }, { "4", "5", "6" },
             { "7", "8", "9" }, { ".", "0", "<" } }) do
             for column, key in ipairs(keysRow) do
+                ui.fill(target, 2 + (column - 1) * (keysWide + 1), top + 4 + row, keysWide, 1,
+                    row % 2 == 1 and ui.theme.background or ui.theme.background)
                 scene:button("key:" .. key, 2 + (column - 1) * (keysWide + 1),
-                    top + 1 + row, keysWide, 1, key, { background = ui.theme.background,
-                        foreground = ui.theme.ink, flash = false })
+                    top + 4 + row, keysWide, 1, key == "<" and "\27" or key,
+                    { background = ui.theme.background, foreground = ui.theme.ink, flash = false })
             end
         end
         if official then
-            ui.center(target, top + 7, "Only the state sends here",
+            ui.center(target, top + 10, "Only the state sends here",
                 ui.theme.muted, ui.theme.panel)
         else
             local half = math.floor((width - 3) / 2)
-            scene:button("ask", 2, top + 7, half, 2, "Request",
+            scene:button("ask", 2, top + 10, half, 2, "Request",
                 { background = ui.theme.warning, foreground = colors.black })
-            scene:button("send", 3 + half, top + 7, width - 3 - half, 2, "Send",
+            scene:button("send", 3 + half, top + 10, width - 3 - half, 2, "Send",
                 { background = ui.theme.success, foreground = colors.black })
         end
     end
@@ -4492,7 +4430,12 @@ conversationScreen = function(summary)
     local items = opened.messages
     local conversation = opened.conversation
     local nextSeq = opened.next_seq
-    local blink, scroll, ticks = true, 0, 0
+    local scroll, ticks = 0, 0
+    -- FoxyOS 19: the message is typed here, under the chat, in a box that
+    -- grows with it -- not on a page of its own.
+    local field = ui.field({ maxLength = 160, placeholder = "Message", mode = "text" })
+    field.auto = true
+    local silent = conversation.kind == "publisher"
 
     -- New messages since the last look, and now and then the whole chat,
     -- so a request paid or turned down shows as it is now.
@@ -4523,61 +4466,68 @@ conversationScreen = function(summary)
     local function draw(scene)
         local width, height = target.getSize()
         ui.clear(target)
-        ui.header(target, conversation.title,
-            conversation.kind == "group"
-                and (conversation.member_count .. " people")
-                or conversation.kind == "publisher" and "Codes" or "Direct",
-            util.formatClock(blink))
-        return chat.draw(scene or ui.scene(target), items, conversation, 4, height - 3, scroll)
+        ui.header(target, conversation.title, conversation.kind == "group"
+            and (conversation.member_count .. " people") or silent and "Codes only" or nil,
+            util.formatClock())
+        scene = scene or ui.scene(target)
+        local floor = height - 1
+        if not silent then
+            floor = scene:field("message", field, 2, height - 1, width - 6, 5, true) - 1
+            local typed = util.trim(field.value) ~= ""
+            scene:button(typed and "send" or "money", width - 3, height - 2, 3, 3,
+                typed and "\16" or (config.currency or "$"), { slim = true,
+                    background = typed and ui.theme.accent or ui.theme.panel,
+                    foreground = typed and (ui.theme.accentInk or colors.black)
+                        or ui.theme.accent })
+            if #field.value >= field.maxLength - 20 then
+                local left = tostring(field.maxLength - #field.value)
+                ui.text(target, width - #left, floor, left, ui.theme.warning)
+            end
+        end
+        return chat.draw(scene, items, conversation, 5, floor, scroll)
+    end
+
+    local function send()
+        local body = util.trim(field.value)
+        if body == "" then return end
+        if request("CHAT_SEND", {
+            conversation_id = conversation.conversation_id, body = body,
+        }) then
+            field.value, field.cursor, field.top = "", 0, 1
+        end
+        scroll = 0
+        sync()
     end
 
     while running do
         local width, height = target.getSize()
         local scene = ui.scene(target)
         local more = draw(scene)
-        -- FoxyOS 16: an app's publisher sends codes; nobody answers them.
-        if conversation.kind == "publisher" then
-            ui.text(target, 2, height - 1, ui.truncate("Codes only. No replies",
-                width - 2), ui.theme.muted)
-        else
-            scene:button("type", 2, height - 1, width - 7, 1, "Message...",
-                { background = ui.theme.panel, foreground = ui.theme.muted })
-            scene:button("money", width - 4, height - 1, 4, 1, config.currency,
-                { background = ui.theme.accent, foreground = ui.theme.accentInk or colors.black })
-        end
         scene:button("back", 1, height, 8, 1, "< Back",
             { background = ui.theme.background })
-        if more then
-            scene:button("older", width - 8, height, 3, 1, "^",
-                { background = ui.theme.panel })
-        end
+        if more then scene:hotspot("older", width, 4, 1, 1) end
         if scroll > 0 then
-            scene:button("newer", width - 4, height, 3, 1, "v",
-                { background = ui.theme.panel })
+            ui.text(target, width - 10, 3, "\31 newest", ui.theme.accent)
+            scene:hotspot("newest", width - 10, 3, 9, 1)
+            scene:hotspot("newer", width, 5, 1, 1)
         end
         local action = scene:wait({ tickRate = 0.5 })
-        blink = not blink
         if action == "back" or action == "__terminate" then return end
+        field.clock = action == "__tick" and field.clock + 1 or 0
         local paySeq = tonumber(action and action:match("^pay:(%d+)$"))
         local noSeq = tonumber(action and action:match("^no:(%d+)$"))
-        if action == "type" then
-            local body = ui.input(target, "Message", {
-                hint = conversation.title, maxLength = 120, allowSpace = true,
-                mode = "text",
-            })
-            if body and util.trim(body) ~= "" then
-                request("CHAT_SEND", {
-                    conversation_id = conversation.conversation_id, body = body,
-                })
-                scroll = 0
-            end
+        if action == "send" or action == "submit:message" then
+            send()
         elseif action == "money" then
+            field.focused = false
             chat.moneyTab(conversation, function() draw() end, function() sync(true) end)
             scroll = 0
         elseif action == "older" then
-            scroll = math.min(#items - 1, scroll + 1)
+            if more then scroll = math.min(#items - 1, scroll + 1) end
         elseif action == "newer" then
             scroll = math.max(0, scroll - 1)
+        elseif action == "newest" then
+            scroll = 0
         elseif paySeq then
             for _, item in ipairs(items) do
                 if item.seq == paySeq then
@@ -4601,49 +4551,51 @@ conversationScreen = function(summary)
             })
             sync(true)
         end
-        ticks = ticks + 1
-        sync(ticks % chat.syncTicks == 0)
+        -- Not while somebody is typing: what is typed while the Bank is being
+        -- asked is lost.
+        if action == "__tick" and ui.typingPause() == 0 then
+            ticks = ticks + 1
+            sync(ticks % chat.syncTicks == 0)
+        end
     end
 end
 
+-- FoxyOS 19: who is in it and what it is called, on one page.
 local function newGroupScreen(friends)
     if #friends < 2 then
         ui.message(target, "info", "Need two friends",
             "A group needs at least two other people", 1.4)
         return
     end
-    local chosen, chosenIds, page = {}, {}, 1
+    local chosen, chosenIds, state = {}, {}, { offset = 0 }
+    local field = ui.field({ maxLength = 20, placeholder = "Name the group", focused = true })
     while true do
         local width, height = target.getSize()
         ui.clear(target)
-        ui.header(target, "New group", #chosen .. " chosen", util.formatClock())
+        ui.header(target, "New group", #chosen == 0 and "Choose two or more"
+            or (#chosen .. " chosen"), util.formatClock())
         local scene = ui.scene(target)
-        local pageItems, actualPage, pages = util.page(friends, page, 3)
-        page = actualPage
-        for index, friend in ipairs(pageItems) do
-            scene:button("pick:" .. friend.account_id, 2, 4 + (index - 1) * 4,
-                width - 2, 3, (chosenIds[friend.account_id] and "* " or "")
-                    .. friend.name, {
-                    background = chosenIds[friend.account_id]
-                        and ui.theme.success or ui.theme.panel,
-                    foreground = chosenIds[friend.account_id]
-                        and colors.black or colors.white,
-                })
-        end
-        scene:button("create", 2, height - 3, width - 2, 2, "Create group",
-            { background = ui.theme.accentDark, disabled = #chosen < 2 })
-        pageFooter(scene, page, pages)
+        scene:field("title", field, 2, 6, width - 2, 1, true)
+        scene:list({ items = friends, top = 9, bottom = height - 3, pitch = 3, gap = 1,
+            state = state, draw = function(friend, _, y, room)
+                local on = chosenIds[friend.account_id]
+                scene:row("pick:" .. friend.account_id, 2, y, room - 2, { avatar = friend.name,
+                    title = friend.name, detail = on and "In the group" or "Tap to add",
+                    right = on and "\7" or "", rightInk = ui.theme.success })
+            end })
+        scene:button("create", 2, height - 1, width - 2, 2, "Create group",
+            { background = ui.theme.accent, foreground = ui.theme.accentInk or colors.black,
+                disabled = #chosen < 2 })
+        pageFooter(scene, 1, 1)
         local action = scene:wait({ tickRate = 0.5 })
+        field.clock = action == "__tick" and field.clock + 1 or 0
         if action == "back" or action == "__terminate" then return end
-        if action == "prev" then page = page - 1 end
-        if action == "next" then page = page + 1 end
-        if action == "create" and #chosen >= 2 then
-            local title = ui.input(target, "Group name", {
-                hint = "Shown to everyone",
-                maxLength = 20,
-                allowSpace = true,
-            })
-            if title then
+        if action == "create" or action == "submit:title" and #chosen >= 2 then
+            local title = util.trim(field.value)
+            if title == "" then
+                field.focused = true
+                ui.message(target, "warning", "Name the group", "Everybody in it sees it", 1.2)
+            else
                 local created = request("CHAT_START", {
                     account_ids = chosen,
                     title = title,
@@ -4653,18 +4605,17 @@ local function newGroupScreen(friends)
                     return
                 end
             end
-        else
-            local id = action and action:match("^pick:(.+)$")
-            if id then
-                if chosenIds[id] then
-                    chosenIds[id] = nil
-                    for index = #chosen, 1, -1 do
-                        if chosen[index] == id then table.remove(chosen, index) end
-                    end
-                elseif #chosen < 7 then
-                    chosenIds[id] = true
-                    chosen[#chosen + 1] = id
+        end
+        local id = action and action:match("^pick:(.+)$")
+        if id then
+            if chosenIds[id] then
+                chosenIds[id] = nil
+                for index = #chosen, 1, -1 do
+                    if chosen[index] == id then table.remove(chosen, index) end
                 end
+            elseif #chosen < 7 then
+                chosenIds[id] = true
+                chosen[#chosen + 1] = id
             end
         end
     end
@@ -4679,60 +4630,50 @@ local phone = { me = nil }
 -- for the group chats and anything else for the rest -- one person, the
 -- Government, and the app publishers that send VerCodes.
 local function messagesScreen(tabs, which)
-    local page = 1
     local groups = which == "groups"
+    local list, state = nil, { offset = 0 }
     while true do
-        local list = request("CHAT_LIST")
+        list = list or request("CHAT_LIST")
         if not list then return end
-        local conversations = {}
+        local conversations, unread = {}, 0
         for _, item in ipairs(list.conversations) do
             if (item.kind == "group") == groups then
                 conversations[#conversations + 1] = item
+                unread = unread + (item.unread > 0 and 1 or 0)
             end
         end
         local width, height = target.getSize()
         ui.clear(target)
-        ui.header(target, groups and "Groups" or "Messages", #conversations
-            .. (groups and " groups" or " chats"), util.formatClock())
+        ui.header(target, groups and "Groups" or "Messages", unread > 0 and (unread .. " unread")
+            or #conversations == 0 and "Nothing yet" or "All read", util.formatClock())
         local scene = ui.scene(target)
-        scene:button(groups and "group" or "new", 2, 4, width - 2, 2,
-            groups and "+ New group" or "+ New chat",
-            { background = ui.theme.accent,
-              foreground = ui.theme.accentInk or ui.inkOn(ui.theme.accent) })
+        scene:action(groups and "group" or "new", "+ New")
         if #conversations == 0 then
-            ui.center(target, 11, groups and "No groups yet" or "No chats yet",
-                ui.theme.muted)
+            ui.empty(target, 5, height - 3, groups and "No groups yet" or "No chats yet",
+                groups and "Get a few friends into one chat." or "Start one with a friend.")
         end
-        local pageItems, actualPage, pages = util.page(conversations, page, 3)
-        page = actualPage
-        for index, item in ipairs(pageItems) do
-            local y = 7 + (index - 1) * 4
-            local label = item.title
-            if item.unread > 0 then label = "(" .. item.unread .. ") " .. label end
-            -- FoxyOS 16: unread chats in your theme colour.
-            scene:button("open:" .. item.conversation_id, 2, y, width - 2, 3,
-                label .. "\n" .. ui.truncate(item.last_preview, width - 6), {
-                    background = item.unread > 0 and ui.theme.accent
-                        or ui.theme.panel,
-                    foreground = item.unread > 0 and (ui.theme.accentInk
-                        or ui.inkOn(ui.theme.accent)) or ui.theme.ink,
-                })
-        end
-        pageFooter(scene, page, pages, tabs)
-        local action = scene:wait({ tickRate = 0.5 })
+        scene:list({ items = conversations, top = 5, bottom = height - 3, pitch = 3, gap = 1,
+            state = state, draw = function(item, _, y, room)
+                scene:row("open:" .. item.conversation_id, 2, y, room - 2, {
+                    avatar = item.title, title = item.title, right = ui.ago(item.last_at),
+                    detail = (groups and item.last_sender and (item.last_sender:match("^%S+")
+                        .. ": ") or "") .. tostring(item.last_preview),
+                    badge = item.unread, strong = item.unread > 0 })
+            end })
+        pageFooter(scene, 1, 1, tabs)
+        local action = scene:wait({ tickRate = 2 })
         if tabs and (action == "home" or (action or ""):match("^tab:")) then
             return action
         end
+        if action ~= "__scroll" then list = nil end
         if action == "back" or action == "__terminate" then return
-        elseif action == "prev" then page = page - 1
-        elseif action == "next" then page = page + 1
         elseif (action == "new" or action == "group") and not phone.ready() then
             -- No number yet: getting one is the first step, not an error.
         elseif action == "new" or action == "group" then
             local overview = request("FRIEND_OVERVIEW")
             if overview then
                 if action == "new" then
-                    local friend = pickFriend("Chat with", overview.friends)
+                    local friend = pickFriend("New chat", overview.friends, "Who with?")
                     if friend then
                         local started = request("CHAT_START", {
                             account_ids = { friend.account_id },
@@ -4745,10 +4686,8 @@ local function messagesScreen(tabs, which)
             end
         else
             local id = action and action:match("^open:(.+)$")
-            if id then
-                for _, item in ipairs(conversations) do
-                    if item.conversation_id == id then conversationScreen(item) end
-                end
+            for _, item in ipairs(id and conversations or {}) do
+                if item.conversation_id == id then conversationScreen(item) end
             end
         end
     end
@@ -4807,45 +4746,37 @@ end
 
 urgentCallScreen = function(call)
     inCall = true
-    local items, nextSeq, blink = {}, 0, true
+    local items, nextSeq = {}, 0
+    local field = ui.field({ maxLength = 160, placeholder = "Say something", mode = "text",
+        focused = true })
     while running do
         local width, height = target.getSize()
         ui.clear(target)
-        local saveLabel = call.i_saved and ("Saved " .. call.save_votes .. "/2")
-            or "Save"
-        ui.header(target, call.other_name,
-            call.status == "active" and "Urgent Contact" or call.status,
-            util.formatClock(blink))
+        ui.header(target, call.other_name, call.status == "active" and "Urgent Contact, live"
+            or call.status, util.formatClock())
         local scene = ui.scene(target)
-        scene:button("save", width - 10, 2, 10, 1, saveLabel, {
-            background = call.save_votes and call.save_votes > 0
-                and ui.theme.success or ui.theme.panel,
-            foreground = call.save_votes and call.save_votes > 0
-                and colors.black or colors.white,
-        })
-        drawTranscript(items, 5, height - 4, width)
-        local half = math.floor((width - 3) / 2)
-        scene:button("type", 2, height - 3, half, 2, "Type",
-            { background = ui.theme.accentDark })
-        scene:button("money", 2 + half + 1, height - 3, width - 3 - half, 2,
-            "Money", { background = ui.theme.success,
-                foreground = colors.black })
-        scene:button("hang", 2, height, width - 2, 1, "Hang up",
-            { background = ui.theme.danger })
+        scene:action("hang", "Hang up", { background = ui.theme.danger, foreground = colors.white })
+        local top = scene:field("say", field, 2, height - 3, width - 6, 4, true)
+        local typed = util.trim(field.value) ~= ""
+        scene:button(typed and "send" or "money", width - 3, height - 4, 3, 3,
+            typed and "\16" or (config.currency or "$"), { slim = true,
+                background = typed and ui.theme.accent or ui.theme.panel,
+                foreground = typed and (ui.theme.accentInk or colors.black) or ui.theme.accent })
+        chat.draw(scene, items, { kind = "urgent" }, 5, top - 1, 0)
+        scene:button("save", 2, height, width - 2, 1, call.i_saved
+            and ("Saved, " .. (call.save_votes or 1) .. " of 2") or "Keep this chat",
+            { background = ui.theme.background, foreground = call.i_saved and ui.theme.success
+                or ui.theme.muted })
         local action = scene:wait({ tickRate = 0.4 })
-        blink = not blink
+        field.clock = action == "__tick" and field.clock + 1 or 0
         if action == "hang" or action == "__terminate" then
             request("URGENT_END", { call_id = call.call_id }, true)
             inCall = false
             return
-        elseif action == "type" then
-            local body = ui.input(target, "Say something", {
-                hint = call.other_name .. " sees it at once",
-                maxLength = 120,
-                allowSpace = true,
-            })
-            if body then
-                request("URGENT_SEND", { call_id = call.call_id, body = body })
+        elseif action == "send" or action == "submit:say" then
+            local body = util.trim(field.value)
+            if body ~= "" and request("URGENT_SEND", { call_id = call.call_id, body = body }) then
+                field.value, field.cursor, field.top = "", 0, 1
             end
         elseif action == "money" then
             urgentMoneyMenu(call, items)
@@ -4853,27 +4784,29 @@ urgentCallScreen = function(call)
             local voted = request("URGENT_SAVE", { call_id = call.call_id })
             if voted then call = voted.call end
         end
-        local update = request("URGENT_STATE", {
-            call_id = call.call_id,
-            after_seq = nextSeq,
-        }, true)
-        if not update then
-            ui.message(target, "warning", "Urgent Contact ended", nil, 1.2)
-            inCall = false
-            return
-        end
-        call = update.call
-        for _, item in ipairs(update.messages) do
-            items[#items + 1] = item
-            nextSeq = math.max(nextSeq, item.seq)
-        end
-        while #items > 60 do table.remove(items, 1) end
-        if call.status ~= "active" then
-            ui.message(target, call.saved and "success" or "info",
-                call.saved and "Saved to Messages" or "Urgent Contact ended",
-                call.other_name, 1.4)
-            inCall = false
-            return
+        if action ~= "__edit" and (action ~= "__tick" or ui.typingPause() < 900) then
+            local update = request("URGENT_STATE", {
+                call_id = call.call_id,
+                after_seq = nextSeq,
+            }, true)
+            if not update then
+                ui.message(target, "warning", "Urgent Contact ended", nil, 1.2)
+                inCall = false
+                return
+            end
+            call = update.call
+            for _, item in ipairs(update.messages) do
+                items[#items + 1] = item
+                nextSeq = math.max(nextSeq, item.seq)
+            end
+            while #items > 60 do table.remove(items, 1) end
+            if call.status ~= "active" then
+                ui.message(target, call.saved and "success" or "info",
+                    call.saved and "Saved to Messages" or "Urgent Contact ended",
+                    call.other_name, 1.4)
+                inCall = false
+                return
+            end
         end
     end
     inCall = false
@@ -4987,6 +4920,35 @@ local function urgentScreen()
     phone.refresh()
 end
 
+friendPage = function(friend)
+    while running do
+        local width, height = target.getSize()
+        ui.clear(target)
+        ui.header(target, friend.name, "Your friend", util.formatClock())
+        local scene = ui.scene(target)
+        ui.portrait(target, math.floor((width - 8) / 2) + 1, 5, friend.name)
+        scene:button("chat", 2, 11, width - 2, 2, "Message",
+            { background = ui.theme.accent, foreground = ui.theme.accentInk or colors.black })
+        scene:button("call", 2, 14, width - 2, 2, "Urgent Contact", { background = ui.theme.panel })
+        scene:button("remove", 2, height - 1, width - 2, 1, "Remove friend",
+            { background = ui.theme.background, foreground = ui.theme.danger })
+        pageFooter(scene, 1, 1)
+        local action = scene:wait({ tickRate = 10 })
+        if action == "back" or action == "__terminate" then return
+        elseif action == "chat" then
+            local started = request("CHAT_START", { account_ids = { friend.account_id } })
+            if started then conversationScreen(started.conversation) end
+        elseif action == "call" and phone.ready() then
+            placeUrgentCall(friend.name, friend.account_id)
+            phone.refresh()
+        elseif action == "remove" and ui.confirm(target, "Remove friend", "Remove "
+            .. friend.name .. " from your friends? Your messages stay.", "Remove", "Keep") then
+            request("FRIEND_REMOVE", { account_id = friend.account_id })
+            return true
+        end
+    end
+end
+
 function phone.refresh()
     phone.me = request("PHONE_ME", {}, true) or phone.me
     return phone.me
@@ -5075,23 +5037,24 @@ function phone.screen(tabs)
             util.formatClock())
         local scene = ui.scene(target)
         if me and me.number then
-            ui.center(target, 5, me.number, ui.theme.accent)
-            ui.text(target, 2, 7, "Today", ui.theme.muted)
-            ui.text(target, 2, 8, "Messages", ui.theme.ink)
+            ui.big(target, math.floor((width - ui.bigWidth(me.number)) / 2) + 1, 5, me.number,
+                ui.theme.accent)
+            ui.text(target, 2, 9, "Messages today", ui.theme.muted)
             local line = phone.limit(me.messages, me.messages_limit)
-            ui.text(target, width - #line, 8, line, ui.theme.ink)
-            ui.text(target, 2, 9, "Calls", ui.theme.ink)
-            line = phone.limit(me.calls, me.calls_limit)
             ui.text(target, width - #line, 9, line, ui.theme.ink)
+            ui.text(target, 2, 10, "Calls today", ui.theme.muted)
+            line = phone.limit(me.calls, me.calls_limit)
+            ui.text(target, width - #line, 10, line, ui.theme.ink)
             if me.messages_limit or me.calls_limit then
-                ui.text(target, 2, 10, ui.truncate("FoxyCloud+ has more", width - 2),
+                ui.text(target, 2, 11, ui.truncate("More with FoxyCloud+", width - 2),
                     ui.theme.muted)
             end
-            scene:button("call", 2, 12, width - 2, 2, "Call a number",
-                { background = ui.theme.success, foreground = colors.black })
-            scene:button("text", 2, 15, width - 2, 2, "Text a number",
+            local half = math.floor((width - 3) / 2)
+            scene:button("text", 2, 14, half, 2, "Text",
                 { background = ui.theme.accent, foreground = ui.theme.accentInk
                     or ui.inkOn(ui.theme.accent) })
+            scene:button("call", 3 + half, 14, width - 3 - half, 2, "Call",
+                { background = ui.theme.success, foreground = colors.black })
         else
             ui.wrappedText(target, 2, 5, "A number of your own lets you send messages and"
                 .. " make calls, to friends or to any number: a company, or a radio"
@@ -8354,7 +8317,7 @@ local APPS = {
         { id = "new", label = "New QuickAction", hint = "A few steps in a row" },
     } },
     settings = { name = "Settings", glyph = "*", color = colors.gray,
-        icon = "77077077/70000007/70077007/70077007/70000007/77077077" },
+        icon = "88088088/80000008/80088008/80088008/80000008/88088088" },
 }
 local APP_ORDER = {
     "friends", "messages", "tickets", "myid", "ccg", "subs",
@@ -8444,9 +8407,13 @@ end
 -- a slim bar of its own just above the dock, so all four are favourites.
 local FAVOURITE_SLOTS = DOCK_SLOTS
 
+-- FoxyOS 19: a dock nobody has arranged starts with what everybody opens,
+-- rather than four empty places.
+local DOCK_FIRST = { "messages", "ext:FOXY", "ext:MUSIC", "browser", "friends", "settings" }
 local function favouriteIds()
     local chosen = {}
-    for _, id in ipairs(device.favorites or {}) do
+    for _, id in ipairs(device.favorites and #device.favorites > 0 and device.favorites
+        or DOCK_FIRST) do
         if APPS[id] and #chosen < FAVOURITE_SLOTS then
             chosen[#chosen + 1] = id
         end
@@ -8504,73 +8471,68 @@ end
 -- row higher. Two more apps arrived this release and the answer to "a bunch
 -- of pages" could not be another page -- a pocket screen now holds twelve
 -- apps where it held nine.
+-- FoxyOS 19: a cell is as wide as the screen divides, so "Messages" no longer
+-- runs into "Tickets" beside it.
 local function homeLayout(width, height)
     local columns = width >= 40 and 5 or 3
-    local cell = math.max(4, math.floor((width - 1) / columns))
-    local dockY = height - 3
+    local cell = math.max(4, math.floor((width + 1) / columns))
+    local dockY = height - 2
     local top = 4
-    local rows = math.max(1, math.floor((dockY - 1 - top) / 3))
+    local rows = math.max(1, math.floor((dockY - 2 - top) / 3))
     return {
         columns = columns,
         rows = rows,
         perPage = columns * rows,
         cell = cell,
-        iconWidth = math.max(3, cell - 2),
-        left = math.max(1, math.floor((width - cell * columns) / 2) + 1),
+        iconWidth = math.max(3, cell - 1),
+        left = math.max(1, math.floor((width + 1 - cell * columns) / 2) + 1),
         top = top,
-        dividerY = dockY - 1,
+        dividerY = dockY - 2,
         dockY = dockY,
-        listBottom = dockY - 2,
+        listBottom = dockY - 3,
         -- 12.0: the page dots, the lock and the page arrows share one
         -- floating pill, clear of the bottom row like every tab bar.
-        dotsY = height - 1,
-        navY = height - 1,
+        dotsY = height,
+        navY = height,
     }
 end
 
--- A pill of panel grey, `rows` high, from column 2 to the second-last: the
--- shape of every bar along the bottom since 12.0.
-local PILL_CAP = string.char(149)
-local function pill(y, rows, width)
-    ui.fill(target, 3, y, math.max(0, width - 4), rows, ui.theme.panel)
-    for row = y, y + rows - 1 do
-        ui.text(target, 2, row, PILL_CAP, ui.theme.background, ui.theme.panel)
-        ui.text(target, width - 1, row, PILL_CAP, ui.theme.panel,
-            ui.theme.background)
-    end
+-- What an app is called under its icon: whole, or by a shorter name, never
+-- cut off with dots.
+local SHORT_NAMES = { reminders = "Remind", ["ext:CLOUD"] = "Cloud", ["ext:ARTISTS"] = "Artists",
+    ["ext:WC"] = "Websites", ["ext:NET"] = "Internet", ["ext:BRICKS"] = "Bricks",
+    ["ext:REVO"] = "Revolut" }
+local function captionOf(id, app, room)
+    local name = tostring(app.name)
+    if #name <= room then return name end
+    if SHORT_NAMES[id] and #SHORT_NAMES[id] <= room then return SHORT_NAMES[id] end
+    local first = name:match("^%S+")
+    return #first <= room and first or name:sub(1, room)
 end
 
--- One icon: a small coloured square, the app name under it, and an unread
--- badge in the corner. The caption shares the icon's tap target.
--- FoxyOS 17: with room, a picture in its frame on the wallpaper; without,
--- the picture on its colour as before.
+-- One icon: its picture, rounded, on the wallpaper, its name under it, and
+-- how much is waiting in it on a corner. The caption shares the tap target.
 local function drawIcon(scene, action, app, x, y, layout, badge)
-    local iconWidth = tonumber(ui.ICON_WIDTH)
-    local pictured = app.icon and ui.icon and iconWidth and layout.iconWidth >= iconWidth
-    local framed = pictured and ui.iconFramed and layout.iconWidth >= iconWidth + 2
-    if framed then
+    local id = action:match("^open:(.+)$") or ""
+    local iconWidth = tonumber(ui.ICON_WIDTH) or 4
+    local iconX = x + math.floor((layout.iconWidth - iconWidth) / 2)
+    if app.icon and ui.icon then
+        ui.icon(target, iconX, y, app.icon)
         scene:hotspot(action, x, y, layout.iconWidth, 2)
-        ui.iconFramed(target, x + math.floor((layout.iconWidth - iconWidth) / 2), y, app.icon)
     else
-        scene:button(action, x, y, layout.iconWidth, 2, pictured and "" or app.glyph,
-            { background = app.color, foreground = colors.white })
+        scene:button(action, iconX, y, iconWidth, 2, app.glyph,
+            { background = app.color, foreground = ui.inkOn(app.color) })
+        scene:hotspot(action, x, y, layout.iconWidth, 2)
     end
-    if pictured and not framed then
-        ui.icon(target, x + math.floor((layout.iconWidth - iconWidth) / 2), y, app.icon)
-    end
-    opening.spots[action:match("^open:(.+)$") or ""] =
-        { x + math.floor(layout.iconWidth / 2), y + 1 }
+    opening.spots[id] = { x + math.floor(layout.iconWidth / 2), y + 1 }
     if badge then
-        ui.text(target, x + layout.iconWidth - 2, y, badgeText(badge),
-            colors.white, ui.theme.danger)
+        local text = badgeText(badge)
+        ui.text(target, iconX + iconWidth - 1, y, text, colors.white, ui.theme.danger)
     end
-    local name = ui.truncate(app.name, layout.cell)
+    local name = captionOf(id, app, layout.iconWidth)
     local nameX = math.max(1, math.min(scene.width - #name + 1,
         x + math.floor((layout.iconWidth - #name) / 2)))
-    -- The caption is painted on the wallpaper, not on the icon: without an
-    -- explicit background it inherits whatever colour was last set, which
-    -- put a red badge's colour behind the app's name.
-    ui.text(target, nameX, y + 2, name, ui.theme.ink, ui.theme.background)
+    ui.text(target, nameX, y + 2, name, ui.theme.muted, ui.theme.background)
     scene:hotspot(action, nameX, y + 2, #name, 1)
 end
 
@@ -8589,44 +8551,38 @@ function opening.popIn(app, x, y, layout)
     ui.fill(target, math.max(1, x - 1), y, width + 2, 2, ui.theme.background)
 end
 
--- The dock follows every app page, floating on a pill of its own. An empty
--- slot is the way into the picker.
+-- The dock follows every app page: the search box over it, and four apps on
+-- a panel. Holding what you chose in Settings, or what everybody opens.
 local function drawDock(scene, layout, poll, width)
-    pill(layout.dockY, 2, width)
-    local slotWidth = math.max(3, math.floor((width - 4) / DOCK_SLOTS) - 1)
-    local span = DOCK_SLOTS * (slotWidth + 1) - 1
-    local left = math.max(3, math.floor((width - span) / 2) + 1)
-    -- The search bar: one row where the divider line was, so the grid of
-    -- apps keeps every row it had. It looks like the field it opens.
     ui.fill(target, 2, layout.dividerY, width - 2, 1, ui.theme.panel)
-    ui.text(target, 3, layout.dividerY, ui.truncate("Q  Search everything",
-        width - 4), ui.theme.muted, ui.theme.panel)
+    ui.text(target, 3, layout.dividerY, ui.truncate("Search", width - 4), ui.theme.muted,
+        ui.theme.panel)
     scene:hotspot("search", 2, layout.dividerY, width - 2, 1)
+    local iconWidth = tonumber(ui.ICON_WIDTH) or 4
     local chosen = favouriteIds()
+    local step = math.min(8, math.floor((width - 4) / FAVOURITE_SLOTS))
+    local left = math.floor((width - (step * FAVOURITE_SLOTS - (step - iconWidth))) / 2) + 1
     for slot = 1, FAVOURITE_SLOTS do
-        local x = left + (slot - 1) * (slotWidth + 1)
+        local x = left + (slot - 1) * step
         local id = chosen[slot]
         if id then
-            local iconWidth = tonumber(ui.ICON_WIDTH)
-            local pictured = APPS[id].icon and ui.icon and iconWidth and slotWidth >= iconWidth
-            scene:button("open:" .. id, x, layout.dockY, slotWidth, 2,
-                pictured and "" or APPS[id].glyph, { background = APPS[id].color,
-                    corner = ui.theme.panel })
-            if pictured then
-                ui.icon(target, x + math.floor((slotWidth - iconWidth) / 2),
-                    layout.dockY, APPS[id].icon)
+            if APPS[id].icon and ui.icon then
+                ui.icon(target, x, layout.dockY, APPS[id].icon)
+                scene:hotspot("open:" .. id, x, layout.dockY, iconWidth, 2)
+            else
+                scene:button("open:" .. id, x, layout.dockY, iconWidth, 2, APPS[id].glyph,
+                    { background = APPS[id].color, foreground = ui.inkOn(APPS[id].color) })
             end
             opening.spots[id] = opening.spots[id]
-                or { x + math.floor(slotWidth / 2), layout.dockY + 1 }
+                or { x + math.floor(iconWidth / 2), layout.dockY + 1 }
             local badge = appBadge(id, poll)
             if badge then
-                ui.text(target, x + slotWidth - 2, layout.dockY,
-                    badgeText(badge), colors.white, ui.theme.danger)
+                ui.text(target, x + iconWidth - 1, layout.dockY, badgeText(badge),
+                    colors.white, ui.theme.danger)
             end
         else
-            scene:button("edit", x, layout.dockY, slotWidth, 2, "+",
-                { background = ui.theme.panelAlt, foreground = colors.black,
-                    corner = ui.theme.panel })
+            scene:button("edit", x, layout.dockY, iconWidth, 2, "+",
+                { background = ui.theme.panel, foreground = ui.theme.muted })
         end
     end
 end
@@ -8659,47 +8615,26 @@ local function notificationDetail(item)
     scene:wait()
 end
 
-local function drawAlertsPage(scene, items, offset, width, layout)
-    -- Three rows per entry, from row four down to the row above the
-    -- controls. The last entry needs no trailing gap, hence the +1.
-    local perView = math.max(1, math.floor((layout.dividerY - 4) / 3))
-    ui.fill(target, 2, layout.dividerY - 1, width - 2, 1, ui.theme.panel)
-    scene:button("markread", 2, layout.dividerY, width - 9, 2,
-        "Mark all read", { background = ui.theme.panel,
-            disabled = #items == 0 })
-    scene:button("scrollup", width - 6, layout.dividerY, 5, 1, "^",
-        { background = ui.theme.panel, disabled = offset <= 0 })
-    scene:button("scrolldown", width - 6, layout.dividerY + 1, 5, 1, "v",
-        { background = ui.theme.panel,
-            disabled = offset + perView >= #items })
+local function drawAlertsPage(scene, items, state, width, layout)
     if #items == 0 then
-        local middle = math.max(5, math.floor((layout.dividerY + 2) / 2))
-        ui.center(target, middle - 1, "Nothing new", ui.theme.ink,
-            ui.theme.background)
-        ui.center(target, middle + 1, "Alerts land here", ui.theme.muted,
-            ui.theme.background)
-        return perView
+        ui.empty(target, 4, layout.navY - 2, "Nothing new", "What your apps, friends and bank"
+            .. " have to say lands here.")
+        return
     end
-    for slot = 1, perView do
-        local item = items[offset + slot]
-        if not item then break end
-        local row = 4 + (slot - 1) * 3
-        local color = alertColor(item)
-        -- The bar carries the colour; the words stay on the wallpaper. Every
-        -- draw names its background, because ui.text otherwise inherits
-        -- whatever the bar just set and paints the title on top of it.
-        ui.fill(target, 2, row, 1, 2, item.read and ui.theme.panel or color)
-        ui.text(target, 4, row, ui.truncate(item.title, width - 10),
-            item.read and ui.theme.muted or ui.theme.ink, ui.theme.background)
-        ui.text(target, width - 5, row,
-            ui.truncate(tostring(item.created_time or ""), 5),
-            ui.theme.muted, ui.theme.background)
-        ui.text(target, 4, row + 1,
-            ui.truncate(ui.wrap(item.body, width - 5)[1] or "", width - 5),
-            ui.theme.muted, ui.theme.background)
-        scene:hotspot("note:" .. (offset + slot), 2, row, width - 2, 2)
+    scene:list({ items = items, top = 5, bottom = layout.navY - 3, pitch = 3, gap = 1, state = state,
+        draw = function(item, index, y, room)
+            scene:row("note:" .. index, 2, y, room - 2, {
+                title = tostring(item.title):gsub("^Message from ", ""),
+                detail = ui.wrap(item.body, 200)[1], right = ui.truncate(tostring(item.created_time
+                    or ""), 5), mark = item.read and ui.theme.panel or alertColor(item),
+                ink = item.read and ui.theme.muted or ui.theme.ink })
+        end })
+    local unread = false
+    for _, item in ipairs(items) do unread = unread or not item.read end
+    if unread then
+        scene:button("markread", 2, layout.navY - 1, width - 2, 1, "Mark all read",
+            { background = ui.theme.panel })
     end
-    return perView
 end
 
 -- Foxy is not optional ---------------------------------------------------------
@@ -9356,10 +9291,10 @@ end
 local function mainMenu()
     desk.startApps()
 
-    local blink, tick, page, alertOffset = true, 0, 1, 0
+    local blink, tick, page = true, 0, 1
     local poll = request("PUMPE_POLL", {}, true) or {}
     lastBannerId = poll.latest and poll.latest.notification_id or lastBannerId
-    local alerts, alertsLoaded, perView = {}, false, 1
+    local alerts, alertsLoaded, alertList = {}, false, { offset = 0 }
     refreshSummary(offline())
     enableDeviceLock()
 
@@ -9395,14 +9330,24 @@ local function mainMenu()
             -- Never a balance the phone cannot vouch for. Off the network
             -- the last number it saw is a number from the past, and a
             -- number from the past is worse than no number.
-            ui.header(target, account.name,
-                offline() and "Offline" or money(account.balance),
-                util.formatClock(blink))
+            -- FoxyOS 19: whose phone it is and what is in the bank, on one line,
+            -- under the time.
+            local balance = offline() and "Offline" or ui.amount(account.balance, config.currency)
+            ui.text(target, 2, 1, util.formatClock(), ui.theme.muted)
+            ui.text(target, 2, 2, ui.truncate(account.name, width - #balance - 3), ui.theme.ink)
+            ui.text(target, width - #balance, 2, balance, offline() and ui.theme.muted
+                or ui.theme.accent)
         end
 
         local scene = ui.scene(target)
+        if not onAlerts and unread > 0 then
+            local waiting = " " .. (unread > 99 and "99+" or unread) .. " new "
+            ui.text(target, width - #waiting, 1, waiting, ui.theme.accentInk
+                or ui.inkOn(ui.theme.accent), ui.theme.accent)
+            scene:hotspot("alerts", width - #waiting, 1, #waiting, 1)
+        end
         if onAlerts then
-            perView = drawAlertsPage(scene, alerts, alertOffset, width, layout)
+            drawAlertsPage(scene, alerts, alertList, width, layout)
         else
             local first = (page - 1) * layout.perPage
             -- Only the icons on this page are where an app opens from.
@@ -9425,27 +9370,25 @@ local function mainMenu()
             drawDock(scene, layout, poll, width)
         end
 
-        -- One pill: back a page, the dots with the lock beside them, on a
-        -- page. The bottom row stays clear.
-        local dots = {}
+        -- Which page this is, a dot each -- the last, the notifications, red
+        -- while any are new -- an arrow either side, and the lock.
+        local dotsX = math.floor((width - (pages * 2 - 1)) / 2) + 1
         for dot = 1, pages do
-            dots[dot] = dot == page and "o"
-                or (dot == pages and unread > 0 and "!" or ".")
+            ui.text(target, dotsX + (dot - 1) * 2, layout.navY, "\7", dot == page
+                and ui.theme.accent or dot == pages and unread > 0 and ui.theme.danger
+                or ui.theme.panelAlt)
+            scene:hotspot("page:" .. dot, dotsX + (dot - 1) * 2, layout.navY, 2, 1)
         end
-        local middle = table.concat(dots, " ") .. "   ()"
-        pill(layout.navY, 1, width)
-        local middleX = math.floor((width - #middle) / 2) + 1
-        ui.text(target, middleX, layout.navY, middle, ui.theme.muted,
-            ui.theme.panel)
-        ui.text(target, middleX + #middle - 2, layout.navY, "()",
-            ui.theme.accent, ui.theme.panel)
-        scene:hotspot("lock", middleX + #middle - 3, layout.navY, 4, 1)
-        ui.text(target, 4, layout.navY, "<", page == 1 and ui.theme.shadow
-            or ui.theme.ink, ui.theme.panel)
-        ui.text(target, width - 3, layout.navY, ">", page == pages
-            and ui.theme.shadow or ui.theme.ink, ui.theme.panel)
-        if page > 1 then scene:hotspot("prev", 3, layout.navY, 4, 1) end
-        if page < pages then scene:hotspot("next", width - 5, layout.navY, 4, 1) end
+        ui.text(target, 2, layout.navY, "Lock", ui.theme.muted)
+        scene:hotspot("lock", 1, layout.navY, 6, 1)
+        if page > 1 then
+            ui.text(target, dotsX - 3, layout.navY, "\17", ui.theme.muted)
+            scene:hotspot("prev", dotsX - 4, layout.navY, 3, 1)
+        end
+        if page < pages then
+            ui.text(target, dotsX + pages * 2 + 1, layout.navY, "\16", ui.theme.muted)
+            scene:hotspot("next", dotsX + pages * 2, layout.navY, 3, 1)
+        end
         opening.pop = nil
         -- FoxyOS 18: the interactive guide, on this very screen.
         GUIDE.coach(scene)
@@ -9455,17 +9398,18 @@ local function mainMenu()
             action = GUIDE.filter(action)
         end
         blink = not blink
+        local toPage = tonumber(action and action:match("^page:(%d+)$"))
         if action == "prev" then
-            page, alertOffset = math.max(1, page - 1), 0
+            page, alertList.offset = math.max(1, page - 1), 0
         elseif action == "next" then
-            page, alertOffset = math.min(pages, page + 1), 0
+            page, alertList.offset = math.min(pages, page + 1), 0
+        elseif action == "alerts" then
+            page, alertList.offset = pages, 0
+        elseif toPage then
+            page, alertList.offset = toPage, 0
         elseif action == "search" then finder.screen()
         elseif action == "lock" then lockScreen(true)
         elseif action == "edit" then favouritesPicker()
-        elseif action == "scrollup" then
-            alertOffset = math.max(0, alertOffset - perView)
-        elseif action == "scrolldown" then
-            alertOffset = alertOffset + perView
         elseif action == "markread" then
             request("MARK_NOTIFICATIONS_READ", {}, true)
             for _, item in ipairs(alerts) do item.read = true end
@@ -9631,7 +9575,7 @@ end
 
 -- The notification centre, in a window.
 function desk.alerts()
-    local offset = 0
+    local state = { offset = 0 }
     while running and (sessionToken or offline()) do
         local loaded = request("NOTIFICATIONS", {}, true)
         local items = loaded and loaded.notifications or {}
@@ -9639,22 +9583,21 @@ function desk.alerts()
         for _, item in ipairs(items) do
             if not item.read then unread = unread + 1 end
         end
-        local width, height = target.getSize()
-        ui.clear(target)
-        ui.header(target, "Notifications", unread > 0 and (unread .. " unread")
-            or "All caught up", util.formatClock())
-        local scene = ui.scene(target)
-        local perView = drawAlertsPage(scene, items, offset, width, { dividerY = height - 1 })
-        local action = scene:wait({ tickRate = 15 })
+        local action
+        repeat
+            local width, height = target.getSize()
+            ui.clear(target)
+            ui.header(target, "Notifications", unread > 0 and (unread .. " unread")
+                or "All caught up", util.formatClock())
+            local scene = ui.scene(target)
+            drawAlertsPage(scene, items, state, width, { navY = height + 1 })
+            action = scene:wait({ tickRate = 15 })
+        until action ~= "__scroll"
         local note = tonumber(action and action:match("^note:(%d+)$"))
         if note and items[note] then
             notificationDetail(items[note])
         elseif action == "markread" then
             request("MARK_NOTIFICATIONS_READ", {}, true)
-        elseif action == "scrollup" then
-            offset = math.max(0, offset - perView)
-        elseif action == "scrolldown" then
-            offset = offset + perView
         end
     end
 end
