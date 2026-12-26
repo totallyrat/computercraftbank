@@ -2638,30 +2638,15 @@ net.openModems()
 -- Registering with the Bank once. A CCG Server pays out of the Bank's
 -- escrow, so the Bank has to know it -- and the operator code is what
 -- proves this is the operator's own machine rather than anybody's.
-while running and not state.server_token do
-    if not bank:discover() then
-        ui.message(target, "error", "Bank offline",
-            "Start the Bank Server and check the modem", 2)
-    else
-        local code = ui.input(target, "Operator code", {
-            hint = "The same code that installs a Bank Server",
-            mode = "number", maxLength = 8,
-        })
-        if not code then
-            ui.clear(target)
-            print("CCG Server not registered.")
-            return
-        end
-        local registered, err = bank:request("CCG_SERVER_REGISTER",
-            { code = code, name = "CCG " .. os.getComputerID() }, 6)
-        if registered then
-            state.server_token = registered.server_token
-            save()
-            logActivity("Registered with the Bank", colors.lime)
-        else
-            ui.message(target, "error", "Not registered", err, 2)
-        end
-    end
+if not state.server_token and not ui.serverSetup(target, { title = "CCG Server", bank = bank,
+    action = "CCG_SERVER_REGISTER", name = "CCG", joined = function(given)
+        state.server_token = given.server_token
+        save()
+        logActivity("Registered with the Bank", colors.lime)
+    end }) then
+    ui.clear(target)
+    print("CCG Server not registered.")
+    return
 end
 
 net.host(config.ccg_protocol or "PUMPE_CCG_V1",

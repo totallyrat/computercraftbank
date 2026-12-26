@@ -3385,29 +3385,13 @@ end
 -- Registering with the Bank once, with the operator's code: the library is
 -- kept on the Cloud Servers in the Bank's name.
 local function register()
-    while running and not state.server_token do
-        if not bank:discover() then
-            ui.message(target, "error", "Bank offline",
-                "Start the Bank Server and check the modem", 2)
-        else
-            local code = ui.input(target, "Operator code", {
-                hint = "The same code that installs a Bank Server",
-                mode = "number", maxLength = 8,
-            })
-            if not code then return false end
-            local registered, err = bank:request("MUSIC_SERVER_REGISTER",
-                { code = code, name = "Music " .. os.getComputerID() }, 6)
-            if registered then
-                state.server_token = registered.server_token
-                state.server_id = registered.server_id
-                save()
-                logActivity("Registered as " .. tostring(registered.server_id), colors.lime)
-            else
-                ui.message(target, "error", "Not registered", err, 2)
-            end
-        end
-    end
-    return state.server_token ~= nil
+    if state.server_token then return true end
+    return ui.serverSetup(target, { title = "Music Server", bank = bank, action = "MUSIC_SERVER_REGISTER",
+        name = "Music", joined = function(given)
+            state.server_token, state.server_id = given.server_token, given.server_id
+            save()
+            logActivity("Registered as " .. tostring(given.server_id), colors.lime)
+        end })
 end
 
 if rawget(_G, "PUMPE_TEST_MODE") == "music_server" then

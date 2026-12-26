@@ -29,45 +29,21 @@ local function saveDevice()
     util.saveTable(devicePath, device)
 end
 
-local function askCoordinate(label, hint)
-    local raw = ui.input(target, label, {
-        hint = hint,
-        mode = "integer",
-        maxLength = 7,
-        minLength = 1,
-    })
-    if not raw then return nil end
-    return tonumber(raw)
-end
-
--- An anchor is only as good as the coordinates it is told. Read them from the
--- block's own position where a constellation already exists, otherwise ask.
+-- An anchor is only as good as the coordinates it is told: they come from
+-- the network where one is already up, and off F3 otherwise.
 local function setupAnchor()
-    local fix = net.locate(2)
-    if fix then
-        if ui.confirm(target, "Use this position",
-            "Found " .. fix.x .. ", " .. fix.y .. ", " .. fix.z
-                .. " from the existing constellation. Use it?",
-            "Use", "Type it") then
-            device.x, device.y, device.z = fix.x, fix.y, fix.z
-            saveDevice()
-            return true
-        end
+    local fix = net.locate(2) or {}
+    local found = fix.x ~= nil
+    local fields = {}
+    for index, axis in ipairs({ "x", "y", "z" }) do
+        fields[index] = { id = axis, label = axis:upper(), kind = "integer",
+            maxLength = 8, value = tostring(fix[axis] or device[axis] or "") }
     end
-    ui.clear(target)
-    ui.header(target, "Anchor position", "Press F3 in game to read them")
-    ui.wrappedText(target, 2, 5,
-        "Enter this computer's own block coordinates. They must be exact, or"
-        .. " every device that trusts this anchor will be wrong too.",
-        select(1, target.getSize()) - 2, 6, ui.theme.muted)
-    sleep(1.4)
-    local x = askCoordinate("Anchor X", "Block X coordinate")
-    if not x then return false end
-    local y = askCoordinate("Anchor Y", "Block Y coordinate")
-    if not y then return false end
-    local z = askCoordinate("Anchor Z", "Block Z coordinate")
-    if not z then return false end
-    device.x, device.y, device.z = x, y, z
+    local values = ui.form(target, { title = "Where is this block?",
+        hint = found and "Found by the other anchors" or "Its Targeted Block, on F3",
+        submit = "Save", fields = fields })
+    if not values then return false end
+    device.x, device.y, device.z = tonumber(values.x), tonumber(values.y), tonumber(values.z)
     saveDevice()
     return true
 end
@@ -121,8 +97,10 @@ for _, name in ipairs(peripheral.getNames()) do
     end
 end
 if not wireless then
-    ui.message(target, "error", "Needs a wireless modem",
-        "GPS only works over wireless or Ender modems", 3)
+    ui.callout(target, { big = "GPS", color = ui.theme.warning, kicker = "GPS Anchor",
+        title = "No wireless modem", body = "GPS only works over a wireless or an ender modem."
+            .. " Put one on this computer and start it again.", yes = { "ok", "OK" } }):wait()
+    ui.clear(target)
     return
 end
 

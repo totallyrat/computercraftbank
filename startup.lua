@@ -195,6 +195,26 @@ local theme = {
     danger = colors.red,
 }
 
+-- FoxyOS 19: the same softened colours as every Foxy program. This file runs
+-- before any of them are here, so it brings its own copy of lib/ui's, and of
+-- its rounded buttons.
+local PALETTE = {
+    [colors.black] = 0x10131A, [colors.gray] = 0x272E3B, [colors.lightGray] = 0x8E99AD,
+    [colors.white] = 0xF5F6F8, [colors.orange] = 0xFF9345, [colors.brown] = 0xA65A27,
+    [colors.yellow] = 0xFFD166, [colors.lime] = 0x4CD486, [colors.green] = 0x2C9A5E,
+    [colors.red] = 0xF0525F,
+}
+local function palette(on)
+    local set = target.setPaletteColour or target.setPaletteColor
+    if type(set) ~= "function" then return end
+    for color, rgb in pairs(PALETTE) do
+        pcall(function()
+            if on then set(color, rgb) else set(color, term.nativePaletteColour(color)) end
+        end)
+    end
+end
+palette(true)
+
 local function clear()
     target.setBackgroundColor(theme.background)
     target.setTextColor(theme.ink)
@@ -255,61 +275,124 @@ local function wrapText(value, width)
     return lines
 end
 
--- A 3x5 block face, so the PUMPE's screen has a title you can read across
--- the room. False when the screen cannot hold it.
-local BIG_GLYPHS = {
-    P = { "###", "# #", "###", "#  ", "#  " },
-    U = { "# #", "# #", "# #", "# #", "###" },
-    M = { "# #", "###", "###", "# #", "# #" },
-    E = { "###", "#  ", "###", "#  ", "###" },
-    F = { "###", "#  ", "## ", "#  ", "#  " },
-    C = { "###", "#  ", "#  ", "#  ", "###" },
-    K = { "# #", "# #", "## ", "# #", "# #" },
-    T = { "###", " # ", " # ", " # ", " # " },
-    O = { "###", "# #", "# #", "# #", "###" },
-    X = { "# #", "# #", " # ", "# #", "# #" },
-    Y = { "# #", "# #", " # ", " # ", " # " },
+-- One character cell as two by three dots: `on` says which are lit, left to
+-- right and top to bottom.
+local function dots(x, y, on, color, background)
+    local bits, swap = 0, on[6]
+    for index = 1, 5 do
+        if (on[index] or false) ~= (swap or false) then bits = bits + 2 ^ (index - 1) end
+    end
+    writeAt(x, y, string.char(128 + bits), swap and background or color,
+        swap and color or background)
+end
+
+-- Three dots by five, so a page has a title you can read across the room.
+local GLYPHS = {
+    A = "010101111101101", B = "110101110101110", C = "011100100100011",
+    D = "110101101101110", E = "111100110100111", F = "111100110100100",
+    G = "011100101101011", H = "101101111101101", I = "111010010010111",
+    J = "001001001101010", K = "101101110101101", L = "100100100100111",
+    M = "101111111101101", N = "110101101101101", O = "111101101101111",
+    P = "111101111100100", Q = "111101101111001", R = "110101110101101",
+    S = "011100010001110", T = "111010010010010", U = "101101101101111",
+    V = "101101101101010", W = "101101111111101", X = "101101010101101",
+    Y = "101101010010010", Z = "111001010100111", ["3"] = "111001011001111",
 }
 
-local function wordmark(y, word, color)
-    local width, height = target.getSize()
-    local span = #word * 4 - 1
-    if span > width or y + 4 > height or height < 16 then return false end
-    local left = math.floor((width - span) / 2) + 1
-    for index = 1, #word do
-        local glyph = BIG_GLYPHS[word:sub(index, index)]
-        for row = 1, 5 do
-            for column = 1, 3 do
-                if glyph[row]:sub(column, column) == "#" then
-                    fill(left + (index - 1) * 4 + column - 1, y + row - 1, 1, 1,
-                        color)
-                end
-            end
+-- `word` as large as fits in `room` cells by `rows`, in the middle of them,
+-- on `background`. False when not even the smallest does.
+local function wordmark(x, y, room, rows, word, color, background)
+    word = string.upper(word)
+    local scale
+    for size = 1, 4 do
+        if (#word * 4 - 1) * size <= room * 2 and 5 * size <= rows * 3 - 3 then scale = size end
+    end
+    if not scale then return false end
+    local left = math.floor((room * 2 - (#word * 4 - 1) * scale) / 2)
+    local top = math.floor((rows * 3 - 5 * scale) / 2)
+    -- From whole cells, where that costs nothing: its edges stay sharp.
+    if scale % 2 == 0 then left = left - left % 2 end
+    local function lit(px, py)
+        local column, row = math.floor((px - left) / scale), math.floor((py - top) / scale)
+        if column < 0 or row < 0 or row > 4 or column % 4 == 3 then return false end
+        local glyph = GLYPHS[word:sub(math.floor(column / 4) + 1, math.floor(column / 4) + 1)]
+        local at = row * 3 + column % 4 + 1
+        return glyph ~= nil and glyph:sub(at, at) == "1"
+    end
+    for row = 0, rows - 1 do
+        for column = 0, room - 1 do
+            local px, py = column * 2, row * 3
+            dots(x + column, y + row, { lit(px, py), lit(px + 1, py), lit(px, py + 1),
+                lit(px + 1, py + 1), lit(px, py + 2), lit(px + 1, py + 2) }, color, background)
         end
     end
     return true
 end
 
+-- The coloured band a page opens with, its name written large. Says where
+-- the page goes on under it.
+local function banner(word, color)
+    local width, height = target.getSize()
+    local rows = height >= 24 and 7 or height >= 16 and 5 or 3
+    fill(1, 1, width, rows, color)
+    if not wordmark(2, 1, width - 2, rows, word, colors.black, color) then
+        center(math.ceil(rows / 2), word, colors.black, color)
+    end
+    return rows + 2
+end
+
 local function header(title, subtitle)
     local width = target.getSize()
-    fill(1, 1, width, 3, theme.panel)
-    writeAt(2, 1, truncate(title, width - 3), theme.ink, theme.panel)
-    writeAt(2, 2, truncate(subtitle or "", width - 3), theme.muted, theme.panel)
-    fill(1, 3, width, 1, theme.accent)
+    writeAt(3, 2, truncate(title, width - 4), theme.ink, theme.background)
+    writeAt(3, 3, truncate(subtitle or "", width - 4), theme.muted)
+end
+
+-- Rounded corners, and a darker edge under it when it is one to press.
+local LIPS = { [colors.lime] = colors.green, [colors.orange] = colors.brown,
+    [colors.red] = colors.brown, [colors.gray] = colors.gray }
+local function box(x, y, width, height, color)
+    local lip = height >= 2 and LIPS[color] or nil
+    local last, bottom = x + width - 1, y + height - 1
+    local black = theme.background
+    fill(x + 1, y, width - 2, height, color)
+    if lip then
+        for column = x, last do
+            dots(column, bottom, { column > x, column < last }, lip, black)
+        end
+        bottom = bottom - 1
+    end
+    if height == 1 then
+        fill(x, y, width, 1, color)
+        return
+    end
+    for row = y, bottom do
+        local first, final = row == y, row == bottom
+        dots(x, row, { not first, true, true, true, not final or bottom == y, true }, color, black)
+        dots(last, row, { true, not first, true, true, true, not final or bottom == y },
+            color, black)
+    end
 end
 
 local function button(buttons, id, x, y, width, height, label, background, foreground)
-    fill(x, y, width, height, background or theme.panel)
-    local lines = {}
-    for line in tostring(label):gmatch("[^\n]+") do lines[#lines + 1] = line end
-    local firstY = y + math.floor((height - #lines) / 2)
-    for index, line in ipairs(lines) do
-        line = truncate(line, width - 2)
-        writeAt(x + math.max(0, math.floor((width - #line) / 2)), firstY + index - 1,
-            line, foreground or theme.ink, background or theme.panel)
+    background = background or theme.panel
+    if background == theme.background then
+        fill(x, y, width, height, background)
+    else
+        box(x, y, width, height, background)
     end
+    local face = LIPS[background] and height > 1 and height - 1 or height
+    local text = truncate(label, width - 2)
+    writeAt(x + math.max(0, math.floor((width - #text) / 2)), y + math.floor((face - 1) / 2),
+        text, foreground or theme.ink, background)
     buttons[#buttons + 1] = { id = id, x1 = x, y1 = y,
         x2 = x + width - 1, y2 = y + height - 1 }
+end
+
+-- A line of words to press, along the bottom of a page.
+local function link(buttons, id, x, label, color)
+    local _, height = target.getSize()
+    writeAt(x, height, label, color or theme.muted, theme.background)
+    buttons[#buttons + 1] = { id = id, x1 = x - 1, y1 = height, x2 = x + #label, y2 = height }
 end
 
 -- Waits for a tap on a button or a bound key. `typed`, when given, is what
@@ -342,12 +425,14 @@ local function message(kind, title, body, duration)
     local color = kind == "success" and theme.success
         or kind == "error" and theme.danger or theme.warning
     clear()
-    local y = math.max(2, math.floor(height / 2) - 3)
-    fill(math.floor(width / 2) - 2, y, 5, 3, color)
-    center(y + 1, kind == "success" and "OK" or "!", colors.black, color)
-    center(y + 4, title, color)
-    local lines = wrapText(body or "", width - 4)
-    for index = 1, math.min(#lines, 3) do center(y + 5 + index, lines[index], theme.muted) end
+    local lines = wrapText(body or "", width - 6)
+    local y = math.max(2, math.floor((height - 6 - math.min(#lines, 4)) / 2))
+    box(math.floor(width / 2) - 3, y, 7, 3, color)
+    writeAt(math.floor(width / 2), y + 1, kind == "success" and "\2" or "!", colors.black, color)
+    center(y + 4, title, theme.ink, theme.background)
+    for index = 1, math.min(#lines, 4) do
+        center(y + 5 + index, lines[index], theme.muted, theme.background)
+    end
     sleep(duration or 1.4)
 end
 
@@ -566,33 +651,17 @@ local function configFor(program, body, existingPath, version)
         .. "return " .. textutils.serialize(defaults) .. "\n"
 end
 
--- FoxyOS 12: the download screen every device shows -- FOXY blinking in the
--- middle, and a thin bar along the bottom row, side to side, grey on black.
--- FoxyOS 14: installing the Pocket plays the Pocket's own circles instead.
--- FoxyOS 18.3.1: and so does every other device, in its own colour.
-local downloading = { lit = true, fraction = 0, note = "" }
+-- While a download runs: the Pocket's circles, on every device, and a thin
+-- bar along the bottom row, side to side.
+local downloading = { fraction = 0 }
 local function downloadFrame()
     local width, height = target.getSize()
-    if downloading.circles then
-        local filled = math.floor(width * downloading.fraction + 0.5)
-        if filled > 0 then fill(1, height, filled, 1, theme.panel) end
-        return
-    end
-    clear()
-    local top = math.max(1, math.min(math.floor((height - 5) / 2), height - 15))
-    if not wordmark(top, "FOXY", downloading.lit and theme.accent or theme.background) then
-        center(math.max(1, math.floor(height / 2)), "Foxy",
-            downloading.lit and theme.accent or theme.panel)
-    elseif top + 6 < height then
-        center(top + 6, downloading.note, theme.panel)
-    end
     local filled = math.floor(width * downloading.fraction + 0.5)
-    if filled > 0 then fill(1, height, filled, 1, theme.panel) end
+    if filled > 0 then fill(1, height, filled, 1, theme.muted) end
 end
 
-local function progress(program, entry, done, total, index, count)
+local function progress(done, total)
     downloading.fraction = math.min(1, done / math.max(1, total))
-    downloading.note = string.upper(program.name)
     downloadFrame()
 end
 
@@ -629,23 +698,17 @@ function downloading.installed()
     end
 end
 
--- Runs `work` with FOXY blinking twice a second -- or, for the Pocket, its
--- circles going round -- where the computer can run two things at once.
-local function blinking(work)
+-- Runs `work` with the circles going round, where the computer can run two
+-- things at once.
+local function circling(work)
     if type(parallel) ~= "table" or type(parallel.waitForAny) ~= "function" then
         return work()
     end
     local results = { n = 0 }
     parallel.waitForAny(function() results = table.pack(work()) end, function()
         while true do
-            if downloading.circles then
-                downloading.wipe(theme.accent)
-                downloading.wipe(colors.black)
-            else
-                sleep(0.5)
-                downloading.lit = not downloading.lit
-                downloadFrame()
-            end
+            downloading.wipe(theme.accent)
+            downloading.wipe(colors.black)
         end
     end)
     return table.unpack(results, 1, results.n)
@@ -661,19 +724,21 @@ end
 local function askInstall(program, manifest, total, auto)
     local width, height = target.getSize()
     clear()
-    header("Easy Deployment", "Downloaded")
-    center(5, "Install " .. program.name .. "?", theme.ink)
-    center(7, "FoxyOS v" .. tostring(manifest.version) .. "  "
+    local y = banner("Foxy", theme.accent)
+    center(y, program.name, theme.ink, theme.background)
+    center(y + 1, "Ready: v" .. tostring(manifest.version) .. ", "
         .. math.ceil((total or 0) / 1024) .. " KiB", theme.muted)
     local buttons = {}
-    button(buttons, "install", 2, height - 5, width - 2, 2, "Install", theme.accent, colors.black)
-    button(buttons, "cancel", 2, height - 2, width - 2, 2, "Cancel and delete", theme.panel)
+    button(buttons, "install", 3, height - 5, width - 4, 2, "Install", theme.success, colors.black)
+    button(buttons, "cancel", 3, height - 2, width - 4, 2, "Cancel and delete")
     local left = auto
     local function countdown()
-        if left then
-            fill(1, 9, width, 1, theme.background)
-            center(9, "Installing by itself in " .. left .. "s", theme.accent)
-        end
+        if not left then return end
+        local line, room = math.min(y + 3, height - 8), width - 8
+        fill(1, line, width, 2, theme.background)
+        center(line, "Installs itself in " .. left .. "s", theme.accent)
+        fill(5, line + 1, room, 1, theme.panel)
+        fill(5, line + 1, math.ceil(room * left / auto), 1, theme.accent)
     end
     countdown()
     local timer = left and os.startTimer(1)
@@ -717,13 +782,11 @@ local function install(program, root, manifest, timeout)
     for _, stale in ipairs({ staging, backup }) do
         if fs.exists(stale) then fs.delete(stale) end
     end
-    downloading.lit = true
-    downloading.circles = true
     clear()
-    local fetched, fetchError = blinking(function()
+    local fetched, fetchError = circling(function()
         local done = 0
-        for index, entry in ipairs(entries) do
-            progress(program, entry, done, total, index, #entries)
+        for _, entry in ipairs(entries) do
+            progress(done, total)
             local body, err = download(entry, manifest.version)
             if body and entry.path == "startup.lua" and body:sub(1, #HEADER) ~= HEADER then
                 body, err = nil, "The release's installer is not Easy Deployment"
@@ -743,7 +806,7 @@ local function install(program, root, manifest, timeout)
             end
             done = done + entry.size
         end
-        progress(program, nil, done, total, #entries, #entries)
+        progress(done, total)
         return true
     end)
     if not fetched then return nil, fetchError end
@@ -833,35 +896,37 @@ local function operatorCode()
     local width, height = target.getSize()
     local value = ""
     local layout = { { "1", "2", "3" }, { "4", "5", "6" }, { "7", "8", "9" },
-        { "C", "0", "<" } }
+        { "C", "0", "\17" } }
     while true do
         clear()
-        header("Operator code", "The four-digit code")
-        center(5, string.rep("* ", #value) .. string.rep("- ", 4 - #value), theme.accent)
+        header("Operator code", "Four digits")
         local buttons = {}
-        local keyWidth = math.max(5, math.min(10, math.floor((width - 6) / 3)))
+        for index = 1, 4 do
+            writeAt(math.floor(width / 2) - 4 + index * 2, 5, "\7",
+                index <= #value and theme.accent or theme.panel, theme.background)
+        end
+        local tall = height >= 19 and 2 or 1
+        local keyWidth = math.max(5, math.min(12, math.floor((width - 6) / 3)))
         local left = math.floor((width - (keyWidth * 3 + 2)) / 2) + 1
-        local top = math.max(7, math.floor((height - 8) / 2) + 5)
         for row = 1, 4 do
             for column = 1, 3 do
                 local label = layout[row][column]
                 button(buttons, "pin:" .. label, left + (column - 1) * (keyWidth + 1),
-                    top + (row - 1) * 2, keyWidth, 1, label,
-                    label == "C" and theme.danger or label == "<" and theme.panel
-                        or theme.panelAlt,
-                    label:match("%d") and colors.black or colors.white)
+                    7 + (row - 1) * (tall + 1), keyWidth, tall, label, theme.panel,
+                    label:match("%d") and theme.ink or theme.muted)
             end
         end
-        button(buttons, "back", 1, height, 8, 1, "< Back", theme.panel)
+        writeAt(1, 2, "\17", theme.accent, theme.background)
+        buttons[#buttons + 1] = { id = "back", x1 = 1, y1 = 1, x2 = 16, y2 = 3 }
         local bindings = {}
         for digit = 0, 9 do bindings[tostring(digit)] = "pin:" .. digit end
-        if type(keys) == "table" then bindings[keys.backspace] = "pin:<" end
+        if type(keys) == "table" then bindings[keys.backspace] = "pin:\17" end
         local action = waitForButton(buttons, bindings)
         if action == "back" or action == "__terminate" then return nil end
         local key = action and action:match("^pin:(.)$")
         if key == "C" then
             value = ""
-        elseif key == "<" then
+        elseif key == "\17" then
             value = value:sub(1, -2)
         elseif key then
             value = value .. key
@@ -878,54 +943,54 @@ end
 local function programScreen(program, installed, first)
     local width, height = target.getSize()
     clear()
-    local titleY = 3
-    if program.id == "pumpe" and wordmark(2, "POCKET", theme.accent) then titleY = 8 end
-    center(titleY, string.upper(program.name), program.id == "pumpe" and theme.ink
-        or theme.accent)
-    local buttonY = height - 5
+    local top = banner(program.name, theme.accent)
+    local compact = height < 16
+    local buttonY = height - (compact and 3 or 6)
+    if not first and not compact then buttonY = height - 3 end
     for index, line in ipairs(wrapText(program.about, width - 4)) do
-        local y = titleY + 1 + index
-        if y <= buttonY - 2 then center(y, line, theme.muted) end
+        local y = top + index - 1
+        if y <= buttonY - 3 then center(y, line, theme.ink, theme.background) end
     end
     local mine = installed == program.id
     local buttons = {}
-    button(buttons, mine and "open" or "install", 2, buttonY, width - 2, 3,
-        (mine and "Open" or "Install") .. (program.id == "pumpe" and " Pocket" or ""),
-        theme.success, colors.black)
+    button(buttons, mine and "open" or "install", 3, buttonY, width - 4, 2,
+        mine and "Open" or "Install", theme.success, colors.black)
 
     local manifest = release.manifest
     local status
     if mine then
-        status = "Installed - v" .. installedVersion(INSTALL_ROOT)
+        status = "Installed, v" .. installedVersion(INSTALL_ROOT)
     elseif not httpReady() then
         status = "HTTP is off: nothing can download"
     elseif manifest then
         local bytes = releaseBytes(program, manifest)
-        status = "v" .. manifest.version .. (bytes and ("  -  "
+        status = "v" .. manifest.version .. (bytes and (", "
             .. math.ceil(bytes / 1024) .. " KiB") or "")
-            .. (program.code and "  -  code" or "")
     else
         status = "GitHub cannot be reached right now"
     end
     if first and installed and not mine then
-        status = "This computer: " .. string.upper(programById(installed).name)
+        status = "This computer is a " .. programById(installed).name
     end
-    center(height - 2, status, theme.muted)
+    center(buttonY - 2, status, theme.muted, theme.background)
 
     if first then
-        button(buttons, "search", 1, height - 1, width, 1, "v  SEARCH ALL PROGRAMS",
-            theme.accentDark)
-        button(buttons, "exit", 2, height, 6, 1, "Exit", theme.panel)
+        if not compact then
+            box(3, height - 3, width - 4, 2, theme.panel)
+            writeAt(5, height - 3, "Search programs", theme.muted, theme.panel)
+            buttons[#buttons + 1] = { id = "search", x1 = 1, y1 = height - 3, x2 = width,
+                y2 = height - 2 }
+        else
+            link(buttons, "search", math.floor(width / 2) - 2, "Search", theme.accent)
+        end
+        link(buttons, "exit", 3, "Exit")
         if installed and not mine then
-            button(buttons, "start", width - 7, height, 7, 1, "Start",
-                theme.success, colors.black)
+            link(buttons, "start", width - 6, "Start", theme.success)
         end
     else
-        button(buttons, "back", 2, height, 8, 1, "< Back", theme.panel)
+        link(buttons, "back", 3, "\17 Back", theme.accent)
     end
-    if mine then
-        button(buttons, "install", width - 12, height, 11, 1, "Reinstall", theme.panel)
-    end
+    if mine then link(buttons, "install", width - 10, "Reinstall") end
 
     local bindings = {}
     if type(keys) == "table" then
@@ -970,29 +1035,26 @@ end
 local function welcomeScreen()
     local width, height = target.getSize()
     clear()
-    local titleY = 3
-    if wordmark(2, "FOXY", theme.accent) then titleY = 8 end
-    center(titleY, "Welcome to Foxy", theme.ink)
+    local top = banner("Foxy", theme.accent)
+    center(top, "Welcome to Foxy", theme.ink, theme.background)
     local buttonY = height - 5
-    local about = wrapText("No Bank Server answers on this network: this is a"
-        .. " new world. Every Pocket banks with Foxy, so start here -- make this"
-        .. " computer the Bank Server. Cable a second one to it as its Bank"
-        .. " Vault.", width - 4)
+    local about = wrapText("A new world: no Bank answers here. Make this computer its"
+        .. " Bank Server.", width - 4)
     for index, line in ipairs(about) do
-        local y = titleY + 1 + index
-        if y <= buttonY - 2 then center(y, line, theme.muted) end
+        local y = top + 1 + index
+        if y <= buttonY - 3 then center(y, line, theme.muted) end
     end
     local buttons = {}
-    button(buttons, "bank", 2, buttonY, width - 2, 3, "Get the Bank Server",
+    button(buttons, "bank", 3, buttonY, width - 4, 2, "Get the Bank Server",
         theme.success, colors.black)
     local bank = programById("bank")
     local manifest = release.manifest
     local bytes = manifest and releaseBytes(bank, manifest)
-    center(height - 2, not httpReady() and "HTTP is off: nothing can download"
-        or manifest and ("From GitHub  -  v" .. manifest.version
-            .. (bytes and ("  -  " .. math.ceil(bytes / 1024) .. " KiB") or ""))
-        or "GitHub cannot be reached right now", theme.muted)
-    button(buttons, "skip", 2, height, 9, 1, "Not now", theme.panel)
+    center(buttonY - 2, not httpReady() and "HTTP is off: nothing can download"
+        or manifest and ("v" .. manifest.version
+            .. (bytes and (", " .. math.ceil(bytes / 1024) .. " KiB") or ""))
+        or "GitHub cannot be reached right now", theme.muted, theme.background)
+    button(buttons, "skip", 3, height - 2, width - 4, 2, "Not now")
     local bindings = {}
     if type(keys) == "table" then
         bindings[keys.enter] = "bank"
@@ -1050,38 +1112,48 @@ local function searchScreen(installed, query)
         local width, height = target.getSize()
         local results = search(query)
         selected = math.max(1, math.min(selected, #results))
-        local rows = height >= 16 and 2 or 1
-        local listTop = 6
-        local visible = math.max(1, math.floor((height - listTop) / rows))
+        local rows = height >= 16 and 3 or 1
+        local listTop = 8
+        local visible = math.max(1, math.floor((height - listTop + 1 + (rows > 1 and 1 or 0))
+            / rows))
         if selected < top then top = selected end
         if selected >= top + visible then top = selected - visible + 1 end
 
         clear()
-        fill(1, 1, width, 1, theme.panel)
-        writeAt(2, 1, "Find a program", theme.ink, theme.panel)
+        header("Every program", #results == 0 and "Nothing matches"
+            or #results .. (#results == 1 and " program" or " programs"))
         local hits = {}
-        button(hits, "back", width - 9, 1, 10, 1, "^ Pocket", theme.accentDark)
-        fill(2, 3, width - 2, 1, theme.panelAlt)
-        local room = width - 6
+        writeAt(1, 2, "\17", theme.accent, theme.background)
+        hits[1] = { id = "back", x1 = 1, y1 = 1, x2 = width, y2 = 3 }
+        box(2, 5, width - 2, 2, theme.panel)
+        local room = width - 7
         local shown = #query > room and query:sub(-room) or query
-        writeAt(3, 3, "> " .. shown .. "_", colors.black, theme.panelAlt)
-        center(4, #results == 0 and "Nothing matches" or (query:match("%S")
-            and (#results .. (#results == 1 and " program" or " programs"))
-            or "Type to search"), theme.muted)
+        writeAt(4, 5, shown == "" and "Type to search" or shown,
+            shown == "" and theme.muted or theme.ink, theme.panel)
+        fill(4 + #shown, 5, 1, 1, theme.accent)
+        if shown == "" then writeAt(4, 5, "T", colors.black, theme.accent) end
         for index = top, math.min(#results, top + visible - 1) do
             local program = results[index].program
             local y = listTop + (index - top) * rows
-            local background = index == selected and theme.accentDark or theme.background
-            fill(1, y, width, rows, background)
-            local name = program.name .. (installed == program.id and "  *" or "")
-            writeAt(2, y, truncate(name, width - 2), theme.ink, background)
-            if rows == 2 then
-                local detail = installed == program.id and "Installed here"
-                    or (program.detail .. (program.code and " - code" or ""))
-                writeAt(2, y + 1, truncate(detail, width - 2), theme.muted, background)
+            local here, on = installed == program.id, index == selected
+            local tall = math.min(rows, 2)
+            fill(2, y, 1, tall, on and theme.accent or theme.panel)
+            local right = here and "Installed" or program.code and "Code" or ""
+            writeAt(4, y, truncate(program.name, width - 6 - #right),
+                on and theme.accent or theme.ink, theme.background)
+            writeAt(width - #right - 1, y, right, here and theme.success or theme.muted)
+            if rows > 1 then
+                writeAt(4, y + 1, truncate(program.detail, width - 6), theme.muted)
             end
             hits[#hits + 1] = { id = index, x1 = 1, y1 = y, x2 = width,
-                y2 = y + rows - 1 }
+                y2 = y + tall - 1 }
+        end
+        if #results > visible then
+            local track = height - listTop + 1
+            local thumb = math.max(1, math.floor(track * visible / #results))
+            fill(width, listTop, 1, track, theme.panel)
+            fill(width, listTop + math.floor((track - thumb) * (top - 1)
+                / math.max(1, #results - visible) + 0.5), 1, thumb, theme.muted)
         end
 
         local event = { os.pullEvent() }
@@ -1149,8 +1221,8 @@ local function installChosen(program)
         return
     end
     local booting, note = writeStartup(program)
-    message("success", string.upper(program.name) .. " READY", booting
-        and ("v" .. manifest.version .. " - starting it now") or note, 1.2)
+    message("success", program.name .. " is ready", booting
+        and ("v" .. manifest.version .. ", starting it now") or note, 1.2)
     if booting then
         os.reboot()
     else
@@ -1185,7 +1257,7 @@ local function bootProgram(program)
             or not fs.exists(fs.combine(root, program.file)) then
             if install(program, root, manifest, 30) then
                 downloading.installed()
-                message("success", "UPDATED TO v" .. manifest.version,
+                message("success", "Updated to v" .. manifest.version,
                     "Restarting " .. program.name, 0.6)
                 os.reboot()
                 return
@@ -1224,7 +1296,7 @@ end
 if mode == "--boot" then
     local program = programById(modeProgram)
     if program then return bootProgram(program) end
-    message("error", "Unknown program", modeProgram .. " - pick one instead", 2)
+    message("error", "Unknown program", modeProgram .. ": pick one instead", 2)
 end
 
 -- FoxyOS 13: a program asking for another to be installed here -- a Service
@@ -1235,7 +1307,7 @@ if mode == "--install" then
     if program and not program.code and not program.hidden then
         if installChosen(program) then return end
     else
-        message("error", "Not installed", modeProgram .. " - pick one instead", 2)
+        message("error", "Not installed", modeProgram .. ": pick one instead", 2)
     end
 end
 
@@ -1244,9 +1316,10 @@ end
 do
     local width, height = target.getSize()
     clear()
-    center(math.floor(height / 2) - 1, "Easy Deployment", theme.ink)
-    center(math.floor(height / 2) + 1, "FoxyOS " .. (INSTALLER_VERSION:match("^(%d+)") or ""),
-        theme.muted)
+    local top = math.max(1, math.floor(height / 2) - 4)
+    wordmark(1, top, width, 5, "Foxy", theme.accent, theme.background)
+    center(top + 6, "Easy Deployment", theme.ink, theme.background)
+    center(top + 7, "FoxyOS " .. (INSTALLER_VERSION:match("^(%d+)") or ""), theme.muted)
     if httpReady() and readManifest() then updateSelf(release.manifest) end
 end
 
@@ -1255,7 +1328,10 @@ local screen, chosen, searched = "pumpe", nil, nil
 if not installedProgram() then
     local width, height = target.getSize()
     clear()
-    center(math.floor(height / 2), "Looking for Foxy", theme.muted)
+    wordmark(1, math.max(1, math.floor(height / 2) - 4), width, 5, "Foxy", theme.accent,
+        theme.background)
+    center(math.max(1, math.floor(height / 2) - 4) + 6, "Looking for a Bank", theme.muted,
+        theme.background)
     if bankAnswers() == false then screen = "welcome" end
 end
 while true do
@@ -1300,5 +1376,6 @@ while true do
     end
 end
 
+palette(false)
 clear()
 print("Easy Deployment closed.")

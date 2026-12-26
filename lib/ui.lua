@@ -5,7 +5,9 @@ local ui = {}
 -- FoxyOS 19: every device, not only the Pocket, draws its pages this way: a
 -- plain header with the way back in front of the title, and messages that go
 -- along the top instead of stopping everything.
-local phoneStyle = true
+-- FoxyOS 19: whether the last row is the way home, as on a Pocket. Everything
+-- else has its tabs along the very bottom.
+local homeRow = false
 local idleTimeoutMs
 local idleHandler
 local lastActivityMs = util.nowMs()
@@ -132,7 +134,7 @@ function ui.saveMainColor(root, id)
 end
 
 function ui.usePhoneStyle(enabled)
-    phoneStyle = enabled == true
+    homeRow = enabled == true
 end
 
 function ui.noteActivity()
@@ -487,39 +489,23 @@ function ui.forgetHeader(target) headers[surface(target)] = nil end
 function ui.header(target, title, subtitle, clockText)
     target = surface(target)
     local width = target.getSize()
-    if phoneStyle then
-        -- FoxyOS 19: the time, the title, and what it says about itself. A way
-        -- back, when the page has one, goes in front of the title.
-        ui.fill(target, 1, 1, width, 3, ui.theme.background)
-        -- A steady clock: one whose colon blinks is the busiest thing on a page.
-        local clock = tostring(clockText or util.formatClock()):gsub("^(%d+) (%d+)$", "%1:%2")
-        -- In a window of the desktop, the taskbar has the clock.
-        if not sidebars[target] then
-            ui.text(target, math.max(1, width - #clock), 1, clock, ui.theme.muted,
-                ui.theme.background)
-        end
-        ui.text(target, 2, 2, ui.truncate(title, width - 3),
-            ui.theme.ink, ui.theme.background)
-        if subtitle then
-            ui.text(target, 2, 3, ui.truncate(subtitle, width - 3),
-                ui.theme.muted, ui.theme.background)
-        end
-        headers[target] = { title = tostring(title or "") }
-        return
+    -- FoxyOS 19: the time, the title, and what it says about itself. A way
+    -- back, when the page has one, goes in front of the title.
+    ui.fill(target, 1, 1, width, 3, ui.theme.background)
+    -- A steady clock: one whose colon blinks is the busiest thing on a page.
+    local clock = tostring(clockText or util.formatClock()):gsub("^(%d+) (%d+)$", "%1:%2")
+    -- In a window of the desktop, the taskbar has the clock.
+    if not sidebars[target] then
+        ui.text(target, math.max(1, width - #clock), 1, clock, ui.theme.muted,
+            ui.theme.background)
     end
-    ui.fill(target, 1, 1, width, subtitle and 3 or 2, ui.theme.panel)
-    local titleWidth = clockText and (width - #clockText - 3) or (width - 3)
-    ui.text(target, 2, 1, ui.truncate(title, math.max(1, titleWidth)),
-        ui.theme.ink, ui.theme.panel)
-    if clockText then
-        ui.text(target, math.max(1, width - #clockText + 1), 1, clockText,
-            ui.theme.accent, ui.theme.panel)
-    end
+    ui.text(target, 2, 2, ui.truncate(title, width - 3),
+        ui.theme.ink, ui.theme.background)
     if subtitle then
-        ui.text(target, 2, 2, ui.truncate(subtitle, width - 3),
-            ui.theme.muted, ui.theme.panel)
+        ui.text(target, 2, 3, ui.truncate(subtitle, width - 3),
+            ui.theme.muted, ui.theme.background)
     end
-    ui.fill(target, 1, subtitle and 3 or 2, width, 1, ui.theme.accent)
+    headers[target] = { title = tostring(title or "") }
 end
 
 local Scene = {}
@@ -836,7 +822,7 @@ function Scene:action(id, label, options)
     options = options or {}
     local wide = #label + 2
     -- A long title makes room for it.
-    local head = phoneStyle and headers[self.target]
+    local head = headers[self.target]
     if head and #head.title > self.width - wide - 3 then
         ui.fill(self.target, 2, 2, self.width - 1, 1, ui.theme.background)
         ui.text(self.target, 2, 2, ui.truncate(head.title, self.width - wide - 3), ui.theme.ink)
@@ -905,7 +891,7 @@ end
 function Scene:button(id, x, y, width, height, label, options)
     options = options or {}
     width, height = math.max(1, width), math.max(1, height)
-    if phoneStyle and (id == "back" or id == "home") and y == self.height and height == 1
+    if (id == "back" or id == "home") and y == self.height and height == 1
         and tostring(label):match("^<") and not options.keep and backMark(self, id) then
         return
     end
@@ -1636,7 +1622,7 @@ function ui.tabRow(target)
     local _, height = surface(target).getSize()
     -- FoxyOS 18: tabs down a sidebar leave the bottom rows to the page.
     if sidebars[surface(target)] then return height + 1 end
-    return height - 1
+    return homeRow and height - 1 or height
 end
 
 function ui.contentBottom(target)
@@ -1733,7 +1719,7 @@ function ui.tabBar(scene, target, tabs, active, accent, options)
     local side = sidebars[target]
     if side and sideBar(scene, target, tabs, active, side) then return end
     local width, height = target.getSize()
-    local y = height - 1
+    local y = homeRow and height - 1 or height
     local shown = {}
     local wide = options and options.all and width or nil
     local count, more = tabsShown(tabs, wide)
@@ -1765,7 +1751,7 @@ function ui.tabBar(scene, target, tabs, active, accent, options)
     -- A PUMPE app goes home from its top left corner. A kiosk or a server
     -- is not inside anything, so it has no home to go to.
     if not (options and options.home == false) then
-        if not (phoneStyle and backMark(scene, "home")) then
+        if not backMark(scene, "home") then
             scene:button("home", 1, 1, 1, 1, "<", {
                 background = shade, foreground = ink, flash = false,
             })
@@ -2051,6 +2037,28 @@ function ui.stats(target, y, cards)
         end
     end
     return y + 5
+end
+
+-- FoxyOS 19: a server introducing itself to the Bank, once: the operator's
+-- code, asked on a page of its own, and what the Bank says said there too.
+-- `register(code)` asks the Bank; it answers what it was given, or nil and why.
+-- True once it is in; false when whoever is there left it.
+function ui.serverSetup(target, spec)
+    local done = false
+    ui.form(target, { title = spec.title, hint = "Joining the Bank",
+        submit = "Join", fields = { { id = "code", label = "Operator code", kind = "integer",
+            mask = true, minLength = 4, maxLength = 8 } },
+        check = function(values)
+            if not spec.bank:discover() then
+                return "No Bank answers. Is it on, and the modem lit?"
+            end
+            local given, err = spec.bank:request(spec.action, { code = values.code,
+                name = spec.name .. " " .. os.getComputerID() }, 6)
+            if not given then return err or "The Bank did not answer", "code" end
+            spec.joined(given)
+            done = true
+        end })
+    return done
 end
 
 function ui.serverTabs(spec)
@@ -2748,82 +2756,20 @@ local MESSAGE_COLORS = {
 
 function ui.message(target, kind, title, body, duration)
     target = surface(target)
-    local width, height = target.getSize()
+    local width = target.getSize()
     local color = MESSAGE_COLORS[kind] and MESSAGE_COLORS[kind]() or ui.theme.danger
-    local inside = ui.theme.background
 
-    -- FoxyOS 19: on a phone a message no longer stops everything until it has
-    -- been read. It goes along the top of whatever comes next, and stays long
+    -- FoxyOS 19: a message no longer stops everything until it has been read. It goes along the top of whatever comes next, and stays long
     -- enough to read -- longer when something went wrong.
-    if phoneStyle then
-        local lines = ui.wrap(title, width - 2)
-        for _, line in ipairs(body and body ~= "" and ui.wrap(body, width - 2) or {}) do
-            if #lines < 5 then lines[#lines + 1] = line end
-        end
-        local letters = #tostring(title or "") + #tostring(body or "")
-        local seconds = math.max(tonumber(duration) or 1.4, kind == "success" and 1.8 or 2.6,
-            letters / 24)
-        toast = { target = target, lines = lines, color = color,
-            until_ms = util.nowMs() + seconds * 1000 }
-        return
+    local lines = ui.wrap(title, width - 2)
+    for _, line in ipairs(body and body ~= "" and ui.wrap(body, width - 2) or {}) do
+        if #lines < 5 then lines[#lines + 1] = line end
     end
-
-    -- Wrap first, then fit: the words sit inside a border with a space on
-    -- either side, and the banner never grows past the screen.
-    local left, right = 2, math.max(2, width - 1)
-    local textWidth = math.max(4, right - left - 3)
-    local titleLines = ui.wrap(title, textWidth)
-    local bodyLines = body and body ~= "" and ui.wrap(body, textWidth) or {}
-    local function bannerHeight() return 4 + #titleLines + #bodyLines end
-    local function trimTo(lines)
-        lines[#lines] = ui.truncate(lines[#lines] .. "..", textWidth)
-    end
-    while bannerHeight() > height and #bodyLines > 0 do
-        table.remove(bodyLines)
-        if #bodyLines > 0 then trimTo(bodyLines) end
-    end
-    while bannerHeight() > height and #titleLines > 1 do
-        table.remove(titleLines)
-        trimTo(titleLines)
-    end
-    local tall = math.min(height, bannerHeight())
-    local top = math.max(1, math.floor((height - tall) / 2) + 1)
-    local bottom = top + tall - 1
-    local middle = math.floor((top + bottom) / 2)
-    local span = right - left + 1
-
-    -- A line drawn out from the centre...
-    for step = 1, 3 do
-        local reach = math.max(1, math.floor(span * step / 3))
-        ui.fill(target, left + math.floor((span - reach) / 2), middle, reach, 1, color)
-        sleep(0.03)
-    end
-    -- ...that opens into the banner.
-    local opened = 0
-    while true do
-        local upper = math.max(top, middle - opened)
-        local lower = math.min(bottom, middle + opened + 1)
-        ui.fill(target, left, upper, span, lower - upper + 1, inside)
-        ui.fill(target, left, upper, span, 1, color)
-        ui.fill(target, left, lower, span, 1, color)
-        if lower - upper > 1 then
-            ui.fill(target, left, upper, 1, lower - upper + 1, color)
-            ui.fill(target, right, upper, 1, lower - upper + 1, color)
-        end
-        if upper == top and lower == bottom then break end
-        opened = opened + 1
-        sleep(0.03)
-    end
-    local row = top + 2
-    for _, line in ipairs(titleLines) do
-        ui.center(target, row, line, color, inside)
-        row = row + 1
-    end
-    for _, line in ipairs(bodyLines) do
-        ui.center(target, row, line, color, inside)
-        row = row + 1
-    end
-    sleep(duration or 0.8)
+    local letters = #tostring(title or "") + #tostring(body or "")
+    local seconds = math.max(tonumber(duration) or 1.4, kind == "success" and 1.8 or 2.6,
+        letters / 24)
+    toast = { target = target, lines = lines, color = color,
+        until_ms = util.nowMs() + seconds * 1000 }
 end
 
 -- FoxyOS 16: a banner at the top of the screen in the look of a notice --
@@ -3681,7 +3627,7 @@ function ui.pin(target, title, allowCancel, first)
         ui.clear(target)
         ui.header(target, title or "Enter PIN", "Four digits")
         local scene = ui.scene(target)
-        local bottom = allowCancel and not phoneStyle and height - 1 or height
+        local bottom = height
         -- Keys as big as the screen has room for.
         local keyWidth = math.max(5, math.min(9, math.floor((width - 4) / 3)))
         local startX = math.floor((width - keyWidth * 3 - 2) / 2) + 1
@@ -3708,7 +3654,7 @@ function ui.pin(target, title, allowCancel, first)
             end
         end
         if allowCancel then
-            if not (phoneStyle and backMark(scene, "cancel")) then
+            if not backMark(scene, "cancel") then
                 scene:button("cancel", 2, height, math.min(8, width - 2), 1, "Back",
                     { background = ui.theme.panel })
             end

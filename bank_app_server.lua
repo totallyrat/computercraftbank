@@ -821,62 +821,20 @@ local function bankChoices()
 end
 
 local function chooseBank()
-    local page = 1
-    while running do
-        local width, height = target.getSize()
+    local none = {}
+    local function listed()
         local banks, err = bankChoices()
-        ui.clear(target)
-        ui.header(target, "3rd party Bank Server", "Choose a bank to host",
-            util.formatClock())
-        local scene = ui.scene(target)
-        if not banks then
-            ui.wrappedText(target, 2, 6, err, width - 2, 3, colors.orange)
-            ui.wrappedText(target, 2, 10, "A 3rd Party Bank Server hosts a"
-                .. " Bank App published to the App Server. Publish one from"
-                .. " Dev Mode, in a Pocket's Settings, first.", width - 2, 4,
-                colors.lightGray)
-        elseif #banks == 0 then
-            ui.center(target, 7, "No bank apps published", colors.orange)
-            ui.wrappedText(target, 2, 9, "A Bank App is an ordinary app whose"
-                .. " file says so in its first lines:", width - 2, 3,
-                colors.lightGray)
-            ui.text(target, 4, 13, "-- PUMPE BANK APP: BuckApp", colors.cyan)
-        else
-            local perPage = math.max(1, math.floor((height - 9) / 3))
-            local pages = math.max(1, math.ceil(#banks / perPage))
-            page = math.max(1, math.min(page, pages))
-            for slot = 1, perPage do
-                local bank = banks[(page - 1) * perPage + slot]
-                if not bank then break end
-                scene:button("host:" .. bank.app_id, 2, 5 + (slot - 1) * 3,
-                    width - 2, 2, bank.bank_name .. "  (" .. bank.name
-                        .. " by " .. bank.author .. ")",
-                    { background = colors.blue })
-            end
-            if pages > 1 then
-                scene:button("prev", 2, height - 2, 8, 2, "<",
-                    { background = colors.gray, disabled = page <= 1 })
-                scene:button("next", 11, height - 2, 8, 2, ">",
-                    { background = colors.gray, disabled = page >= pages })
-            end
-        end
-        scene:button("again", width - 20, height - 2, 9, 2, "Refresh",
-            { background = colors.gray })
-        scene:button("stop", width - 10, height - 2, 9, 2, "Stop",
-            { background = colors.red })
-        local action = scene:wait({ tickRate = 5, flash = false })
-        if action == "stop" or action == "__terminate" then
-            running = false
-            return nil
-        elseif action == "prev" then page = page - 1
-        elseif action == "next" then page = page + 1
-        elseif action and action:find("^host:") then
-            local appId = action:match("^host:(.+)$")
-            for _, bank in ipairs(banks or {}) do
-                if bank.app_id == appId then return bank end
-            end
-        end
+        none.title = err and "Cannot see the App Server" or "No banks yet"
+        none.body = err or "A bank is an app whose first lines say so:"
+            .. " -- PUMPE BANK APP: BuckApp. Publish one from Dev Mode, in a Pocket's Settings."
+        return banks or {}
     end
+    return ui.choose(target, { title = "Which bank?", hint = "3rd Party Bank Server",
+        items = listed(), tick = 5, refresh = listed, empty = none,
+        row = function(bank)
+            return { title = bank.bank_name, avatar = bank.bank_name,
+                detail = bank.name .. " by " .. bank.author, right = "\16" }
+        end })
 end
 
 local function adopt(bank)

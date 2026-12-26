@@ -372,6 +372,7 @@ function p.program(file, options)
         return function() return {} end
     end }
     RUNNING = id
+    ui.usePhoneStyle(false)
     shell = { getRunningProgram = function() return root .. "/" .. file end,
         run = function() end }
     parallel = { waitForAny = function(...)
@@ -443,7 +444,7 @@ function p.program(file, options)
         repeat local event, which = os.pullEvent("timer") until which == timer
     end
     if options.before then options.before() end
-    start(function() assert(realLoadfile("../" .. file))() end)
+    start(function() assert(realLoadfile("../" .. file))(table.unpack(options.args or {})) end)
 end
 function p.stopped() return dead end
 function p.run(fn) start(fn) end

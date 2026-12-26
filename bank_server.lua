@@ -9001,18 +9001,20 @@ end
 -- every step on the screen and the reason if it does not go.
 function pair.updateScreen(target)
     local steps, detail = {}, ""
+    local versions = "v" .. tostring(pair.vault.version or "?") .. " to v" .. config.version
     local function draw()
         local width, height = target.getSize()
         ui.clear(target)
-        ui.header(target, "Update vault", "v" .. tostring(pair.vault.version
-            or "?") .. " -> v" .. config.version, util.formatClock())
+        ui.header(target, "Updating the Vault", versions, util.formatClock())
         local first = math.max(1, #steps - (height - 9))
         for index = first, #steps do
-            local last = index == #steps
-            ui.text(target, 2, 4 + index - first, ui.truncate((last and "> " or "  ")
-                .. steps[index], width - 2), last and colors.white or colors.lightGray)
+            local last, y = index == #steps, 5 + index - first
+            ui.text(target, 2, y, last and "\16" or "\7", last and ui.theme.accent
+                or ui.theme.success)
+            ui.text(target, 4, y, ui.truncate(steps[index], width - 5),
+                last and ui.theme.ink or ui.theme.muted)
         end
-        ui.text(target, 4, height - 2, ui.truncate(detail, width - 5), colors.cyan)
+        ui.text(target, 4, height - 1, ui.truncate(detail, width - 5), ui.theme.muted)
     end
     local ok, why = pair.updateVault(true, function(step, more)
         if steps[#steps] ~= step then steps[#steps + 1] = step end
@@ -9030,29 +9032,21 @@ function pair.updateScreen(target)
         return false
     end
     while running do
-        local width, height = target.getSize()
-        ui.clear(target)
-        ui.header(target, "Vault not updated", "v" .. tostring(pair.vault.version
-            or "?") .. " -> v" .. config.version, util.formatClock())
-        local text = "Why: " .. tostring(why) .. "."
+        local text = tostring(why):sub(1, 1):upper() .. tostring(why):sub(2) .. "."
         if tostring(why):find("disk is full", 1, true) then
             -- A Vault from before 12.0 cannot clear this itself. What fills
             -- it is almost always the cache it kept from being a Bank.
-            text = text .. " On the Vault: hold Ctrl+T, then type"
-                .. " delete /updates  and  reboot . Then press UPDATE VAULT"
-                .. " again. From 12.0 on, a Vault clears this by itself."
+            text = text .. " On the Vault: hold Ctrl+T, type  delete /updates  then"
+                .. "  reboot , and try again."
         elseif tostring(why):find("updates first", 1, true) then
             text = text .. " A newer release is out. Let this Bank update,"
                 .. " then the Vault follows it."
         else
-            text = text .. " It is tried again every 10 minutes by itself."
+            text = text .. " It tries again every 10 minutes by itself."
         end
-        ui.wrappedText(target, 2, 4, text, width - 2, height - 6, colors.white)
-        local scene = ui.scene(target)
-        scene:button("retry", 2, height, 9, 1, "Again", { background = colors.lime })
-        scene:button("back", width - 9, height, 8, 1, "Back",
-            { background = colors.gray })
-        local action = scene:wait()
+        local action = ui.callout(target, { big = "Vault", color = ui.theme.warning,
+            kicker = versions, title = "Not updated", body = text,
+            yes = { "retry", "Try again" }, no = { "back", "Back" } }):wait()
         if action == "retry" then return pair.updateScreen(target) end
         return false
     end
@@ -9234,24 +9228,12 @@ function pair.waitForWire(target, title)
     while true do
         local wired = pair.wiredOnly()
         if wired then return wired end
-        local width, height = target.getSize()
-        ui.clear(target)
-        ui.header(target, title, "A Bank needs a cable", util.formatClock())
-        ui.card(target, 2, 5, width - 2, 7, colors.orange)
-        ui.wrappedText(target, 4, 6, "Put a WIRED MODEM on this computer and"
-            .. " on the second Bank Server, run networking cable between"
-            .. " them, and right-click both modems so they light up.",
-            width - 6, 6, colors.white, colors.gray)
-        ui.wrappedText(target, 2, 13, "A wireless modem is not enough. The two"
-            .. " halves answer parts of the same request, so the link between"
-            .. " them has to be as fast and as reliable as the disk.",
-            width - 2, 4, colors.lightGray)
-        local scene = ui.scene(target)
-        scene:button("rescan", 2, height - 2, 16, 2, "Check again",
-            { background = colors.lime, foreground = colors.black })
-        scene:button("skip", width - 17, height - 2, 16, 2, "Bank only",
-            { background = colors.gray })
-        local action = scene:wait({ tickRate = 1, flash = false })
+        local action = ui.callout(target, { big = "Bank", kicker = title,
+            title = "Cable a Vault to it", body = "Put a wired modem on this computer and"
+                .. " on a second Bank Server, run networking cable between them and"
+                .. " right-click both until they light up. Wireless is not enough.",
+            yes = { "rescan", "Check again" }, no = { "skip", "No Vault" },
+            }):wait({ tickRate = 1, flash = false })
         if action == "skip" or action == "__terminate" then return nil end
     end
 end
@@ -9297,32 +9279,25 @@ function pair.findOnWire(target, title)
             end
             local width, height = target.getSize()
             ui.clear(target)
-            ui.header(target, title, "Looking along the cable",
+            ui.header(target, title, "This is computer #" .. os.getComputerID(),
                 util.formatClock())
-            ui.text(target, 2, 5, "This server is computer #"
-                .. os.getComputerID(), colors.lightGray)
             local scene = ui.scene(target)
             if #peers == 0 then
-                ui.card(target, 2, 7, width - 2, 5, colors.orange)
-                ui.wrappedText(target, 4, 8, "No other Bank Server is"
-                    .. " answering on this cable yet. Start the second one"
-                    .. " and leave it on this screen.", width - 6, 3,
-                    colors.white, colors.gray)
+                ui.empty(target, 5, height - 4, "Looking along the cable",
+                    "Start the second Bank Server and leave it on this page.")
             else
-                ui.text(target, 2, 7, "On this cable", colors.lightGray)
-                for index = 1, math.min(#peers, 4) do
-                    scene:button("peer" .. index, 2, 8 + (index - 1) * 3,
-                        width - 3, 2, "Pair with computer #" .. peers[index],
-                        { background = colors.lime,
-                          foreground = colors.black })
+                for index = 1, math.min(#peers, math.floor((height - 8) / 3)) do
+                    scene:row("peer" .. index, 2, 2 + index * 3, width - 2, {
+                        title = "Computer #" .. peers[index], detail = "Pair with it",
+                        mark = ui.theme.success, right = "\16" })
                 end
             end
             if message then
                 ui.text(target, 2, height - 3,
                     ui.truncate(message, width - 2), messageColor)
             end
-            scene:button("skip", width - 17, height - 1, 16, 2, "Bank only",
-                { background = colors.gray })
+            scene:button("skip", 2, height - 1, width - 2, 2, "No Vault, just the Bank",
+                { background = ui.theme.panel })
             local action = scene:wait({ tickRate = 0.5, flash = false })
             if action == "skip" or action == "__terminate" then return end
             local index = tostring(action or ""):match("^peer(%d+)$")
