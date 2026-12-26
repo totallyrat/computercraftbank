@@ -54,7 +54,7 @@ local server = music.client(config, function()
 end)
 -- What the Music Server last said, and what is coming out of the speakers.
 local shared = { player = nil, playing = nil, error = nil, seq = nil }
-local view = { page = 1, sort = "new", query = "", radios = nil }
+local view = { sort = "new" }
 
 local function save()
     util.saveTable(dataFile, state)
@@ -74,35 +74,34 @@ end
 
 local function signIn()
     while not state.player_token do
-        ui.clear(target)
-        ui.header(target, "Music Player", "Sign in with your Foxy Account")
-        local name = ui.input(target, "Your name", { maxLength = 20,
-            hint = "The name of your Foxy Account" })
-        if not name then return false end
-        local pin = ui.pin(target, "PIN for " .. string.upper(name), true)
-        if pin then
-            local session, err = bank:request("LOGIN", { name = name, pin = pin }, 6)
-            if not session then
-                say("error", "Not signed in", err or "The Bank did not answer")
-            else
-                local label = ui.input(target, "Name this player", {
-                    initial = session.account.name .. "'s Player", maxLength = 20,
-                    hint = "How it is listed in the Music app" })
+        local action = ui.callout(target, { big = "Music", kicker = "Music Player",
+            title = "Whose is it?", body = "Sign in with your Foxy Account. Then the Music app"
+                .. " on your Pocket can play here too.",
+            yes = { "signin", "Sign in" }, no = { "close", "Close" } }):wait()
+        if action ~= "signin" then return false end
+        local name
+        ui.form(target, { title = "Sign in", hint = "Music Player", submit = "Sign in",
+            fields = {
+                { id = "name", label = "Foxy Account", mode = "text", maxLength = 20 },
+                { id = "pin", label = "PIN", kind = "integer", mask = true, minLength = 4,
+                    maxLength = 4 },
+                { id = "label", label = "Name this player", mode = "text", maxLength = 20,
+                    optional = true, placeholder = "Living room" },
+            }, check = function(values)
+                local session, err = bank:request("LOGIN", { name = values.name,
+                    pin = values.pin }, 6)
+                if not session then return err or "The Bank did not answer" end
+                local label = util.trim(values.label or "")
                 local hello, helloError = server:request("MUSIC_HELLO", {
                     session_token = session.session_token,
-                    label = label or (session.account.name .. "'s Player") }, 6)
-                if hello then
-                    state.player_token = hello.player_token
-                    state.owner_name = session.account.name
-                    save()
-                    shared.player = hello.player
-                    say("success", "Signed in", "This Music Player is "
-                        .. session.account.name .. "'s now")
-                else
-                    say("error", "Music Server", helloError or "The Music Server did not answer")
-                end
-            end
-        end
+                    label = label ~= "" and label or (session.account.name .. "'s Player") }, 6)
+                if not hello then return helloError or "The Music Server did not answer" end
+                name = session.account.name
+                state.player_token, state.owner_name = hello.player_token, name
+                save()
+                shared.player = hello.player
+            end })
+        if name then say("success", "Signed in", "This Music Player is " .. name .. "'s now") end
     end
     return true
 end
@@ -459,43 +458,97 @@ local function monitor()
     return nil
 end
 
--- What is on, big enough to read from across a room.
+-- What is on, big enough to read from across a room: the cover as large as
+-- the monitor takes, the title in big letters where it fits.
 local function drawMonitor()
     local screen = monitor()
     if not screen then return end
-    pcall(screen.setTextScale, 1)
+    pcall(screen.setTextScale, 0.5)
     local width, height = screen.getSize()
     local player = shared.here and kept.view() or shared.player
-    local now = player and player.now
-    local band = player and player.radio and music.color(player.radio.color)
-        or ui.theme.accent
+    local now, radio = player and player.now, player and player.radio
+    local band = radio and music.color(radio.color) or ui.theme.accent
     ui.clear(screen, ui.theme.background)
-    ui.fill(screen, 1, 1, width, 2, band)
-    ui.text(screen, 2, 1, ui.truncate(player and player.radio and player.radio.name
-        or "Music Player", width - 2), ui.inkOn(band), band)
-    if player and player.radio and player.radio.number then
-        ui.text(screen, 2, 2, "Call " .. player.radio.number, ui.inkOn(band), band)
+    local top, bottom = 2, height - 1
+    if radio then
+        local ink = ui.inkOn(band)
+        ui.fill(screen, 1, 1, width, 2, band)
+        ui.text(screen, 2, 1, ui.truncate(radio.name, width - 7), ink, band)
+        ui.text(screen, width - 4, 1, "Live", ink, band)
+        if radio.number then ui.text(screen, 2, 2, "Call " .. radio.number, ink, band) end
+        top = 4
     end
-    if now then
-        ui.center(screen, math.floor(height / 2) - 1, ui.truncate(now.title, width - 2),
-            ui.theme.ink)
-        ui.center(screen, math.floor(height / 2), ui.truncate(now.artist, width - 2),
-            ui.theme.muted)
-        if now.label then
-            ui.center(screen, math.floor(height / 2) + 1, ui.truncate(now.label, width - 2),
+    local giveaway = radio and radio.giveaway
+    if giveaway then
+        local high = height >= 16 and 5 or 2
+        bottom = height - high - 1
+        ui.fill(screen, 1, height - high + 1, width, high, colors.yellow)
+        if high == 5 then
+            ui.center(screen, height - 4, "Giveaway! Call", colors.black, colors.yellow)
+            ui.centerBig(screen, height - 2, giveaway.number, colors.black, colors.yellow, 1)
+            ui.center(screen, height, music.clock(giveaway.closes_in_ms) .. " left",
+                colors.black, colors.yellow)
+        else
+            ui.center(screen, height - 1, "Giveaway! Call " .. giveaway.number, colors.black,
                 colors.yellow)
+            ui.center(screen, height, music.clock(giveaway.closes_in_ms) .. " left",
+                colors.black, colors.yellow)
+        end
+    end
+    if not now then
+        ui.center(screen, math.floor((top + bottom) / 2), player and player.paused and "Paused"
+            or "Nothing playing", ui.theme.muted)
+        return
+    end
+    local room = bottom - top + 1
+    local beside = width >= 50 and room < 30 or room < 12
+    -- How big the cover can be, the words under it or beside it.
+    local scale = 0
+    for size = 1, 6 do
+        local high = ui.COVER_HEIGHT * size + (beside and 0 or 7)
+        local wide = ui.COVER_WIDTH * size + (beside and 20 or 0)
+        if high <= room and wide <= width - 2 and (size == 1 or not beside
+            or ui.COVER_WIDTH * size <= width * 0.45) then scale = size end
+    end
+    local coverW, coverH = ui.COVER_WIDTH * scale, ui.COVER_HEIGHT * scale
+    local cover = now.cover or (radio and radio.cover)
+    local position = shared.playing and (util.nowMs() - shared.playing.started)
+        or now.position_ms or 0
+    local length = math.max(1, now.length_ms or 1)
+    if beside then
+        local y = top + math.floor((room - math.max(coverH, 5)) / 2)
+        if scale > 0 then ui.cover(screen, 2, y, cover, scale) end
+        local x = scale > 0 and coverW + 4 or 2
+        local wide = width - x
+        local line = y + math.max(0, math.floor((coverH - 6) / 2))
+        if now.label then
+            ui.text(screen, x, line, ui.truncate(now.label, wide), colors.yellow)
+            line = line + 1
+        end
+        local large = ui.bigWidth(now.title, 2) <= wide and room >= 12 and 2
+            or ui.bigWidth(now.title) <= wide and 1
+        if large then
+            ui.big(screen, x, line, now.title, ui.theme.ink, large)
+            line = line + 2 * large + 1
+        else
+            line = line + ui.wrappedText(screen, x, line, now.title, wide, 2, ui.theme.ink)
+        end
+        ui.text(screen, x, line, ui.truncate(now.artist or "", wide), ui.theme.muted)
+        if line + 2 <= bottom then
+            ui.progress(screen, x, line + 2, wide, position, length, band, ui.theme.panel)
         end
     else
-        ui.center(screen, math.floor(height / 2), player and player.paused and "Paused"
-            or "Nothing playing", ui.theme.muted)
-    end
-    local giveaway = player and player.radio and player.radio.giveaway
-    if giveaway then
-        ui.fill(screen, 1, height - 1, width, 2, colors.yellow)
-        ui.center(screen, height - 1, "Giveaway! Call " .. giveaway.number, colors.black,
-            colors.yellow)
-        ui.center(screen, height, music.clock(giveaway.closes_in_ms) .. " left",
-            colors.black, colors.yellow)
+        local y = top + math.floor((room - coverH - 7) / 2)
+        if scale > 0 then
+            ui.cover(screen, math.floor((width - coverW) / 2) + 1, y, cover, scale)
+            y = y + coverH + 1
+        end
+        if now.label then
+            ui.center(screen, y, ui.truncate(now.label, width - 2), colors.yellow)
+        end
+        y = ui.centerBig(screen, y + 1, now.title, ui.theme.ink, nil, 1)
+        ui.center(screen, y + 1, ui.truncate(now.artist or "", width - 2), ui.theme.muted)
+        ui.progress(screen, 2, y + 3, width - 2, position, length, band, ui.theme.panel)
     end
 end
 
@@ -532,91 +585,107 @@ local function nowPage(app)
     while running do
         local here = shared.here ~= nil
         local player = here and kept.view() or shared.player or {}
-        local now = player.now
+        local now, radio = player.now, player.radio
         local width = target.getSize()
         ui.clear(target)
         local scene = ui.scene(target)
-        app:chrome(scene, "Now Playing", { back = true, subtitle = ui.truncate((state.owner_name
-            or "") .. (player.label and ("  " .. player.label) or ""), math.max(1, width - 20)) })
-        local y = 5
-        if player.radio then
-            local band = music.color(player.radio.color)
-            ui.fill(target, 2, 4, width - 2, 1, band)
-            ui.text(target, 3, 4, ui.truncate(player.radio.name .. (player.radio.number
-                and ("  " .. player.radio.number) or "") .. "  Live", width - 4),
-                ui.inkOn(band), band)
-            y = 6
-        end
-        if now then
-            -- FoxyOS 18.3: the cover on the left -- the song's, or the radio's
-            -- -- and what it is beside it.
-            ui.cover(target, 3, y, now.cover or (player.radio and player.radio.cover))
-            local x = 4 + ui.COVER_WIDTH + 1
-            if now.label then ui.text(target, x, y, ui.truncate(now.label, width - x),
-                colors.yellow) end
-            ui.text(target, x, y + 1, ui.truncate(now.title, width - x), ui.theme.ink)
-            ui.text(target, x, y + 2, ui.truncate(now.artist .. (now.uploader_name
-                and ("  (by " .. now.uploader_name .. ")") or ""), width - x), ui.theme.muted)
-            scene:hotspot("by:now", x, y + 2, width - x, 1)
-            if now.kind == "song" and now.track_id and not player.radio and not here then
-                local loved = app:loved(now.track_id)
-                scene:button("heart", x, y + 3, 8, 1, loved and "<3 Yes" or "<3", {
-                    background = loved and ui.theme.accent or ui.theme.panel,
-                    foreground = loved and ui.inkOn(ui.theme.accent) or ui.theme.accent })
+        local top, last = app:chrome(scene, "Now Playing", { back = true,
+            subtitle = player.label or state.owner_name })
+        local tint = radio and music.color(radio.color) or ui.theme.accent
+        local volume = tonumber(player.volume) or 2
+        if now or radio then
+            -- FoxyOS 19: the cover twice the size, and the title in big
+            -- letters when it fits beside it.
+            local scale = width >= 40 and 2 or 1
+            ui.cover(target, 2, top, now and now.cover or (radio and radio.cover), scale)
+            local x = 2 + ui.COVER_WIDTH * scale + 2
+            local room, y = width - x, top
+            if radio then
+                ui.box(target, x, y, room, 2, tint, { lip = ui.lipOf(tint) })
+                ui.text(target, x + 1, y, ui.truncate(radio.name .. (radio.number
+                    and ("  " .. radio.number) or ""), room - 7), ui.inkOn(tint), tint)
+                ui.text(target, width - 5, y, "Live", ui.inkOn(tint), tint)
+                y = y + 3
             end
-            local position = shared.playing and (util.nowMs() - shared.playing.started)
-                or now.position_ms or 0
-            position = math.max(0, math.min(now.length_ms or 0, position))
-            ui.progress(target, 8, y + 4, width - 15, position, math.max(1, now.length_ms or 1),
-                player.radio and music.color(player.radio.color) or ui.theme.accent,
-                ui.theme.panel)
-            ui.text(target, 2, y + 4, music.clock(position), ui.theme.muted)
-            ui.text(target, width - 5, y + 4, music.clock(now.length_ms), ui.theme.muted)
+            if now and now.label then
+                ui.text(target, x, y, ui.truncate(now.label, room), colors.yellow)
+                y = y + 1
+            end
+            if now and ui.bigWidth(now.title) <= room then
+                ui.big(target, x, y, now.title, ui.theme.ink)
+                y = y + 3
+            else
+                y = y + ui.wrappedText(target, x, y, now and now.title or "Off the air", room, 2,
+                    ui.theme.ink)
+            end
+            if now then
+                ui.text(target, x, y, ui.truncate(now.artist or "", room), ui.theme.muted)
+                scene:hotspot("by:now", x, y, room, 1)
+                y = y + 1
+                if now.uploader_name and not radio then
+                    ui.text(target, x, y, ui.truncate("From " .. now.uploader_name, room),
+                        ui.theme.muted)
+                    y = y + 1
+                end
+            end
+            if now and now.kind == "song" and now.track_id and not radio and not here then
+                local loved = app:loved(now.track_id)
+                ui.text(target, x, y, loved and "\3 Loved" or "\3 Love it",
+                    loved and colors.red or ui.theme.muted)
+                scene:hotspot("heart", x, y, 9, 1)
+            elseif radio and radio.giveaway then
+                ui.box(target, x, top + 6, room, 2, colors.yellow,
+                    { lip = ui.lipOf(colors.yellow) })
+                ui.text(target, x + 1, top + 6, ui.truncate((room >= 40 and "Giveaway! " or "") .. "Call "
+                    .. radio.giveaway.number .. ", " .. music.clock(radio.giveaway.closes_in_ms)
+                    .. " left", room - 2), colors.black, colors.yellow)
+            elseif radio and radio.winner and radio.winner.name then
+                ui.text(target, x, top + 7, ui.truncate(radio.winner.name .. " won "
+                    .. util.money(radio.winner.prize, config.currency), room), colors.yellow)
+            elseif radio and radio.special then
+                ui.text(target, x, top + 7, ui.truncate(radio.special, room), ui.theme.accent)
+            end
+            if now then
+                local position = shared.playing and (util.nowMs() - shared.playing.started)
+                    or now.position_ms or 0
+                position = math.max(0, math.min(now.length_ms or 0, position))
+                local total, at = music.clock(now.length_ms), last - 5
+                ui.text(target, 2, at, music.clock(position), ui.theme.muted)
+                ui.progress(target, 8, at, width - 14, position,
+                    math.max(1, now.length_ms or 1), tint, ui.theme.panel)
+                ui.text(target, width - #total, at, total, ui.theme.muted)
+            end
         elseif shared.server_down then
-            ui.center(target, y + 1, "The Music Server is off", ui.theme.warning)
-            ui.center(target, y + 2, next(state.offline) and "Your downloaded songs are in Library"
-                or "Songs you download with FoxyMusic+ play even then", ui.theme.muted)
+            ui.empty(target, top, last - 4, "The Music Server is off", next(state.offline)
+                and "The songs you downloaded are on the Music tab"
+                or "Songs you download with FoxyMusic+ play even then")
         else
-            ui.center(target, y + 1, player.notice or "Nothing playing", player.notice
-                and ui.theme.warning or ui.theme.muted)
-            ui.center(target, y + 2, "Pick a song in Library or a station in Radio",
+            ui.empty(target, top, last - 4, player.notice or "Nothing playing",
+                "Pick a song on Music, or a station on Radio")
+        end
+        local warning = shared.error and tostring(shared.error)
+            or #speakers == 0 and "No speaker attached: put one beside this computer"
+        if warning then
+            ui.center(target, last - 3, ui.truncate(warning, width - 2), ui.theme.warning)
+        else
+            ui.center(target, last - 3, "Volume " .. math.floor(volume / 3 * 100 + 0.5) .. "%",
                 ui.theme.muted)
         end
-        local radio = player.radio
-        if radio and radio.giveaway then
-            ui.fill(target, 2, 13, width - 2, 1, colors.yellow)
-            ui.center(target, 13, "GIVEAWAY! Call " .. radio.giveaway.number .. " now  "
-                .. music.clock(radio.giveaway.closes_in_ms) .. " left", colors.black,
-                colors.yellow)
-        elseif radio and radio.winner and radio.winner.name then
-            ui.center(target, 13, radio.winner.name .. " won " .. util.money(radio.winner.prize,
-                config.currency) .. " in the giveaway", colors.yellow)
-        elseif radio and radio.special then
-            ui.center(target, 13, radio.special, ui.theme.accent)
-        end
+        local live, idle = player.mode == "radio" or player.mode == "station",
+            player.mode == nil or player.mode == "idle"
         local buttons = {
-            { "previous", "|<" }, { player.paused and "resume" or "pause",
-                player.paused and "PLAY" or "PAUSE" }, { "next", ">|" }, { "stop", "STOP" },
-            { "quieter", "Vol -" }, { "louder", "Vol +" },
+            { "previous", "\17\17", live or idle },
+            { player.paused and "resume" or "pause", player.paused and "\16" or "||", idle },
+            { "next", "\16\16", live or idle }, { "stop", "Stop", idle },
+            { "quieter", "-", player.mode == nil }, { "louder", "+", player.mode == nil },
         }
         local each = math.floor((width - 1) / #buttons)
         for index, button in ipairs(buttons) do
-            local live = player.mode == "radio" and (button[1] == "next"
-                or button[1] == "previous")
-            scene:button(button[1], 2 + (index - 1) * each, 15, each - 1, 2, button[2],
-                { background = button[1] == "pause" and ui.theme.accent or ui.theme.panel,
-                    foreground = button[1] == "pause" and ui.inkOn(ui.theme.accent)
-                        or ui.theme.ink, disabled = live or player.mode == nil
-                        or (player.mode == "idle" and button[1] ~= "quieter"
-                            and button[1] ~= "louder") })
+            scene:button(button[1], 2 + (index - 1) * each, last - 1, each - 1, 2, button[2],
+                { background = index == 2 and ui.theme.accent or ui.theme.panel,
+                    foreground = index == 2 and ui.inkOn(ui.theme.accent) or ui.theme.ink,
+                    disabled = button[3] })
         end
-        local volume = tonumber(player.volume) or 2
-        local footer = "Volume " .. string.rep("#", math.floor(volume * 2 + 0.5))
-            .. string.rep(".", 6 - math.floor(volume * 2 + 0.5))
-        if #speakers == 0 then footer = "No speaker attached: put one beside this computer" end
-        if shared.error then footer = tostring(shared.error) end
-        ui.text(target, 2, 14, ui.truncate(footer, width - 2), (#speakers == 0
-            or shared.error) and ui.theme.warning or ui.theme.muted)
         local action = scene:wait({ tickRate = 1, scroll = true })
         if action == "back" or musicui.leaving(action) then return action end
         if action == "__terminate" then return "stop" end
@@ -624,35 +693,37 @@ local function nowPage(app)
         if action == "by:now" and now then
             local result = app:credits(now)
             if musicui.leaving(result) then return result end
-            action = nil
         elseif action == "heart" and now then
             app:heart(now)
-            action = nil
-        elseif action == "now" then
-            action = nil
-        end
-        if step and here then
+        elseif step and here then
             state.volume = math.max(0, math.min(3, volume + step))
             save()
         elseif step then
             control("volume", { volume = math.max(0, math.min(3, volume + step)) })
-        elseif here and action and not action:match("^__") then
-            kept.control(action)
-        elseif action and action ~= "__tick" and action ~= "__idle" and action ~= "__wake" then
-            control(action)
+        elseif action and action ~= "now" and not action:match("^__") then
+            if here then kept.control(action) else control(action) end
         end
     end
 end
 
+-- Pieces of a song going up or coming down, big enough to see from the sofa.
+local function working(title, name)
+    return function(done, total)
+        local width, height = target.getSize()
+        ui.clear(target)
+        ui.header(target, title, name, util.formatClock())
+        local y = math.floor(height / 2) - 2
+        ui.centerBig(target, y, math.floor(done / math.max(1, total) * 100) .. "%",
+            ui.theme.accent, nil, 2)
+        ui.progress(target, 4, y + 5, width - 6, done, total, ui.theme.accent, ui.theme.panel)
+    end
+end
+
 -- Keeping a song here, with how far along it is.
-local function download(trackId)
-    local width = target.getSize()
-    header("Downloading")
-    ui.center(target, 7, "Keeping it on this Music Player", ui.theme.muted)
-    local entry, err = kept.download(trackId, function(done, total)
-        ui.progress(target, 4, 9, width - 6, done, total, ui.theme.accent, ui.theme.panel)
-        ui.center(target, 11, done .. " of " .. total .. " pieces", ui.theme.muted)
-    end)
+local function download(track)
+    local show = working("Downloading", track.title)
+    show(0, 1)
+    local entry, err = kept.download(track.track_id, show)
     if entry then
         say("success", "Downloaded", entry.title .. " plays even when the Music Server is off")
     else
@@ -660,152 +731,95 @@ local function download(trackId)
     end
 end
 
--- FoxyOS 18: the songs kept here, the way the Music Server lists its own.
-local function keptPage(page, per)
-    local items, actual, pages = util.page(kept.list(), page, per)
-    return { tracks = items, total = #kept.list(), page = actual, pages = pages, kept = true }
-end
-
 -- FoxyOS 18.4: every song as a list, and the songs downloaded here -- from
--- Me, and the Music tab itself while the Music Server is off.
+-- Me, and the Music tab itself while the Music Server is off. FoxyOS 19: one
+-- list that goes on as it is scrolled, with the search on the page.
+local SORTS = { { "new", "Newest" }, { "title", "A to Z" }, { "popular", "Popular" },
+    { "kept", "Downloaded" } }
 local function libraryPage(app)
-    local listed = nil
-    while running do
-        local width = target.getSize()
-        local bottom = ui.contentBottom(target)
-        local per = bottom - 6
-        local offline = shared.server_down or view.sort == "kept"
-        local canKeep = not shared.server_down and shared.player and shared.player.offline
-        if offline then
-            listed = keptPage(view.page, per)
-            view.page = listed.page
-        elseif not listed or listed.kept then
-            listed = ask("MUSIC_LIBRARY", { query = view.query, sort = view.sort,
-                page = view.page, per_page = per })
-        end
-        ui.clear(target)
-        local scene = ui.scene(target)
-        app:chrome(scene, offline and "Downloaded" or "Music Library", {
-            back = not shared.server_down, tab = shared.server_down and "music" or nil,
-            subtitle = listed and (listed.total .. " songs") or nil })
-        if shared.server_down then
-            ui.fill(target, 2, 4, width - 2, 1, ui.theme.warning)
-            ui.text(target, 3, 4, ui.truncate("The Music Server is off: songs kept here",
-                width - 4), ui.inkOn(ui.theme.warning), ui.theme.warning)
-        else
-            local x = 2
-            local sorts = { { "new", "Newest" }, { "title", "A-Z" }, { "popular", "Popular" } }
-            if canKeep or next(state.offline) then sorts[4] = { "kept", "Downloaded" } end
-            for _, sort in ipairs(sorts) do
-                local on = view.sort == sort[1]
-                scene:button("sort:" .. sort[1], x, 4, #sort[2] + 2, 1, sort[2],
-                    { background = on and ui.theme.accent or ui.theme.panel,
-                        foreground = on and ui.inkOn(ui.theme.accent) or ui.theme.ink })
-                x = x + #sort[2] + 3
-            end
-            if not offline then
-                scene:button("search", width - 11, 4, 11, 1, view.query ~= "" and ("'" ..
-                    ui.truncate(view.query, 7) .. "'") or "Search",
-                    { background = ui.theme.panel })
-            end
-        end
-        if not listed then
-            ui.center(target, 8, "The Music Server is not answering", ui.theme.warning)
-        else
-            for index, track in ipairs(listed.tracks) do
-                local y = 5 + index
-                local here = kept.get(track.track_id)
-                ui.text(target, 2, y, ui.truncate(track.title .. "  " .. track.artist,
-                    width - 29), ui.theme.ink)
-                ui.text(target, width - 26, y, ui.truncate("by " .. tostring(track.uploader_name),
-                    17), ui.theme.muted)
-                ui.text(target, width - 8, y, music.clock(track.length_ms), ui.theme.muted)
-                scene:hotspot("play:" .. track.track_id, 1, y, width - 4, 1)
-                if canKeep or here then
-                    scene:button("keep:" .. track.track_id, width - 2, y, 1, 1,
-                        here and "*" or "v", { background = here and ui.theme.accent
-                            or ui.theme.panel, foreground = here and ui.inkOn(ui.theme.accent)
-                            or ui.theme.ink })
-                end
-                if not shared.server_down then
-                    scene:button("add:" .. track.track_id, width, y, 1, 1, "+",
-                        { background = ui.theme.panel })
-                end
-            end
-            if #listed.tracks == 0 then
-                ui.wrappedText(target, 2, 7, offline and (canKeep
-                    and "Nothing downloaded yet. Tap v beside a song to keep it here."
-                    or "Nothing downloaded. Offline Listening comes with FoxyMusic+.")
-                    or view.query ~= "" and "No songs match that."
-                    or "The library is empty. Upload the first song!", width - 2, 2,
-                    ui.theme.muted)
-            end
-            if listed.pages > 1 then
-                scene:button("prev", 2, bottom, 5, 1, "<", { background = ui.theme.panel })
-                ui.center(target, bottom, listed.page .. " / " .. listed.pages, ui.theme.muted)
-                scene:button("next", width - 5, bottom, 5, 1, ">", { background = ui.theme.panel })
-            end
-        end
-        local action = scene:wait({ tickRate = 5, scroll = true })
-        if action == "back" or musicui.leaving(action) then return action end
-        if action == "__terminate" then return "stop" end
-        if action == "now" then
-            local result = nowPage(app)
-            if musicui.leaving(result) then return result end
-        elseif action == "__scrolldown" and listed and listed.pages > view.page then
-            action = "next"
-        elseif action == "__scrollup" and view.page > 1 then
-            action = "prev"
-        end
-        local sort = action and action:match("^sort:(.+)$")
-        local playId = action and action:match("^play:(.+)$")
-        local addId = action and action:match("^add:(.+)$")
-        local keepId = action and action:match("^keep:(.+)$")
-        if sort then
-            view.sort, view.page, listed = sort, 1, nil
-        elseif action == "search" then
-            view.query = ui.input(target, "Search songs", { initial = view.query,
-                maxLength = 20 }) or view.query
-            view.page, listed = 1, nil
-        elseif action == "prev" or action == "next" then
-            view.page = view.page + (action == "next" and 1 or -1)
-            listed = nil
-        elseif keepId and kept.get(keepId) then
-            if ui.confirm(target, "Remove download", kept.get(keepId).title .. " stays in the"
-                .. " library. It just won't play here while the Music Server is off.",
-                "Remove", "Keep") then
-                kept.remove(keepId)
-            end
-        elseif keepId then
-            download(keepId)
-        elseif playId and shared.server_down then
-            local queue = {}
-            for _, track in ipairs(listed.tracks) do queue[#queue + 1] = track.track_id end
-            if not kept.allowed() then
-                say("error", "Not confirmed", "FoxyMusic+ has to be confirmed by the Music"
-                    .. " Server at least every " .. OFFLINE_DAYS .. " days")
-            else
-                kept.play(playId, queue)
-            end
-        elseif playId then
-            local queue = {}
-            for _, track in ipairs(listed.tracks) do queue[#queue + 1] = track.track_id end
-            control("play", { track_id = playId, queue = queue })
-        elseif addId then
-            if control("add", { track_id = addId }) then
-                say("success", "Queued", "Up next after this one")
-            end
-        elseif action == "__tick" and not offline then
-            listed = nil
-        end
+    local block = musicui.block
+    local down = shared.server_down
+    local page, pages, songs = 1, 1, {}
+    local field = not down and ui.field({ maxLength = 20, mode = "text",
+        placeholder = "Search songs" }) or nil
+    if field then field.auto = true end
+    local function lines(from)
+        local list = {}
+        for index = from, #songs do list[#list + 1] = block.song("all", index, songs) end
+        return list
     end
+    local function fetch()
+        local listed = ask("MUSIC_LIBRARY", { query = field and util.trim(field.value) or "",
+            sort = view.sort, page = page, per_page = 40 })
+        if not listed then return false end
+        pages = listed.pages
+        local from = #songs + 1
+        for _, track in ipairs(listed.tracks) do songs[#songs + 1] = track end
+        return from
+    end
+    local function chips()
+        return { kind = "text", height = 2, draw = function(_, scene, y)
+            local x = 2
+            for _, sort in ipairs(SORTS) do
+                if sort[1] ~= "kept" or next(state.offline)
+                    or (shared.player and shared.player.offline) then
+                    local on = view.sort == sort[1]
+                    ui.text(target, x, y, sort[2], on and ui.theme.accent or ui.theme.muted)
+                    if on then
+                        ui.text(target, x, y + 1, string.rep("\131", #sort[2]), ui.theme.accent)
+                    end
+                    scene:hotspot("sort:" .. sort[1], x, y, #sort[2] + 1, 2)
+                    app.handlers["sort:" .. sort[1]] = function()
+                        view.sort = sort[1]
+                        return "refresh"
+                    end
+                    x = x + #sort[2] + 2
+                end
+            end
+        end }
+    end
+    return app:feed({ title = down and "Downloaded" or "Every song", back = not down,
+        tab = down and "music" or nil, subtitle = down and "The Music Server is off" or nil,
+        field = field, over = function()
+            if shared.server_down ~= down then return "tab:music" end
+        end, build = function()
+            page, pages, songs = 1, 1, {}
+            local list = down and {} or { chips() }
+            if down or view.sort == "kept" then
+                local words = field and util.trim(field.value):lower() or ""
+                for _, track in ipairs(kept.list()) do
+                    if (track.title .. " " .. track.artist):lower():find(words, 1, true) then
+                        songs[#songs + 1] = track
+                    end
+                end
+                if #songs == 0 then
+                    list[#list + 1] = block.text(words ~= "" and "No songs match that"
+                        or shared.player and shared.player.offline
+                        and "Nothing downloaded yet. Tap \25 beside a song to keep it here."
+                        or "Nothing downloaded. Offline Listening comes with FoxyMusic+.")
+                end
+            else
+                if not fetch() then return list, "The Music Server is not answering" end
+                if #songs == 0 then
+                    list[#list + 1] = block.text(util.trim(field.value) ~= ""
+                        and "No songs match that"
+                        or "The library is empty. Upload the first song!")
+                end
+            end
+            for _, line in ipairs(lines(1)) do list[#list + 1] = line end
+            return list
+        end, more = function()
+            if down or view.sort == "kept" or page >= pages then return nil end
+            page = page + 1
+            local from = fetch()
+            return from and lines(from) or nil
+        end })
 end
 
--- FoxyOS 18.2: the Radio app, made small. The dial on top -- a slider, a
--- tenth or a whole one at a time -- and under it the State Radios, today's
--- Featured station and the Radio+ stations saved on this player, all on one
--- page that scrolls when they do not fit.
-local dial = { LOW = 875, HIGH = 1080, scroll = 0 }
+-- FoxyOS 18.2: the Radio app, on a computer. FoxyOS 19: the dial on the left,
+-- and on the right the State Radios, today's Featured station and the Radio+
+-- stations saved on this player.
+local dial = { LOW = 875, HIGH = 1080, list = { offset = 0 } }
 
 function dial.label(frequency)
     return string.format("%d.%d", math.floor(frequency / 10), frequency % 10)
@@ -817,98 +831,111 @@ function dial.saved(stationId)
     end
 end
 
+-- The dial in a column `room` wide: the frequency, what is on it, the slider
+-- and the steps.
+function dial.draw(scene, x, y, room, bottom, frequency, found, reachable)
+    local tint = found and music.color(found.color) or ui.theme.muted
+    local words = dial.label(frequency)
+    local scale = ui.bigWidth(words, 2) <= room and bottom - y >= 13 and 2 or 1
+    ui.big(target, x + math.floor((room - ui.bigWidth(words, scale)) / 2), y, words,
+        found and tint or ui.theme.ink, scale)
+    y = y + 2 * scale + 1
+    if found then
+        local ink, saved = ui.inkOn(tint), dial.saved(found.station_id)
+        ui.box(target, x, y, room, 3, tint)
+        ui.text(target, x + 1, y, ui.truncate(found.name, room - 4), ink, tint)
+        ui.text(target, x + 1, y + 1, ui.truncate(found.now and found.now.title
+            or (found.on_air and "Static" or "Off the air"), room - 2), ink, tint)
+        ui.text(target, x + 1, y + 2, ui.truncate(found.now and found.now.artist or "",
+            room - 2), ink, tint)
+        if found.plus then
+            ui.text(target, x + room - 2, y, "\3", saved and ink or ui.lipOf(tint), tint)
+            scene:hotspot("save", x + room - 4, y, 4, 2)
+        end
+    else
+        local line = reachable and "Static. Nobody here" or "No Music Server"
+        ui.text(target, x + math.floor((room - #line) / 2), y + 1, line, reachable
+            and ui.theme.muted or ui.theme.warning)
+    end
+    y = bottom - 4
+    local at = math.floor((frequency - dial.LOW) / (dial.HIGH - dial.LOW) * (room - 1) + 0.5)
+    ui.fill(target, x, y, room, 2, ui.theme.panel)
+    for column = 0, room - 1 do
+        local value = dial.LOW + math.floor(column * (dial.HIGH - dial.LOW) / (room - 1) + 0.5)
+        if column == at then
+            ui.fill(target, x + column, y, 1, 2, found and tint or ui.theme.accent)
+        else
+            ui.text(target, x + column, y, column % 5 == 0 and "\149" or "'", ui.theme.muted,
+                ui.theme.panel)
+        end
+        scene:hotspot("dial:" .. value, x + column, y, 1, 2)
+    end
+    local quarter = math.floor((room - 3) / 4)
+    for index, step in ipairs({ { "down10", "\17\17" }, { "down", "\17" }, { "up", "\16" },
+        { "up10", "\16\16" } }) do
+        scene:button(step[1], x + (index - 1) * (quarter + 1), bottom - 1,
+            index == 4 and (room - 3 * (quarter + 1)) or quarter, 2, step[2],
+            { background = ui.theme.panel, flash = false })
+    end
+end
+
 local function radioPage(app)
+    local tuned, favorites, asked = nil, nil, 0
     while running do
         local width = target.getSize()
-        local bottom = ui.contentBottom(target)
         local player = shared.player or {}
         local frequency = player.frequency or state.frequency or 984
-        local tuned = ask("MUSIC_TUNE", { frequency = frequency })
-        local favorites = ask("MUSIC_FAVORITES", { saved = state.saved_stations or {} })
+        if util.nowMs() - asked > 2500 then
+            tuned = ask("MUSIC_TUNE", { frequency = frequency })
+            favorites = ask("MUSIC_FAVORITES", { saved = state.saved_stations or {} })
+            asked = util.nowMs()
+        end
         ui.clear(target)
         local scene = ui.scene(target)
-        app:chrome(scene, "Radio", { tab = "radio", subtitle = "Turn the dial" })
+        local top, bottom = app:chrome(scene, "Radio", { tab = "radio" })
         local found = tuned and tuned.station
-        local tint = found and music.color(found.color) or ui.theme.muted
-        local rows = {}
-        rows[#rows + 1] = function(y)
-            ui.text(target, 2, y, ui.truncate(dial.label(frequency) .. "  " .. (found
-                and (found.name .. (found.plus and "  Radio+" or "")) or "~ static ~"), width - 5),
-                found and tint or ui.theme.muted)
-        end
-        rows[#rows + 1] = function(y)
-            ui.text(target, 2, y, ui.truncate(found and (found.now and (found.now.title .. " - "
-                .. (found.now.artist or "")) or (found.on_air and "Static" or "Off the air"))
-                or "Nothing on this frequency", width - 5), ui.theme.muted)
-        end
-        rows[#rows + 1] = function(y)
-            local barW = width - 5
-            local at = math.floor((frequency - dial.LOW) / (dial.HIGH - dial.LOW) * (barW - 1) + 0.5)
-            for column = 0, barW - 1 do
-                local value = dial.LOW + math.floor(column * (dial.HIGH - dial.LOW) / (barW - 1) + 0.5)
-                scene:button("dial:" .. value, 2 + column, y, 1, 1, column == at and "|" or ".",
-                    { background = column == at and tint or ui.theme.panel, flash = false })
+        local wide = width >= 46
+        local room = wide and math.floor(width / 2) - 2 or width - 2
+        dial.draw(scene, 2, top, room, bottom, frequency, found, tuned ~= nil)
+        if wide then
+            local rows, x = {}, room + 4
+            local function station(entry, id, kind)
+                rows[#rows + 1] = { id = id, name = entry.name, color = music.color(entry.color),
+                    kind = kind, line = entry.giveaway and ("Giveaway! " .. entry.giveaway.number)
+                        or entry.now and entry.now.title or "Off the air" }
+            end
+            for _, radio in ipairs(favorites and favorites.radios or {}) do
+                station(radio, "radio:" .. radio.radio_id, "State")
+            end
+            if favorites and favorites.featured then
+                station(favorites.featured, "station:" .. favorites.featured.station_id, "Today")
+            end
+            for _, saved in ipairs(favorites and favorites.saved or {}) do
+                station(saved, "station:" .. saved.station_id, "\3")
+            end
+            scene:list({ items = rows, top = top, bottom = bottom, pitch = 3, gap = 1,
+                state = dial.list, draw = function(row, _, y, across)
+                    scene:row(row.id, x, y, across - x, { avatar = row.name, color = row.color,
+                        title = row.name, detail = row.line, right = row.kind,
+                        rightInk = row.kind == "\3" and colors.red or ui.theme.muted })
+                end })
+            if #rows == 0 then
+                ui.wrappedText(target, x, top, favorites and "No stations yet. Save the ones you"
+                    .. " find with their heart." or "The Music Server is not answering",
+                    width - x, 4, ui.theme.muted)
             end
         end
-        rows[#rows + 1] = function(y)
-            local each = math.floor((width - 9) / 5)
-            local buttons = { { "down10", "<<" }, { "down", "<" }, { "up", ">" }, { "up10", ">>" } }
-            if found and found.plus then
-                buttons[5] = { "save", dial.saved(found.station_id) and "SAVED" or "SAVE" }
-            end
-            for index, button in ipairs(buttons) do
-                scene:button(button[1], 2 + (index - 1) * (each + 1), y, each, 1, button[2],
-                    { background = ui.theme.panel, flash = false })
-            end
-        end
-        local function station(entry, id)
-            rows[#rows + 1] = function(y)
-                local band = music.color(entry.color)
-                local line = (entry.label and (entry.label .. " ") or "") .. entry.name .. "  "
-                    .. (entry.giveaway and ("GIVEAWAY " .. entry.giveaway.number)
-                        or entry.now and entry.now.title or "Off air")
-                scene:button(id, 2, y, width - 5, 1, "", { background = band })
-                ui.text(target, 3, y, ui.truncate(line, width - 7), ui.inkOn(band), band)
-            end
-        end
-        local function heading(text)
-            rows[#rows + 1] = function(y) ui.text(target, 2, y, text, ui.theme.muted) end
-        end
-        if favorites then
-            heading("State radios")
-            for _, radio in ipairs(favorites.radios) do station(radio, "radio:" .. radio.radio_id) end
-            if favorites.featured then
-                heading("Featured today")
-                station(favorites.featured, "station:" .. favorites.featured.station_id)
-            end
-            heading("SAVED")
-            for _, saved in ipairs(favorites.saved) do station(saved, "station:" .. saved.station_id) end
-        else
-            heading("The Music Server is not answering")
-        end
-        local room = bottom - 3
-        dial.scroll = math.max(0, math.min(dial.scroll, #rows - room))
-        for index = 1, math.min(room, #rows - dial.scroll) do
-            rows[dial.scroll + index](2 + index)
-        end
-        if dial.scroll > 0 then
-            scene:button("scrollup", width - 2, 3, 3, 1, "^", { background = ui.theme.panel })
-        end
-        if dial.scroll + room < #rows then
-            scene:button("scrolldown", width - 2, bottom - 1, 3, 1, "v",
-                { background = ui.theme.panel })
-        end
-        local action = scene:wait({ tickRate = 2, scroll = true })
+        local action = scene:wait({ tickRate = 1 })
         if musicui.leaving(action) then return action end
         if action == "__terminate" then return "stop" end
-        if action == "__scrollup" then action = "scrollup" end
-        if action == "__scrolldown" then action = "scrolldown" end
         if action == "now" then
             local result = nowPage(app)
             if musicui.leaving(result) then return result end
         end
         local moves = { down10 = -10, down = -1, up = 1, up10 = 10 }
         local dialed = tonumber(action and action:match("^dial:(%d+)$"))
+        local radioId = action and action:match("^radio:(.+)$")
+        local stationId = action and action:match("^station:(.+)$")
         if moves[action] or dialed then
             local value = dialed or frequency + moves[action]
             if value < dial.LOW then value = dial.HIGH end
@@ -916,6 +943,7 @@ local function radioPage(app)
             state.frequency = value
             save()
             control("tune", { frequency = value })
+            asked = 0
         elseif action == "save" and found then
             state.saved_stations = state.saved_stations or {}
             local index = dial.saved(found.station_id)
@@ -924,15 +952,13 @@ local function radioPage(app)
                 state.saved_stations[#state.saved_stations + 1] = found.station_id
             end
             save()
-        elseif action == "scrollup" then
-            dial.scroll = math.max(0, dial.scroll - 3)
-        elseif action == "scrolldown" then
-            dial.scroll = dial.scroll + 3
-        else
-            local radioId = action and action:match("^radio:(.+)$")
-            local stationId = action and action:match("^station:(.+)$")
-            if radioId then control("radio", { radio_id = radioId }) end
-            if stationId then control("station", { station_id = stationId }) end
+            asked = 0
+        elseif radioId then
+            control("radio", { radio_id = radioId })
+            asked = 0
+        elseif stationId then
+            control("station", { station_id = stationId })
+            asked = 0
         end
     end
 end
@@ -940,64 +966,43 @@ end
 -- FoxyOS 18.4: every song has a genre -- one there is, or a new one.
 local function chooseGenre()
     local listed = ask("MUSIC_GENRES", {})
-    local genres, page = listed and listed.genres or {}, 1
+    local genres = listed and listed.genres or {}
     while running do
-        local width, height = target.getSize()
-        header("Its genre")
-        local scene = ui.scene(target)
-        local per = math.max(1, height - 8)
-        local items, actual, pages = util.page(genres, page, per)
-        page = actual
-        for index, genre in ipairs(items) do
-            local y = 4 + index
-            scene:hotspot("genre:" .. genre.name, 1, y, width, 1)
-            ui.text(target, 2, y, ui.truncate(genre.name, width - 14), ui.theme.ink)
-            ui.text(target, width - 10, y, genre.songs .. " songs", ui.theme.muted)
-        end
-        if #genres == 0 then ui.text(target, 2, 5, "No genres yet: make the first", ui.theme.muted) end
-        scene:button("new", 2, height - 1, 14, 1, "New genre", { background = ui.theme.accent,
-            foreground = ui.inkOn(ui.theme.accent) })
-        if pages > 1 then
-            scene:button("more", 18, height - 1, 8, 1, page .. "/" .. pages,
-                { background = ui.theme.panel })
-        end
-        scene:button("cancel", width - 9, height - 1, 9, 1, "Cancel", { background = ui.theme.panel })
-        local action = scene:wait({ scroll = true })
-        if action == "cancel" or action == "__terminate" then return nil end
-        if action == "more" or action == "__scrolldown" then page = page % pages + 1 end
-        if action == "__scrollup" then page = math.max(1, page - 1) end
-        if action == "new" then
-            local typed = ui.input(target, "New genre", { maxLength = 16, minLength = 2,
-                hint = "Lo-fi, Sea Shanty, Redstone Rock..." })
-            if typed and #util.trim(typed) >= 2 then return util.trim(typed) end
-        end
-        local picked = action and action:match("^genre:(.+)$")
-        if picked then return picked end
+        local picked = ui.choose(target, { title = "Its genre", hint = "One there is, or a new one",
+            items = genres, more = { id = "new", label = "New" },
+            empty = { "No genres yet", "Make the first one." }, row = function(genre)
+                return { slim = true, title = genre.name, mark = ui.avatarColor(genre.name),
+                    right = genre.songs .. (genre.songs == 1 and " song" or " songs") }
+            end })
+        if not picked then return nil end
+        if picked ~= "new" then return picked.name end
+        local typed = ui.input(target, "New genre", { maxLength = 16, minLength = 2,
+            mode = "text", placeholder = "Lo-fi, Sea Shanty..." })
+        if typed and #util.trim(typed) >= 2 then return util.trim(typed) end
     end
 end
 
 -- Uploading a song dropped on this screen, or kept on a disk.
 local function uploadBody(name, body)
-    local title = ui.input(target, "Song title", { initial = music.titleFrom(name),
-        maxLength = 28 })
-    if not title or util.trim(title) == "" then return end
-    local artist = ui.input(target, "Artist", { maxLength = 40,
-        hint = "Ana, Kit & Noa: a profile each" })
-    if not artist or util.trim(artist) == "" then return end
+    local values = ui.form(target, { title = "Upload a song", hint = name, submit = "Next",
+        fields = {
+            { id = "title", label = "Title", mode = "text", maxLength = 28,
+                value = music.titleFrom(name) },
+            { id = "artist", label = "Artist, or artists: Ana, Kit & Noa", mode = "text",
+                maxLength = 40 },
+        } })
+    if not values then return end
     local genre = chooseGenre()
     if not genre then return end
-    header("Uploading " .. title)
-    local width = target.getSize()
-    local began, err = ask("MUSIC_UPLOAD_BEGIN", { title = title, artist = artist,
+    local show = working("Uploading", values.title)
+    show(0, 1)
+    local began, err = ask("MUSIC_UPLOAD_BEGIN", { title = values.title, artist = values.artist,
         size = #body, genre = genre }, 8)
     if not began then
         say("error", "Not uploaded", err)
         return
     end
-    local ok, putError = music.upload(began.plan, body, CLOUD, function(done, total)
-        ui.progress(target, 4, 9, width - 6, done, total, ui.theme.accent, ui.theme.panel)
-        ui.center(target, 11, done .. " of " .. total .. " pieces", ui.theme.muted)
-    end)
+    local ok, putError = music.upload(began.plan, body, CLOUD, show)
     if not ok then
         say("error", "Not uploaded", putError)
         return
@@ -1040,36 +1045,41 @@ end
 
 -- FoxyOS 18.4: from Me.
 local function uploadPage(app)
-    local me
+    local me, list = nil, { offset = 0 }
     while running do
         local width = target.getSize()
         me = me or ask("MUSIC_ME", {})
         ui.clear(target)
         local scene = ui.scene(target)
-        app:chrome(scene, "Upload a song", { back = true })
-        ui.wrappedText(target, 2, 5, "Drop a .dfpwm file on this screen to put it in the"
-            .. " Music Library, with your name on it. Songs are DFPWM1a.", width - 2, 3,
-            ui.theme.ink)
+        local top, last = app:chrome(scene, "Upload a song", { back = true })
+        ui.box(target, 2, top, width - 2, 5, ui.theme.panel)
+        ui.center(target, top + 1, "Drop a .dfpwm file here", ui.theme.ink, ui.theme.panel)
+        ui.center(target, top + 2, "or put a disk of them in a drive", ui.theme.muted,
+            ui.theme.panel)
+        ui.center(target, top + 3, "Songs are DFPWM1a, and credited to you", ui.theme.muted,
+            ui.theme.panel)
+        local y = top + 6
+        local function fact(label, value)
+            ui.text(target, 2, y, label, ui.theme.muted)
+            value = ui.truncate(value, width - #label - 4)
+            ui.text(target, width - #value, y, value, ui.theme.ink)
+            y = y + 1
+        end
         if me then
-            local plan = me.music_plus and "FoxyMusic+" or "FoxyCloud+"
-            ui.text(target, 2, 9, ui.truncate(me.uploads_limit and ("Today: " .. me.uploads
-                .. " of " .. me.uploads_limit .. " uploads. FoxyMusic+ has no limit.")
-                or (plan .. ": upload as many as you like"), width - 2), ui.theme.muted)
-            ui.text(target, 2, 10, ui.truncate(me.plays_limit and ("Today: " .. me.plays
-                .. " of " .. me.plays_limit .. " songs played. Radios are free.")
-                or (plan .. ": listen to as much as you like"), width - 2), ui.theme.muted)
+            fact("Uploads today", me.uploads_limit and (me.uploads .. " of " .. me.uploads_limit)
+                or "No limit")
+            fact("Songs played today", me.plays_limit and (me.plays .. " of " .. me.plays_limit)
+                or "No limit")
         end
         if next(state.offline) then
-            ui.text(target, 2, 11, ui.truncate("Offline Listening: " .. #kept.list()
-                .. " songs, " .. util.sizeText(kept.bytes()) .. " on this computer", width - 2),
-                ui.theme.muted)
+            fact("Kept on this computer", #kept.list() .. " songs, "
+                .. util.sizeText(kept.bytes()))
         end
-        local songs = diskSongs()
+        local songs, rows = diskSongs(), {}
         for index, path in ipairs(songs) do
-            if 12 + index > ui.contentBottom(target) - 2 then break end
-            scene:button("disk:" .. index, 2, 12 + index, width - 2, 1, path,
-                { background = ui.theme.panel })
+            rows[index] = { id = "disk:" .. index, title = path:gsub("^/", ""), right = "\24" }
         end
+        scene:rows(rows, { top = y + 1, bottom = last, state = list, slim = true })
         local action = scene:wait({ files = true, tickRate = 5 })
         if action == "back" or musicui.leaving(action) then return action end
         if action == "__terminate" then return "stop" end
@@ -1108,9 +1118,9 @@ end
 local function screenLoop()
     while running and not musicui do
         header("Finishing the update")
-        ui.wrappedText(target, 2, 5, "Part of FoxyOS " .. tostring(config.version)
-            .. " is not on this Music Player yet. It is being fetched, and the player"
-            .. " restarts when it is here.", select(1, target.getSize()) - 2, 4, ui.theme.muted)
+        ui.empty(target, 5, select(2, target.getSize()) - 1, "Nearly there", "Part of FoxyOS "
+            .. tostring(config.version) .. " is not on this Music Player yet. It is being"
+            .. " fetched, and the player restarts when it is here.")
         sleep(5)
     end
     if not running then return end
@@ -1130,15 +1140,25 @@ local function screenLoop()
             return { title = now.title, artist = now.artist, paused = player.paused }
         end,
         play = function(trackId, queue, playlistId)
+            -- With the Music Server off, what plays is what is kept here.
+            if shared.server_down then
+                if kept.allowed() then
+                    kept.play(trackId, queue)
+                    return true
+                end
+                say("error", "Not confirmed", "FoxyMusic+ has to be confirmed by the Music"
+                    .. " Server at least every " .. OFFLINE_DAYS .. " days")
+                return false
+            end
             return control("play", { track_id = trackId, queue = queue,
                 playlist_id = playlistId }) ~= nil
         end,
-        -- + queues a song; v keeps one here (FoxyMusic+), * is one kept.
+        -- + queues a song; an arrow keeps one here (FoxyMusic+), a dot is one kept.
         marks = function(track)
-            local list = { { key = "add", label = "+" } }
+            local list = shared.server_down and {} or { { key = "add", label = "+" } }
             local canKeep = not shared.server_down and shared.player and shared.player.offline
             if canKeep or kept.get(track.track_id) then
-                list[#list + 1] = { key = "keep", label = kept.get(track.track_id) and "*" or "v" }
+                list[#list + 1] = { key = "keep", label = kept.get(track.track_id) and "\7" or "\25" }
             end
             return list
         end,
@@ -1151,11 +1171,11 @@ local function screenLoop()
                 if ui.confirm(target, "Remove download", track.title .. " stays in the library.",
                     "Remove", "Keep") then kept.remove(track.track_id) end
             else
-                download(track.track_id)
+                download(track)
             end
         end,
         meButtons = {
-            { id = "downloads", label = "Every song, and downloads", run = libraryPage },
+            { id = "downloads", label = "Every song", run = libraryPage },
             { id = "upload", label = "Upload a song", run = uploadPage },
             { id = "signout", label = "Sign out", run = function() return signOut() end },
         },

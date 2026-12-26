@@ -367,6 +367,10 @@ function p.program(file, options)
     options = options or {}
     local id, name = options.id or 60, file:gsub("%.lua$", "")
     local root = "/" .. name
+    local looping = 0
+    package.loaded["cc.audio.dfpwm"] = { make_decoder = function()
+        return function() return {} end
+    end }
     RUNNING = id
     shell = { getRunningProgram = function() return root .. "/" .. file end,
         run = function() end }
@@ -378,7 +382,9 @@ function p.program(file, options)
         while true do
             for _, loop in ipairs(waiting) do
                 if coroutine.status(loop) == "suspended" then
+                    looping = looping + 1
                     local ok, why = coroutine.resume(loop, table.unpack(event, 1, event.n))
+                    looping = looping - 1
                     if not ok then error(debug.traceback(loop, tostring(why)), 0) end
                     if coroutine.status(loop) == "dead" then return end
                 end
@@ -429,9 +435,10 @@ function p.program(file, options)
     for path, value in pairs(options.files or {}) do util.saveTable(root .. "/" .. path, value) end
     os.getComputerID = function() return id end
     current = display
-    -- Animations pass at once; a loop that sleeps between rounds waits its turn.
+    -- Animations pass at once; a loop that sleeps between rounds waits its turn,
+    -- and so does everything in a program made of loops.
     sleep = function(seconds)
-        if (tonumber(seconds) or 0) < 5 then return end
+        if (tonumber(seconds) or 0) < 5 and looping == 0 then return end
         local timer = os.startTimer(seconds)
         repeat local event, which = os.pullEvent("timer") until which == timer
     end

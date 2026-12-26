@@ -1415,9 +1415,43 @@ ui.COVER_NONE = (function()
     return table.concat(rows, "/")
 end)()
 
-function ui.cover(target, x, y, cover)
-    ui.icon(target, x, y, util.validCover(cover) and cover or ui.COVER_NONE,
-        ui.COVER_WIDTH, ui.COVER_HEIGHT)
+-- `scale` 2 is twice as wide and as tall, and so on: 6x4 cells times that.
+function ui.cover(target, x, y, cover, scale)
+    cover = util.validCover(cover) and cover or ui.COVER_NONE
+    if (scale or 1) <= 1 then
+        return ui.icon(target, x, y, cover, ui.COVER_WIDTH, ui.COVER_HEIGHT)
+    end
+    target = surface(target)
+    local rows = ui.iconRows(cover)
+    local sw, sh = target.getSize()
+    for cellY = 0, ui.COVER_HEIGHT * scale - 1 do
+        for cellX = 0, ui.COVER_WIDTH * scale - 1 do
+            local seen = {}
+            for dy = 0, 2 do
+                for dx = 0, 1 do
+                    local px = math.floor((cellX * 2 + dx) / scale) + 1
+                    local py = math.floor((cellY * 3 + dy) / scale) + 1
+                    seen[#seen + 1] = ui.hexColor((rows[py] or ""):sub(px, px))
+                        or colors.black
+                end
+            end
+            -- Two colours at most: a pixel this big never shares a cell with
+            -- more than one other.
+            local back, fore, code = seen[6], nil, 128
+            for index = 1, 5 do
+                if seen[index] ~= back then
+                    fore, code = seen[index], code + BLOCK_BITS[index]
+                end
+            end
+            local column, row = x + cellX, y + cellY
+            if column >= 1 and row >= 1 and column <= sw and row <= sh then
+                target.setCursorPos(column, row)
+                target.setTextColor(fore or back)
+                target.setBackgroundColor(back)
+                target.write(string.char(code))
+            end
+        end
+    end
 end
 
 -- The colour around an icon on a wider tile: the one down its sides.

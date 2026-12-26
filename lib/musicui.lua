@@ -324,7 +324,8 @@ end
 -- that returns "back"), build(app) -> blocks, err; more(app) -> more blocks,
 -- for a page that goes on as it is scrolled; tick (seconds) to refresh; field,
 -- a box to search in, kept above the blocks, which are built again for what is
--- typed.
+-- typed; over(), asked as time goes by, returns where to go when the page is
+-- no longer the one to show.
 function App:feed(spec)
     local ui, target = self.ui, self.target
     local offset, blocks, err, asked = 0, nil, nil, nil
@@ -384,6 +385,8 @@ function App:feed(spec)
                 if leaving(result) then return result end
             elseif action == "__tick" then
                 if self.env.refresh then self.env.refresh() end
+                local over = spec.over and spec.over()
+                if over then return over end
                 if spec.live then blocks = nil end
             elseif self.handlers[action] then
                 local result = self.handlers[action]()
