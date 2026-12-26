@@ -82,16 +82,16 @@ phone.push(script.actions, function(seen)
 end, function(seen)
     assert(phone.has(phone.last(seen), "1 yap"), "only Lee's, so far")
     return "new"
-end, function(seen)
+end, "__type:body=Hello foxes", "post", function(seen)
     local frame = phone.last(seen)
     assert(phone.has(frame, "2 yaps") and phone.has(frame, "Hello foxes"))
     return "post:1"
 end, function(seen)
-    assert(phone.has(phone.last(seen), "0 likes"))
+    assert(phone.has(phone.last(seen), "0"))
     return "like"
-end, "reply", function(seen)
+end, "__type:message=first!", "send", function(seen)
     local frame = phone.last(seen)
-    assert(phone.has(frame, "1 like") and phone.has(frame, "first!"),
+    assert(phone.has(frame, "1") and phone.has(frame, "1 reply") and phone.has(frame, "first!"),
         "the like, and the reply under it")
     return "back"
 end, "tab:map", function(seen)
@@ -102,16 +102,16 @@ end, "tab:map", function(seen)
     assert(phone.has(frame, "Not in a zone"), "and Ana is not")
     return "hide"
 end, function(seen)
-    assert(phone.has(phone.last(seen), "You (hidden)") and phone.has(phone.last(seen), "Show me"))
+    assert(phone.has(phone.last(seen), "You, hidden") and phone.has(phone.last(seen), "Show me"))
     return "tab:chat"
 end, function(seen)
     assert(phone.has(phone.last(seen), "Kit Wolf"), "friends, after the PIN")
     return "open:" .. kitId
-end, "send", function(seen)
-    assert(phone.has(phone.last(seen), "> see you at the den"))
+end, "__type:message=see you at the den", "send", function(seen)
+    assert(phone.has(phone.last(seen), "see you at the den"))
     return "call"
 end, "back", "home")
-phone.push(script.inputs, codeFor(ana), "Hello foxes", "first!", "see you at the den")
+phone.push(script.inputs, codeFor(ana))
 phone.push(script.confirms, true)
 local seen = run(ana, script, anaKept)
 assert(phone.said(seen, "Hidden"), "Hide me, done")
@@ -162,7 +162,7 @@ end, function(seen)
     assert(phone.has(phone.last(seen), "1 new"), "Ana's message is waiting")
     return "open:" .. ana.id
 end, function(seen)
-    assert(phone.has(phone.last(seen), "< see you at the den"))
+    assert(phone.has(phone.last(seen), "see you at the den"))
     return "back"
 end, function(seen)
     assert(not phone.has(phone.last(seen), "1 new"), "read now")

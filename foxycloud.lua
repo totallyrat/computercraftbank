@@ -655,8 +655,9 @@ return function(api)
                 util.formatClock())
             ui.portrait(target, 2, 5, account.name or "?")
             ui.wrappedText(target, 11, 5, account.name or "-", width - 11, 2, ui.theme.ink)
-            ui.text(target, 11, 7, state.plan and state.plan.tier_name or "Free", plus() and GOLD
-                or SKY)
+            -- "FoxyCloud+" is over it already, and the two do not fit here.
+            ui.text(target, 11, 7, state.plan and (tostring(state.plan.tier_name):gsub(
+                "^FoxyCloud%+ ", "")) or "Free", plus() and GOLD or SKY)
             ui.text(target, 11, 8, tostring(account.account_id or "-"), ui.theme.muted)
             local scene = ui.scene(target)
             scene:row("name", 2, 10, width - 2, { title = "Change your name", right = "\16",

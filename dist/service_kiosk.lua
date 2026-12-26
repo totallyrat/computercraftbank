@@ -15,7 +15,7 @@ package.path = package.path .. ";" .. fs.combine(ROOT, "?.lua")
 
 -- Stamped by tools/build_release_manifest.js. A program running beside a
 -- config.lua from a different release means a partial install.
-local PROGRAM_VERSION = "18.4.1"
+local PROGRAM_VERSION = "19.0.0"
 local config = require("config")
 local util = require("lib.util")
 local net = require("lib.net")
@@ -49,7 +49,7 @@ local function tellMonitor()
         local width, height = monitor.getSize()
         ui.clear(monitor, colors.black)
         ui.fill(monitor, 1, 1, width, math.min(2, height), colors.cyan)
-        ui.center(monitor, 1, "MOVED", colors.black, colors.cyan)
+        ui.center(monitor, 1, "Moved", colors.black, colors.cyan)
         for index, line in ipairs(ui.wrap("This till runs in the Pocket now",
             math.max(1, width - 2))) do
             if 3 + index <= height then
@@ -73,25 +73,16 @@ local function withdraw(balance)
     local created, err = client:request("CREATE_WITHDRAWAL_CODE", asKiosk({
         amount = balance, description = "Service Kiosk closing" }))
     if not created then
-        ui.message(target, "error", "NO CODE", err, 1.6)
+        ui.message(target, "error", "No code", err, 1.6)
         return false
     end
     local deadline = util.nowMs() + (tonumber(config.payment_code_ttl_ms) or 300000)
     while true do
-        local width, height = target.getSize()
         local seconds = math.max(0, math.floor((deadline - util.nowMs()) / 1000))
-        ui.clear(target)
-        ui.header(target, "WITHDRAW " .. money(created.amount), "Type it into Foxy",
-            util.formatClock())
-        ui.fill(target, 3, 6, width - 4, 5, colors.white)
-        ui.center(target, 7, "FOXY > CODE", colors.gray, colors.white)
-        ui.center(target, 9, created.code:sub(1, 3) .. " " .. created.code:sub(4, 6),
-            colors.black, colors.white)
-        ui.center(target, 12, string.format("%d:%02d left", math.floor(seconds / 60),
-            seconds % 60), ui.theme.muted)
-        local scene = ui.scene(target)
-        scene:button("cancel", 2, height - 1, width - 2, 1, "CANCEL",
-            { background = ui.theme.danger })
+        local scene = ui.callout(target, { color = ui.theme.accent, big = created.code:sub(1, 3)
+            .. " " .. created.code:sub(4, 6), kicker = "Withdraw " .. money(created.amount),
+            title = "Type it into Foxy, under Code", body = string.format("%d:%02d left",
+                math.floor(seconds / 60), seconds % 60), no = { "cancel", "Cancel" } })
         local action = scene:wait({ tickRate = 0.8 })
         if action == "cancel" or action == "__terminate" then
             client:request("CANCEL_CODE", asKiosk({ code = created.code }))
@@ -99,13 +90,13 @@ local function withdraw(balance)
         end
         local status = client:request("CODE_STATUS", asKiosk({ code = created.code }))
         if status and status.status == "paid" then
-            ui.message(target, "success", "PAID OUT", money(created.amount)
+            ui.message(target, "success", "Paid out", money(created.amount)
                 .. " to " .. tostring(status.payer or "your account"), 1.6)
             return true
         end
         if seconds <= 0 or (status and (status.status == "expired"
             or status.status == "cancelled")) then
-            ui.message(target, "warning", "CODE EXPIRED", "Nothing was paid out", 1.4)
+            ui.message(target, "warning", "Code expired", "Nothing was paid out", 1.4)
             return false
         end
     end
@@ -115,9 +106,9 @@ end
 -- the apps folder beside this program, which a Pocket keeps the apps it
 -- installs in; they move to /apps, where the Pocket's Dev Mode looks.
 local function becomePocket()
-    if not ui.confirm(target, "DOWNLOAD POCKET", "This computer becomes a"
+    if not ui.confirm(target, "Download Pocket", "This computer becomes a"
         .. " Pocket. Sign in as the owner, open Company, then Sell.",
-        "DOWNLOAD", "BACK") then return false end
+        "Download", "Back") then return false end
     local devDir = fs.combine(ROOT, "apps")
     if fs.exists(devDir) and fs.isDir(devDir) then
         if not fs.exists("/apps") then fs.makeDir("/apps") end
@@ -131,7 +122,7 @@ local function becomePocket()
     end
     local installer = fs.combine(ROOT, "installer.lua")
     if not fs.exists(installer) then
-        ui.message(target, "error", "NO INSTALLER", "Run Easy Deployment and"
+        ui.message(target, "error", "No installer", "Run Easy Deployment and"
             .. " pick Pocket", 2.4)
         return false
     end
@@ -145,7 +136,7 @@ if rawget(_G, "PUMPE_SERVICE_TEST_MODE") == true then
         stranded_balance = strandedBalance }
 end
 
-ui.boot(target, "SERVICE KIOSK", (ui.osLabel and ui.osLabel(config) or "FoxyOS"))
+ui.boot(target, "Service Kiosk", (ui.osLabel and ui.osLabel(config) or "FoxyOS"))
 -- Keeps updating, so whatever comes next still reaches a kiosk that has
 -- not been turned into a Pocket yet.
 net.autoUpdate(config, "service", ROOT, client,
@@ -155,24 +146,11 @@ client:discover()
 local held = strandedBalance()
 
 while true do
-    local width, height = target.getSize()
-    ui.clear(target)
-    ui.header(target, "SERVICE KIOSK", ui.osLabel and ui.osLabel(config) or "FoxyOS",
-        util.formatClock())
-    ui.wrappedText(target, 3, 5, MERGED, width - 4, 3, ui.theme.ink)
-    ui.wrappedText(target, 3, 8, "Sell from Company, then Sell, on any Pocket. A"
-        .. " computer like this one runs the Pocket too, and keeps its customer"
-        .. " screen.", width - 4, 4, ui.theme.muted)
-    local scene = ui.scene(target)
-    local buttonY = height - 4
-    if held > 0 then
-        scene:button("withdraw", 2, buttonY - 2, width - 2, 1, "WITHDRAW "
-            .. money(held) .. " FIRST", { background = ui.theme.warning,
-                foreground = colors.black })
-    end
-    scene:button("pocket", 2, buttonY, width - 2, 3, "DOWNLOAD POCKET",
-        { background = ui.theme.success, foreground = colors.black, shadow = true })
-    scene:button("exit", 1, height, 9, 1, "CLOSE", { background = ui.theme.panel })
+    local scene = ui.callout(target, { color = ui.theme.accent, big = "Moved",
+        kicker = "Service Kiosk", title = MERGED, body = "This computer can be a Pocket too, and"
+            .. " keeps its customer screen.",
+        yes = held > 0 and { "withdraw", "Withdraw " .. money(held) .. " first", ui.theme.warning }
+            or { "pocket", "Download Pocket", ui.theme.success }, no = { "exit", "Close" } })
     local action = scene:wait({ tickRate = 30 })
     if action == "exit" or action == "__terminate" then break end
     if action == "__tick" then

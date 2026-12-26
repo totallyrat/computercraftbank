@@ -53,12 +53,12 @@ phone.push(script.actions, function(seen)
     assert(phone.has(frame, "0 B of 100 KB"), "the room, before anything is in it")
     return "add"
 end, "note",
-    "add", "add", "save",                          -- two lines, saved
+    "__type:text=milk\neggs", "save",               -- two lines, saved
     function(seen)
         assert(phone.has(phone.last(seen), "Shopping.txt"), "the note is listed")
         return "file:1"
     end,
-    "open", "line:1", "save",                      -- milk becomes oat milk
+    "open", "__type:text=oat milk\neggs", "save",                      -- milk becomes oat milk
     "share", "keep", "back",
     "tab:plus",
     function(seen)
@@ -91,11 +91,11 @@ end, "note",
     end,
     function(seen)
         local frame = phone.last(seen)
-        assert(phone.has(frame, "Ana Fox") and phone.has(frame, "FoxyCloud+ Tier 2"),
+        assert(phone.has(frame, "Ana Fox") and phone.has(frame, "FoxyCloud+") and phone.has(frame, "Tier 2"),
             "the account, on its new plan")
         return "home"
     end)
-phone.push(script.inputs, "Shopping", "milk", "eggs", "oat milk")
+phone.push(script.inputs, "Shopping")
 phone.push(script.confirms, true)                  -- share it
 phone.push(script.confirms, true, true)            -- join FoxyCloud+, then upgrade
 phone.push(script.pins, "1234", "1234")

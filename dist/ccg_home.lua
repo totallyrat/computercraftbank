@@ -12,7 +12,7 @@ package.path = package.path .. ";" .. fs.combine(ROOT, "?.lua")
 
 -- Stamped by tools/build_release_manifest.js. A program running beside a
 -- config.lua from a different release means a partial install.
-local PROGRAM_VERSION = "18.4.1"
+local PROGRAM_VERSION = "19.0.0"
 local config = require("config")
 local util = require("lib.util")
 local net = require("lib.net")
@@ -30,7 +30,7 @@ local DIRECTIONS = { up = { 0, -1 }, down = { 0, 1 }, left = { -1, 0 },
 
 local function sameCell(a, b) return a.x == b.x and a.y == b.y end
 
-local snake = { id = "snake", label = "SNAKE", color = colors.lime,
+local snake = { id = "snake", label = "Snake", color = colors.lime,
     hint = "Eat, grow, and never bite yourself" }
 function snake.new(width, height, random)
     local cx, cy = math.floor(width / 2), math.floor(height / 2)
@@ -86,7 +86,8 @@ function snake.tick(game)
 end
 function snake.speed(game) return math.max(0.1, 0.3 - game.score * 0.008) end
 function snake.draw(game, surface, left, top)
-    ui.fill(surface, left, top, game.width, game.height, colors.black)
+    -- The board in its own shade: its edges are the walls.
+    ui.fill(surface, left, top, game.width, game.height, colors.gray)
     if game.food then
         ui.fill(surface, left + game.food.x - 1, top + game.food.y - 1, 1, 1, colors.red)
     end
@@ -96,7 +97,7 @@ function snake.draw(game, surface, left, top)
     end
 end
 
-local meteors = { id = "meteors", label = "METEORS", color = colors.orange,
+local meteors = { id = "meteors", label = "Meteors", color = colors.orange,
     hint = "Dodge what falls. Left and right" }
 function meteors.new(width, height, random)
     return { width = width, height = height, random = random, score = 0,
@@ -142,7 +143,8 @@ function meteors.tick(game)
 end
 function meteors.speed(game) return math.max(0.08, 0.22 - game.score * 0.002) end
 function meteors.draw(game, surface, left, top)
-    ui.fill(surface, left, top, game.width, game.height, colors.black)
+    -- The board in its own shade: its edges are the walls.
+    ui.fill(surface, left, top, game.width, game.height, colors.gray)
     for _, rock in ipairs(game.rocks) do
         ui.fill(surface, left + rock.x - 1, top + rock.y - 1, 1, 1, colors.orange)
     end
@@ -150,7 +152,7 @@ function meteors.draw(game, surface, left, top)
 end
 
 -- Simon: four pads, a longer tune every round, played back from memory.
-local simon = { id = "simon", label = "SIMON", color = colors.purple,
+local simon = { id = "simon", label = "Simon", color = colors.purple,
     hint = "Watch the pads, then play them back",
     PADS = { "up", "right", "down", "left" },
     BRIGHT = { up = colors.lime, right = colors.red, down = colors.yellow,
@@ -212,12 +214,13 @@ function simon.draw(game, surface, left, top)
     }
     for _, pad in ipairs(simon.PADS) do
         local place = places[pad]
-        ui.fill(surface, place[1], place[2], padWidth, padHeight,
+        ui.box(surface, place[1], place[2], padWidth, padHeight,
             game.lit == pad and simon.BRIGHT[pad] or simon.DIM[pad])
     end
-    ui.text(surface, middleX, middleY + math.floor(padHeight / 2),
-        ui.truncate(game.phase == "play" and "PLAY" or "WATCH", padWidth),
-        colors.white, colors.black)
+    local words = ui.truncate(game.phase == "play" and "Play" or "Watch", padWidth)
+    ui.text(surface, middleX + math.floor((padWidth - #words) / 2),
+        middleY + math.floor((padHeight - 1) / 2), words,
+        game.phase == "play" and colors.white or colors.lightGray, colors.black)
 end
 
 -- 2048: slide the tiles, equal ones join.
@@ -311,18 +314,23 @@ end
 function tiles.draw(game, surface, left, top)
     ui.fill(surface, left, top, game.width, game.height, colors.black)
     local cellWidth = math.max(1, math.floor((game.width - 3) / 4))
-    local cellHeight = math.max(1, math.floor((game.height - 3) / 4))
+    local gap = game.height >= 7 and 1 or 0
+    local cellHeight = math.max(1, math.floor((game.height - 3 * gap) / 4))
     for row = 1, 4 do
         for column = 1, 4 do
             local value = game.grid[row][column]
             local x = left + (column - 1) * (cellWidth + 1)
-            local y = top + (row - 1) * (cellHeight + 1)
+            local y = top + (row - 1) * (cellHeight + gap)
             local tint = value == 0 and colors.gray or (tiles.COLORS[value] or colors.purple)
-            ui.fill(surface, x, y, cellWidth, cellHeight, tint)
-            if value > 0 then
-                local text = ui.truncate(tostring(value), cellWidth)
+            local text = ui.truncate(tostring(value), cellWidth)
+            if cellHeight > 1 then ui.box(surface, x, y, cellWidth, cellHeight, tint)
+            else ui.fill(surface, x, y, cellWidth, cellHeight, tint) end
+            if value > 0 and cellHeight >= 3 and ui.bigWidth(text) <= cellWidth - 2 then
+                ui.big(surface, x + math.floor((cellWidth - ui.bigWidth(text)) / 2),
+                    y + math.floor((cellHeight - 1) / 2), text, ui.inkOn(tint))
+            elseif value > 0 then
                 ui.text(surface, x + math.floor((cellWidth - #text) / 2),
-                    y + math.floor((cellHeight - 1) / 2), text, colors.black, tint)
+                    y + math.floor((cellHeight - 1) / 2), text, ui.inkOn(tint), tint)
             end
         end
     end
@@ -344,7 +352,6 @@ local device = util.loadTable(devicePath, {
 device.home_best = type(device.home_best) == "table" and device.home_best or {}
 local running = true
 
-ui.usePhoneStyle(false)
 -- 12.0: the owner's main colour, orange unless they chose one.
 if type(ui.useMainColor) == "function" then ui.useMainColor(ROOT) end
 
@@ -385,43 +392,11 @@ local function saveDevice()
     util.saveTable(devicePath, device)
 end
 
-local function fitText(value, width)
-    return ui.truncate(tostring(value or ""), math.max(1, width))
-end
-
--- Every screen draws inside the same three-row header, content band, and
--- two-row footer, so the console looks identical on a 1x1 monitor and a wall.
-local function frame()
-    local width, height = target.getSize()
-    return width, height, 4, math.max(5, height - 3), height - 1
-end
-
-local function arcadeHeader(title, subtitle, accent)
-    local width = target.getSize()
-    ui.fill(target, 1, 1, width, 3, colors.black)
-    ui.text(target, 2, 1, "CCG // " .. fitText(title, width - 9),
-        colors.white, colors.black)
-    ui.text(target, 2, 2, fitText(subtitle or "COMPUTERCRAFTGAMING", width - 3),
-        colors.lightGray, colors.black)
-    ui.fill(target, 1, 3, width, 1, accent or colors.magenta, "=")
-end
-
-local function drawLogo(frameIndex)
-    local width, height = target.getSize()
-    ui.clear(target, colors.black)
-    local accent = frameIndex % 2 == 0 and colors.magenta or colors.cyan
-    ui.fill(target, 2, 2, width - 2, 1, accent, "=")
-    local middle = math.max(5, math.floor(height / 2) - 2)
-    ui.center(target, middle, "C C G", colors.white, colors.black)
-    ui.center(target, middle + 2, "COMPUTERCRAFTGAMING", accent, colors.black)
-    ui.center(target, middle + 4, "HOME", colors.lightGray, colors.black)
-    ui.fill(target, 2, height - 1, width - 2, 1, accent, "=")
-end
-
 local function bootAnimation()
-    for frameIndex = 1, 8 do
-        drawLogo(frameIndex)
-        sleep(0.07)
+    for frame = 1, 6 do
+        ui.callout(target, { big = "CCG", title = "CCG Home", body = "Four free games",
+            frame = frame })
+        sleep(0.1)
     end
 end
 
@@ -439,18 +414,16 @@ end
 -- Asked once: on the first start, and on the first start after this update
 -- for a console that was already running. Cancelling asks again next time.
 local function setHomePin()
-    ui.message(target, "info", "SET A HOME PIN",
-        "Home Mode is yours: this PIN opens it", 1.4)
-    local pin = ui.pin(target, "NEW HOME PIN", true)
+    local pin = ui.pin(target, "Choose a PIN for it", true)
     if not pin then return false end
-    local again = ui.pin(target, "SAME PIN AGAIN", true)
+    local again = ui.pin(target, "The same PIN again", true)
     if again ~= pin then
-        ui.message(target, "error", "PINS DID NOT MATCH", "Nothing was set", 1.2)
+        ui.message(target, "error", "Not the same PIN", "Nothing was set", 1.2)
         return false
     end
     device.home_pin = pinHash(pin)
     saveDevice()
-    ui.message(target, "success", "HOME PIN SET", "Press HOME MODE to play", 1.2)
+    ui.message(target, "success", "PIN set", "It opens Home Mode", 1.2)
     return true
 end
 
@@ -460,10 +433,10 @@ local function homeCode()
     return code
 end
 
--- The board a game gets: the screen under the header, over the footer.
+-- The board a game gets: everything under the header.
 local function homeBoard()
     local width, height = target.getSize()
-    return 2, 5, math.max(4, width - 2), math.max(4, height - 7)
+    return 2, 4, math.max(4, width - 2), math.max(4, height - (height >= 16 and 4 or 3))
 end
 
 local function homeRefuse(code, message)
@@ -570,7 +543,7 @@ end
 -- A fetched game, dressed as one of the four.
 local function shelfGame(entry, index)
     local engine, why = loadGame(entry.app_id)
-    local game = { id = entry.app_id, label = string.upper(tostring(entry.name or entry.app_id)),
+    local game = { id = entry.app_id, label = tostring(entry.name or entry.app_id),
         hint = entry.description or "", color = SHELF_COLORS[(index - 1) % #SHELF_COLORS + 1],
         fetched = true }
     local function call(name, ...)
@@ -722,7 +695,7 @@ local function homeState(home)
             best = device.home_best[entry.id] or 0 }
     end
     for _, entry in ipairs(gameShelf.list) do
-        list[#list + 1] = { id = entry.app_id, label = string.upper(tostring(entry.name)),
+        list[#list + 1] = { id = entry.app_id, label = tostring(entry.name),
             hint = entry.description, best = device.home_best[entry.app_id] or 0,
             fetched = true }
     end
@@ -831,25 +804,31 @@ local function homeHandle(home, action, payload, sender)
     return homeState(home)
 end
 
+-- Draws whatever is on, and returns its scene: what a tap can press.
 local function homeDraw(home)
     local width, height = target.getSize()
-    ui.clear(target, colors.black)
-    local accent = ui.theme.accent
+    ui.clear(target)
+    local scene = ui.scene(target)
     if home.screen == "pair" then
-        arcadeHeader("HOME MODE", "PAIR A POCKET", accent)
-        local top = 5
-        ui.center(target, top, "OPEN CCG ON YOUR POCKET", colors.white, colors.black)
-        ui.center(target, top + 1, "HOME > TYPE THIS CODE", colors.lightGray, colors.black)
-        if not ui.wordmark(target, top + 3, home.code, nil, accent) then
-            ui.center(target, top + 4, home.code, accent, colors.black)
+        ui.header(target, "CCG Home", "Pair a Pocket", util.formatClock())
+        local half = math.floor((width - 3) / 2)
+        scene:button("settings", 2, height - 2, half, 2, half >= 8 and "Settings" or "Set")
+        scene:button("exit", 3 + half, height - 2, width - 3 - half, 2, half >= 8 and "Close" or "Off")
+        local tall = height >= 20 and 2 or 1
+        local y = math.max(5, math.floor((height - 4 - (tall == 2 and 9 or 7)) / 2) + 3)
+        y = ui.centerBig(target, y, home.code:sub(1, 3) .. " " .. home.code:sub(4),
+            ui.theme.accent, nil, tall) + tall
+        for index, line in ipairs(ui.wrap("Open CCG on your Pocket, then Home, and type this"
+            .. " code", math.min(width - 2, 34))) do
+            if y + index - 1 < height - 2 then
+                ui.center(target, y + index - 1, line, ui.theme.muted)
+            end
         end
-        ui.center(target, math.min(height - 3, top + 10), "FREE // NO BETS // ONE PLAYER",
-            colors.lightGray, colors.black)
     elseif home.screen == "menu" then
-        arcadeHeader("HOME MODE", ui.truncate(tostring(home.player), width - 4)
-            .. " IS PLAYING", accent)
-        ui.center(target, 5, ui.truncate(home.busy or "PICK A GAME ON YOUR POCKET",
-            width), home.busy and colors.yellow or colors.white, colors.black)
+        ui.header(target, "CCG Home", tostring(home.player) .. " is playing", util.formatClock())
+        scene:button("back", 1, height, 8, 1, "< Back", { background = ui.theme.background })
+        ui.text(target, 2, 5, ui.truncate(home.busy or "Pick a game on your Pocket", width - 2),
+            home.busy and ui.theme.warning or ui.theme.accent)
         -- The four, then what was fetched, as many as fit.
         local games = {}
         for _, game in ipairs(HOME_GAMES) do games[#games + 1] = game end
@@ -857,54 +836,74 @@ local function homeDraw(home)
             local game = homeGame(entry.app_id)
             if game then games[#games + 1] = game end
         end
-        local room = math.max(1, math.floor((height - 9) / 2) + 1)
+        local pitch = height - 6 >= #games * 2 and 2 or 1
+        local room = math.max(1, math.floor((height - 6) / pitch))
         for index, game in ipairs(games) do
-            local y = 5 + index * 2
+            local y = 7 + (index - 1) * pitch
             if index == room and #games > room then
-                ui.text(target, 3, y, "+" .. (#games - room + 1) .. " MORE",
-                    colors.lightGray, colors.black)
+                ui.text(target, 4, y, (#games - room + 1) .. " more", ui.theme.muted)
                 break
             end
-            ui.fill(target, 2, y, width - 2, 1, game.color)
-            ui.text(target, 3, y, ui.truncate(game.label .. "  BEST "
-                .. (device.home_best[game.id] or 0), width - 4),
-                ui.inkOn(game.color), game.color)
+            ui.fill(target, 2, y, 1, 1, game.color)
+            local best = tostring(device.home_best[game.id] or 0)
+            if width >= 24 then best = "Best " .. best end
+            ui.text(target, 4, y, ui.truncate(game.label, width - 5 - #best), ui.theme.ink)
+            ui.text(target, width - #best, y, best, ui.theme.muted)
         end
     else
         local game = homeGame(home.game)
         local score = tonumber(home.play.score) or 0
-        arcadeHeader(game.label, "SCORE " .. score .. "  BEST "
-            .. math.max(score, device.home_best[game.id] or 0), game.color)
-        local left, top = homeBoard()
+        ui.header(target, game.label, "Score " .. score .. (width >= 24 and (", best "
+            .. math.max(score, device.home_best[game.id] or 0)) or ""), util.formatClock())
+        scene:button("back", 1, height, 8, 1, "< Back", { background = ui.theme.background })
+        local left, top, wide, high = homeBoard()
         game.draw(home.play, target, left, top)
         if home.screen == "over" then
-            local middle = math.floor(height / 2)
-            ui.fill(target, 2, middle - 1, width - 2, 3, colors.gray)
-            ui.center(target, middle - 1, home.record and "NEW BEST!" or "GAME OVER",
-                home.record and colors.yellow or colors.white, colors.gray)
-            ui.center(target, middle, ui.truncate(tostring(home.play.status or ""),
-                width - 4), colors.lightGray, colors.gray)
-            ui.center(target, middle + 1, "A TO PLAY AGAIN", colors.white, colors.gray)
+            local w, h = math.min(wide, 32), math.min(high, 6)
+            local x, y = math.floor((width - w) / 2) + 1, top + math.floor((high - h) / 2)
+            local color = home.record and ui.theme.success or ui.theme.accent
+            local ink = ui.inkOn(color)
+            ui.box(target, x, y, w, h, color)
+            local words = { home.record and "New best, " .. score or "Game over",
+                tostring(home.play.status or ""), w >= 24 and "Press A to play again" or "A: again" }
+            if h >= 6 and ui.bigWidth(tostring(score)) <= w - 2 then
+                ui.big(target, x + math.floor((w - ui.bigWidth(tostring(score))) / 2), y + 1,
+                    tostring(score), ink)
+                words = { (home.record and "New best. " or "") .. words[2], words[3] }
+                y = y + 3
+            elseif h >= 5 then y = y + 1 end
+            for index, line in ipairs(words) do
+                line = ui.truncate(line, w - 2)
+                ui.text(target, x + math.floor((w - #line) / 2), y + index - 1, line, ink, color)
+            end
         end
     end
-    ui.fill(target, 1, height, width, 1, colors.black)
-    ui.text(target, width - 6, height, "EXIT", colors.white, colors.red)
-    if home.screen == "pair" then
-        ui.text(target, 2, height, "COLOR", ui.inkOn(accent), accent)
-        ui.text(target, 8, height, "PIN", colors.white, colors.gray)
-        -- FoxyOS 15.1: Beta Updates, the owner's like the rest of this row.
-        local betaOn = util.betaJoined(ROOT)
-        ui.text(target, 12, height, "BETA", betaOn and colors.black or colors.white,
-            betaOn and colors.lime or colors.gray)
+    return scene
+end
+
+-- The owner's settings, behind the owner's PIN.
+local function homeSettings()
+    while true do
+        local picked = ui.choose(target, { title = "Settings", hint = "CCG Home v"
+            .. config.version, items = {
+                { id = "pin", title = "Change the PIN", right = "\16" },
+                { id = "color", title = "Main colour", right = "\16" },
+                -- FoxyOS 15.1.
+                { id = "beta", title = "Beta Updates", right = util.betaJoined(ROOT) and "On"
+                    or "Off" } } })
+        if not picked then return end
+        if picked.id == "pin" then setHomePin()
+        elseif picked.id == "color" then ui.pickMainColor(target, ROOT, "CCG colour")
+        else ui.betaUpdates(target, ROOT, { kind = "console", version = config.version }) end
     end
 end
 
 local function homeMode()
     if not device.home_pin and not setHomePin() then return end
-    local pin = ui.pin(target, "HOME PIN", true)
+    local pin = ui.pin(target, "Home PIN", true)
     if not pin then return end
     if pinHash(pin) ~= device.home_pin then
-        ui.message(target, "error", "WRONG PIN", "Home Mode stays shut", 1.2)
+        ui.message(target, "error", "Wrong PIN", "Home Mode stays shut", 1.2)
         return
     end
     local home = { screen = "pair", active = true }
@@ -933,7 +932,7 @@ local function homeMode()
     local function play()
         local timer
         while home.active do
-            homeDraw(home)
+            local scene = homeDraw(home)
             local game = home.screen == "game" and homeGame(home.game)
             if not timer then
                 timer = os.startTimer(game and game.speed and game.speed(home.play) or 1)
@@ -943,20 +942,9 @@ local function homeMode()
                 timer = nil
                 homeTick(home)
             elseif event == "monitor_touch" or event == "mouse_click" then
-                local width, height = target.getSize()
-                if c == height and b >= width - 6 and b <= width - 3 then
-                    home.active = false
-                elseif c == height and b >= 2 and b <= 6 and home.screen == "pair"
-                    and type(ui.pickMainColor) == "function" then
-                    -- The owner's setting, behind the owner's PIN.
-                    ui.pickMainColor(target, ROOT, "CCG COLOUR")
-                elseif c == height and b >= 8 and b <= 10 and home.screen == "pair" then
-                    -- A new Home PIN; the old one opened this screen.
-                    setHomePin()
-                elseif c == height and b >= 12 and b <= 15 and home.screen == "pair"
-                    and type(ui.betaUpdates) == "function" then
-                    ui.betaUpdates(target, ROOT, { kind = "console", version = config.version })
-                end
+                local pressed = scene:hit(b, c)
+                if pressed == "exit" or pressed == "back" then home.active = false
+                elseif pressed == "settings" then homeSettings() end
             elseif event == "terminate" then
                 running, home.active = false, false
             end
@@ -981,17 +969,9 @@ end
 
 local function mainMenu()
     while running do
-        local width, _, top, bottom, footerY = frame()
-        ui.clear(target, colors.black)
-        arcadeHeader(device.name ~= "" and device.name or "CCG HOME", "FREE // ONE PLAYER",
-            ui.theme.accent)
-        local scene = ui.scene(target)
-        local tall = math.max(2, math.min(6, bottom - top - 1))
-        scene:button("home", 2, top + 1, width - 2, tall,
-            "HOME MODE\nFREE // ONE PLAYER", {
-                background = ui.theme.accent, foreground = ui.inkOn(ui.theme.accent) })
-        scene:button("close", 2, footerY, width - 2, 2, "CLOSE",
-            { background = colors.red })
+        local scene = ui.callout(target, { big = "CCG", kicker = "CCG Home",
+            title = "Free, for one player", body = "Your Pocket is the controller.",
+            yes = { "home", "Play" }, no = { "close", "Close" } })
         local action = scene:wait({ tickRate = 1 })
         if action == "__tick" then
             net.autoUpdate(config, "ccghome", ROOT, nil)
@@ -1010,13 +990,12 @@ net.autoUpdate(config, "ccghome", ROOT, nil,
     { force = true, programVersion = PROGRAM_VERSION })
 -- A new console: its colour, and the owner's Home PIN.
 if type(ui.hasMainColor) == "function" and not ui.hasMainColor(ROOT) then
-    ui.pickMainColor(target, ROOT, "CCG COLOUR")
+    ui.pickMainColor(target, ROOT, "CCG colour")
 end
 if not device.home_pin then setHomePin() end
 -- Straight into Home Mode: it is what this console is for.
 homeMode()
 mainMenu()
 
-ui.clear(target, colors.black)
-ui.center(target, math.floor(select(2, target.getSize()) / 2),
-    "CCG HOME OFF", colors.lightGray, colors.black)
+ui.clear(target)
+ui.center(target, math.floor(select(2, target.getSize()) / 2), "CCG Home is off", ui.theme.muted)

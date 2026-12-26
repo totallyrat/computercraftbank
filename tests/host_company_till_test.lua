@@ -64,18 +64,18 @@ local script = phone.script()
 phone.push(script.actions, function(seen)
     local frame = phone.last(seen)
     assert(phone.has(frame, "Lamp"), "Point of Sale opens on the till, favourites first")
-    assert(phone.has(frame, "Sell") and phone.has(frame, "Products"))
+    assert(phone.has(frame, "Sell") and phone.has(frame, "Items"))
     return "product:1"
 end, "cat:items", "product:1", "product:2", function(seen)
-    assert(phone.has(phone.last(seen), "Bag 3"), "three things in the bag")
+    assert(phone.has(phone.last(seen), "3 items"), "three things in the basket")
     return "basket"
 end, "less:1", function(seen)
     local frame = phone.last(seen)
-    assert(phone.has(frame, "1x Lamp") and phone.has(frame, "1x Rug"),
+    assert(phone.has(frame, "Lamp") and phone.has(frame, "$42") and phone.has(frame, "Rug"),
         "the basket, line by line: one lamp taken back out")
     return "back"
 end, function(seen)
-    assert(phone.has(phone.last(seen), "Charge\n$42"), "the total, on Charge")
+    assert(phone.has(phone.last(seen), "Charge $42"), "the total, on Charge")
     return "charge"
 end, "pick:1", function(seen)
     local frame = phone.last(seen)
@@ -89,7 +89,7 @@ end, "pick:1", function(seen)
     return "__tick"
 end, function(seen)
     assert(phone.said(seen, "Paid $42"), "the till sees it paid")
-    assert(phone.has(phone.last(seen), "Empty"), "and the bag is empty again")
+    assert(phone.has(phone.last(seen), "Tap to add"), "and the basket is empty again")
     return "home"
 end, "home")
 local seen = run(script)
@@ -144,7 +144,7 @@ assert(lastOffer().status == "cancelled", "leaving the till let Kit go")
 
 script = phone.script()
 phone.push(script.actions, "product:1", "charge", "pick:2", function(seen)
-    assert(phone.has(phone.last(seen), "Type in your bank"), "the code, to type in")
+    assert(phone.has(phone.last(seen), "in your bank"), "the code, to type in")
     return "cancel"
 end, function(seen)
     assert(phone.said(seen, "Cancelled").body == "Nothing was charged")
@@ -179,7 +179,7 @@ end
 -- the real lib/ui, so the app's ui needs the real fill and text for it.
 script = phone.script()
 phone.push(script.actions, function(seen)
-    assert(phone.has(phone.last(seen), "RECEIPT"), "a receipt column on a wide screen")
+    assert(phone.has(phone.last(seen), "Basket"), "a receipt column on a wide screen")
     assert(shown("WELCOME"), "the customer screen says hello")
     return "product:1"
 end, function()
@@ -224,9 +224,9 @@ assert(#kiosk == 0 and #pins == 0)
 script = phone.script()
 phone.push(script.actions, function(seen)
     local frame = phone.last(seen)
-    assert(phone.has(frame, "Till Mode") and phone.has(frame, "Exit"),
+    assert(phone.has(frame, "Till mode") and phone.has(frame, "Exit"),
         "Till mode opens straight onto the till")
-    assert(not phone.has(frame, "Products"), "with no tabs to wander off through")
+    assert(not phone.has(frame, "Store"), "with no tabs to wander off through")
     return "product:1"
 end, "exit", function(seen)
     assert(phone.has(phone.last(seen), "Till Mode"), "a wrong PIN stays")
@@ -282,10 +282,10 @@ phone.push(script.actions, "tab:products", "add", "pick:2", "pick:3", function(s
     assert(phone.has(phone.last(seen), "Till, every 5 days"))
     return "item:4"
 end, "pick:4", "pick:4", "tab:sell", "cat:subs", function(seen)
-    assert(phone.has(phone.last(seen), "/10d"), "the tile says how often")
+    assert(phone.has(phone.last(seen), "/10d"), "the row says how often")
     return "product:2"
 end, "charge", "pick:2", function(seen)
-    assert(phone.has(phone.last(seen), "Type in your bank"))
+    assert(phone.has(phone.last(seen), "in your bank"))
     return "cancel"
 end, "home", "home")
 phone.push(script.inputs, "Wine Club", "40")

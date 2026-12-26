@@ -15,24 +15,14 @@ package.path = package.path .. ";" .. fs.combine(ROOT, "?.lua")
 
 -- Stamped by tools/build_release_manifest.js. A program running beside a
 -- config.lua from a different release means a partial install.
-local PROGRAM_VERSION = "18.4.1"
+local PROGRAM_VERSION = "19.0.0"
 local ok, ui = pcall(require, "lib.ui")
 local target = term.current()
 
 if ok and type(ui) == "table" then
-    local width, height = target.getSize()
-    ui.clear(target)
-    ui.header(target, "TAX CONTROLLER RETIRED", "v" .. PROGRAM_VERSION)
-    ui.wrappedText(target, 2, 5,
-        "Everything this terminal did now lives in the Bank Admin Terminal,"
-        .. " along with account approval, balances, bans and announcements.",
-        width - 2, 6, ui.theme.ink)
-    ui.wrappedText(target, 2, 12,
-        "Run Easy Deployment on this computer and install ADMIN TERMINAL."
-        .. " It uses the same protected download code.",
-        width - 2, 5, ui.theme.muted)
-    ui.text(target, 2, height, "Press any key", ui.theme.muted)
-    os.pullEvent("key")
+    ui.callout(target, { big = "Tax", kicker = "Tax Controller", title = "This moved",
+        body = "Everything it did is in the Admin Terminal now. Install that with Easy"
+            .. " Deployment, using the same code.", yes = { "ok", "OK" } }):wait()
     ui.clear(target)
 else
     print("The Tax Controller was retired in v7.1.0.")

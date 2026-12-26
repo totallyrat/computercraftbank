@@ -1745,7 +1745,7 @@ function ui.tabBar(scene, target, tabs, active, accent, options)
             ui.text(target, x + math.floor((slot - #label) / 2), y, label,
                 on and ink or ui.theme.ink, on and shade or ui.theme.panel)
         end
-        scene:hotspot("tab:" .. tab.id, x, y, slot, 2)
+        scene:hotspot("tab:" .. tab.id, x, y, slot, homeRow and 2 or 1)
         x = x + slot
     end
     -- A PUMPE app goes home from its top left corner. A kiosk or a server

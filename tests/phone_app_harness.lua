@@ -71,6 +71,7 @@ function phone.run(options)
         if more then draw("More") end
         return realUi.tabBar(scene, target, tabs, active, ...)
     end
+    realUi.usePhoneStyle(true)
     function ui.clear()
         frame = {}
         seen.frames[#seen.frames + 1] = frame
@@ -92,7 +93,7 @@ function phone.run(options)
         return entry
     end
     function ui.truncate(value, maximum)
-        return tostring(value or ""):sub(1, math.max(0, maximum))
+        return realUi.truncate(value, maximum)
     end
     function ui.header(_, title, subtitle)
         assert(#tostring(title) <= WIDTH - 3, "title clipped: " .. tostring(title))
@@ -111,7 +112,7 @@ function phone.run(options)
         draw(value)
     end
     function ui.wrappedText(_, x, y, value, width, lines)
-        box("wrapped text", x, y, width, lines)
+        box("wrapped text", x, y, width, math.min(#realUi.wrap(value, width), lines or 1))
         draw(value)
         -- As lib/ui: how many lines it took.
         return math.min(#realUi.wrap(value, width), math.max(1, lines or 1))
@@ -126,8 +127,9 @@ function phone.run(options)
             mode = spec and spec.mode, initial = spec and spec.initial,
             suggest = spec and spec.suggest }
         -- { text = , picked = } is a tap on one of the box's suggestions.
+        if os.getenv("TRACE") then print("> TYPE " .. title .. ": " .. tostring(script.inputs[1])) end
         local entry = take(script.inputs, "text box: " .. title)
-        if type(entry) == "table" then return entry.text, entry.picked end
+        if type(entry) == "table" and not (spec and spec.form) then return entry.text, entry.picked end
         return entry
     end
     ui.inkOn, ui.searchEntries = realUi.inkOn, realUi.searchEntries
@@ -135,6 +137,13 @@ function phone.run(options)
     function ui.noteActivity() seen.awake = (seen.awake or 0) + 1 end
     ui.MAIN_COLORS, ui.mainColor = realUi.MAIN_COLORS, "orange"
     function ui.contentBottom() return HEIGHT - 2 end
+    -- FoxyOS 19: big writing, seen as the words it says.
+    function ui.big(_, x, y, value, _, scale)
+        box("big " .. tostring(value), x, y, realUi.bigWidth(value, scale), 2 * (scale or 1))
+        draw(value)
+    end
+    function ui.box(_, x, y, width, height) box("box", x, y, width, height) end
+    function ui.avatar(_, x, y) box("avatar", x, y, 3, 2) end
     function ui.resolveTab(_, action, spec)
         if action ~= "tab:more" then return action end
         draw("more:" .. tostring(spec and spec.title))
@@ -160,7 +169,9 @@ function phone.run(options)
         scene.width, scene.height, scene.target = WIDTH, HEIGHT, surface
         function scene:button(id, x, y, width, height, label, spec)
             box("button " .. tostring(label), x, y, width, height)
-            assert(#wrap(label, math.max(1, width - 2)) <= height,
+            -- "< Back" on the last row is the mark beside the title.
+            assert(#wrap(label, math.max(1, width - 2)) <= height
+                or y == HEIGHT and tostring(label):sub(1, 2) == "< ",
                 "button label clipped: " .. tostring(label))
             draw(label)
             if not (spec and spec.disabled) then tappable[id] = true end
@@ -170,6 +181,17 @@ function phone.run(options)
             tappable[id] = true
         end
         function scene:wait(spec)
+            if os.getenv("TRACE") then
+                local ids = {}
+                for id in pairs(tappable) do ids[#ids + 1] = tostring(id) end
+                table.sort(ids)
+                local shown = {}
+                for _, value in ipairs(frame) do
+                    if value ~= "" and value ~= "\149" then shown[#shown + 1] = value end
+                end
+                print("  [" .. table.concat(shown, " | ") .. "]\n  {" .. table.concat(ids, " ")
+                    .. "}\n> " .. tostring(script.actions[1]))
+            end
             local action = take(script.actions, "tap")
             -- FoxyOS 17: { drop = { files } } drops files onto the screen,
             -- each { name = , body = }, the way ComputerCraft hands them over.
@@ -186,7 +208,7 @@ function phone.run(options)
             assert(action ~= "__tick" or (spec and spec.tickRate),
                 "a tick reached a screen that never asked to refresh")
             assert(action:sub(1, 2) == "__" or tappable[action],
-                "tapped " .. action .. ", which is not on the screen")
+                "tapped " .. action .. ", which is not on the screen: " .. table.concat(frame, " | "))
             return action
         end
         return scene
@@ -246,7 +268,7 @@ function phone.run(options)
     -- calls, VerCode), as the test provides it. `api` is passed in so they
     -- can make requests the way the app does.
     for name, make in pairs(options.api or {}) do api[name] = make(api, ui, surface) end
-    ui.runTabs = ui.runTabs or realUi.runTabs
+    dofile("ui_stub_fill.lua")(ui)
     assert(loadfile(options.file))()(api)
     for name, queue in pairs(script) do
         assert(#queue == 0, #queue .. " scripted " .. name .. " never used")
@@ -259,7 +281,8 @@ function phone.has(frame, wanted)
     for _, value in ipairs(frame or {}) do
         if tostring(value):find(wanted, 1, true) then return true end
     end
-    return false
+    -- Words wrapped onto more than one row, a row at a time.
+    return table.concat(frame or {}, " "):find(wanted, 1, true) ~= nil
 end
 
 function phone.last(seen) return seen.frames[#seen.frames] end

@@ -37,26 +37,16 @@ end
 
 local script = phone.script()
 phone.push(script.actions, function(seen)
-    assert(phone.has(phone.last(seen), "No tickets yet"), "the ticket at the top of the feed")
+    assert(phone.has(phone.last(seen), "Nothing on yet"), "an empty feed says how to start")
     return "new"
 end, function(seen)
-    assert(phone.has(phone.last(seen), "Fill in the ticket"))
-    return "title"
-end, "when", "about", "spots", "who", function(seen)
     local frame = phone.last(seen)
-    assert(phone.has(frame, "Garden Party") and phone.has(frame, "Private")
-        and phone.has(frame, "Day " .. (today + 1) .. " 18:30"), "the ticket, filled in")
-    return "create"
-end, function(seen)
-    local frame = phone.last(seen)
-    assert(phone.has(frame, "PRIVATE") and phone.has(frame, "Invite"),
+    assert(phone.has(frame, "Private") and phone.has(frame, "Invite"),
         "on its own page, the host's tools")
     return "invite"
-end, "pick:1", function(seen)
-    assert(phone.has(phone.last(seen), "Kit Wolf"), "a friend to pick")
-    return "pick:1"
-end, "back", "__terminate")
-phone.push(script.inputs, "Garden Party", tostring(today + 1), "1830", "Bring snacks", "6")
+end, "back", "home")
+phone.push(script.inputs, { title = "Garden Party", day = tostring(today + 1), time = "1830",
+    about = "Bring snacks", spots = "6", who = "private" }, "kit.wolf@foxy.com")
 local seen = run(ana, script)
 assert(phone.said(seen, "Private").body == "Now invite people")
 assert(phone.said(seen, "Invited").body == "Kit Wolf")

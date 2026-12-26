@@ -85,45 +85,31 @@ end
 return answer.player
 end
 
-local function noPlayer(y)
-local width = target.getSize()
-ui.wrappedText(target, 2, y, "No Music Player yet. Put a speaker beside a computer,"
-.. " run Easy Deployment, choose Music Player and sign in on it.", width - 2, 6,
-ui.theme.muted)
-end
+local HOW = "Put a speaker beside a computer, run Easy Deployment, choose Music Player and"
+.. " sign in on it."
 
 local function choosePlayer()
-local page = 1
+local list = { offset = 0 }
 while running() do
 refreshPlayers()
-local width, height = target.getSize()
+local _, height = target.getSize()
+local players = state.players or {}
 ui.clear(target)
-ui.header(target, "Music Players", #(state.players or {}) .. " yours",
-util.formatClock())
+ui.header(target, "Music Players", #players .. " yours", util.formatClock())
 local scene = ui.scene(target)
-local per = math.max(1, math.floor((height - 6) / 3))
-local items, actual, pages = util.page(state.players or {}, page, per)
-page = actual
-for index, player in ipairs(items) do
-local y = 1 + index * 3
+scene:list({ items = players, top = 5, bottom = height - 2, pitch = 3, gap = 1,
+state = list, draw = function(player, _, y, room)
 local on = player.player_id == state.player_id
-scene:button("player:" .. player.player_id, 2, y, width - 2, 2, "", {
-background = on and PINK or ui.theme.panel })
-local ink, back = on and colors.black or ui.theme.ink, on and PINK or ui.theme.panel
-ui.text(target, 3, y, ui.truncate(player.label, width - 4), ink, back)
-ui.text(target, 3, y + 1, ui.truncate(player.online and (player.now
-and player.now.title or "Ready") or "Off", width - 4),
-on and colors.black or ui.theme.muted, back)
-end
-if #(state.players or {}) == 0 then noPlayer(5) end
-scene:button("back", 1, height, 8, 1, "< Back", { background = ui.theme.panel })
-if pages > 1 then
-scene:button("more", width - 6, height, 6, 1, page .. "/" .. pages,
-{ background = ui.theme.panel })
-end
-local action = scene:wait()
+scene:row("player:" .. player.player_id, 2, y, room - 2, {
+title = player.label, detail = player.online and (player.now
+and player.now.title or "Ready") or "Off",
+mark = player.online and ui.theme.success or ui.theme.panel,
+right = on and "\7" or nil, rightInk = PINK, ink = on and PINK or nil })
+end })
+if #players == 0 then ui.empty(target, 5, height - 2, "No Music Player yet", HOW) end
+scene:button("back", 1, height, 8, 1, "< Back", { background = ui.theme.background })
+local action = scene:wait({ tickRate = 5 })
 if action == "back" or action == "__terminate" then return end
-if action == "more" then page = page % pages + 1 end
 local id = action and action:match("^player:(.+)$")
 if id then
 state.player_id = id
@@ -173,19 +159,17 @@ local scene = ui.scene(target)
 local top, last = app:chrome(scene, "Now Playing", { back = true })
 local song
 if not player then
-noPlayer(top + 1)
+ui.empty(target, top, last, "No Music Player yet", HOW)
 else
-scene:button("players", 2, top, width - 2, 1, ui.truncate((player.online
-and "On " or "Off: ") .. player.label .. "  v", width - 4),
-{ background = ui.theme.panel })
 local now, radio = player.now, player.radio
+local tint = radio and colorOf(radio.color) or PINK
+local y = top
 if radio then
-local band = colorOf(radio.color)
-ui.fill(target, 2, top + 1, width - 2, 1, band)
-ui.text(target, 3, top + 1, ui.truncate(radio.name .. "  LIVE", width - 4),
-ui.inkOn(band), band)
+ui.box(target, 2, y, width - 2, 1, tint)
+ui.text(target, 3, y, ui.truncate(radio.name, width - 9), ui.inkOn(tint), tint)
+ui.text(target, width - 5, y, "Live", ui.inkOn(tint), tint)
+y = y + 2
 end
-local y = top + 2
 local right = 2 + ui.COVER_WIDTH + 1
 local room = width - right
 if now then
@@ -195,24 +179,30 @@ if now.label then
 ui.text(target, right, line, ui.truncate(now.label, room), colors.yellow)
 line = line + 1
 end
-ui.text(target, right, line, ui.truncate(now.title, room), ui.theme.ink)
+
+local words = ui.wrap(now.title, room)
+ui.text(target, right, line, ui.truncate(words[1], room), ui.theme.ink)
+if words[2] and line == y then
+line = line + 1
+ui.text(target, right, line, ui.truncate(words[2] .. (words[3] and " "
+.. words[3] or ""), room), ui.theme.ink)
+end
 ui.text(target, right, line + 1, ui.truncate(now.artist or "", room),
 ui.theme.muted)
 scene:hotspot("by:now", right, line + 1, room, 1)
 if now.kind == "song" and now.track_id and not radio then song = now end
 if song and line + 2 <= y + 3 then
 local loved = app:loved(song.track_id)
-scene:button("heart", right, y + 3, math.min(room, 8), 1,
-loved and "<3 Yes" or "<3", { background = loved and PINK
-or ui.theme.panel, foreground = loved and colors.black or PINK })
+ui.text(target, right, y + 3, loved and "\3 Loved" or "\3 Love it",
+loved and colors.red or ui.theme.muted)
+scene:hotspot("heart", right, y + 3, math.min(room, 9), 1)
 end
 local position = math.min(now.length_ms or 0, now.position_ms or 0)
 ui.progress(target, 2, y + 5, width - 2, position,
-math.max(1, now.length_ms or 1), radio and colorOf(radio.color) or PINK,
-ui.theme.panel)
+math.max(1, now.length_ms or 1), tint, ui.theme.panel)
 ui.text(target, 2, y + 6, clock(position), ui.theme.muted)
 local total = clock(now.length_ms)
-ui.text(target, width - #total + 1, y + 6, total, ui.theme.muted)
+ui.text(target, width - #total, y + 6, total, ui.theme.muted)
 else
 ui.cover(target, 2, y, radio and radio.cover)
 ui.wrappedText(target, right, y, player.notice or (player.paused and "Paused")
@@ -221,12 +211,12 @@ player.notice and ui.theme.warning or ui.theme.muted)
 end
 local note = y + 8
 if radio and radio.giveaway then
-ui.fill(target, 2, note, width - 2, 2, colors.yellow)
-ui.text(target, 3, note, "GIVEAWAY! Call", colors.black, colors.yellow)
+ui.box(target, 2, note, width - 2, 2, colors.yellow)
+ui.text(target, 3, note, "Giveaway! Call", colors.black, colors.yellow)
 ui.text(target, 3, note + 1, radio.giveaway.number .. "  "
 .. clock(radio.giveaway.closes_in_ms), colors.black, colors.yellow)
-scene:button("callin", width - 7, note, 7, 2, "Call", {
-background = colors.black, foreground = colors.yellow })
+scene:button("callin", width - 7, note, 6, 2, "Call", {
+background = colors.black, foreground = colors.yellow, slim = true })
 elseif radio and radio.winner and radio.winner.name then
 ui.center(target, note, ui.truncate(radio.winner.name .. " won "
 .. money(radio.winner.prize), width - 2), colors.yellow)
@@ -236,12 +226,16 @@ elseif player.plays_left then
 ui.center(target, note, ui.truncate(player.plays_left .. " songs left today",
 width - 2), ui.theme.muted)
 end
+
+local place = (player.online and "On " or "Off: ") .. player.label
+scene:row("players", 2, last - 3, width - 2, { slim = true, title = place,
+mark = player.online and ui.theme.success or ui.theme.muted, right = "\31" })
 local live = player.mode == "radio" or player.mode == "station"
 local idle = player.mode == "idle"
 local buttons = {
-{ "previous", "|<", live or idle },
-{ player.paused and "resume" or "pause", player.paused and ">" or "||", idle },
-{ "next", ">|", live or idle },
+{ "previous", "\17\17", live or idle },
+{ player.paused and "resume" or "pause", player.paused and "\16" or "||", idle },
+{ "next", "\16\16", live or idle },
 { "quieter", "-", false }, { "louder", "+", false },
 }
 local each = math.floor((width - 1) / #buttons)
@@ -285,38 +279,44 @@ ui.header(target, "FoxyMusic+", plus and (plan.ends_day and "Until day "
 .. plan.ends_day or "Yours") or "Music, unlimited", util.formatClock())
 local scene = ui.scene(target)
 if not plan then
-ui.wrappedText(target, 2, 5, tostring(err or "The Bank is not answering."),
-width - 2, 3, ui.theme.warning)
+ui.empty(target, 5, height - 2, "Offline", tostring(err
+or "The Bank is not answering."))
 else
-ui.fill(target, 2, 4, width - 2, 1, PINK)
-ui.text(target, 3, 4, ui.truncate(money(plan.price) .. " "
-.. util.everyText(plan.every_days), width - 4), colors.black, PINK)
-ui.text(target, 2, 5, ui.truncate(plus and (plan.ends_day
-and ("Cancelled. Ends day " .. plan.ends_day)
-or ("Next charge day " .. tostring(plan.next_charge_day)))
-or "Cancel any time", width - 2), ui.theme.muted)
-local y, last = 7, height - 5
+local cost = ui.amount(plan.price, api.config and api.config.currency or "$")
+ui.big(target, 2, 5, cost, PINK)
+local x = 3 + ui.bigWidth(cost)
+ui.text(target, x, 5, ui.truncate(util.everyText(plan.every_days), width - x),
+ui.theme.ink)
+ui.text(target, x, 6, ui.truncate(plus and (plan.ends_day
+and ("Ends day " .. plan.ends_day)
+or ("Next: day " .. tostring(plan.next_charge_day)))
+or "Cancel any time", width - x), ui.theme.muted)
+local y, last = 8, height - 4
 for _, perk in ipairs(plan.perks or {}) do
 if y > last then break end
-ui.text(target, 2, y, "+", PINK)
+ui.text(target, 2, y, "\7", PINK)
 y = y + ui.wrappedText(target, 4, y, perk, width - 4, last - y + 1,
 ui.theme.ink)
 end
-if plan.cloud_plus and y <= last then
+if plan.cloud_plus and y < last then
 ui.wrappedText(target, 2, y + 1, "FoxyCloud+ already makes songs and uploads"
 .. " unlimited. This adds Offline Listening.", width - 2, last - y,
 ui.theme.muted)
-elseif not plus and y <= last then
-ui.wrappedText(target, 2, y + 1, "Free: " .. table.concat(plan.free_perks
-or {}, ", "), width - 2, last - y, ui.theme.muted)
+elseif not plus and y < last then
+
+local free = "Free: " .. table.concat(plan.free_perks or {}, ", ") .. "."
+if #ui.wrap(free, width - 2) <= last - y then
+ui.wrappedText(target, 2, y + 1, free, width - 2, last - y,
+ui.theme.muted)
+end
 end
 local id = not plus and "join" or plan.ends_day and "keep" or "cancel"
-scene:button(id, 2, height - 3, width - 2, 2, id == "join" and ("Join for "
+scene:button(id, 2, height - 2, width - 2, 2, id == "join" and ("Join for "
 .. money(plan.price)) or id == "keep" and "Keep FoxyMusic+"
 or "Cancel FoxyMusic+", { background = id == "cancel" and ui.theme.panel
 or PINK, foreground = id == "cancel" and ui.theme.ink or colors.black })
 end
-scene:button("back", 1, height, 8, 1, "< Back", { background = ui.theme.panel })
+scene:button("back", 1, height, 8, 1, "< Back", { background = ui.theme.background })
 local action = scene:wait()
 if action == "back" or action == "__terminate" then return "back" end
 if action == "join" or action == "keep" then

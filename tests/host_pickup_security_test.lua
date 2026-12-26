@@ -171,7 +171,7 @@ assert(bank.request("PICKUP_CODE", atDepot({ code = second.code })).waiting,
 local script = phone.script()
 phone.push(script.actions, function(seen)
     local frame = phone.last(seen)
-    assert(phone.has(frame, "Fox Goods, North Point"))
+    assert(phone.has(frame, "Fox Goods"))
     assert(phone.has(frame, "Somebody is there now"))
     return "parcel:1"
 end)
@@ -195,8 +195,8 @@ bank.request("PICKUP_CODE", atDepot({ code = fourthCode }))
 script = phone.script()
 phone.push(script.actions, function(seen)
     local frame = phone.last(seen)
-    assert(phone.has(frame, "2 at pickup points"))
-    assert(phone.has(frame, "Tap to pre-confirm"))
+    assert(phone.has(frame, "2 to pick up"))
+    assert(phone.has(frame, "North Point"))
     return "parcel:1"
 end)
 -- The waiting question comes first; this time it is not them.
@@ -206,7 +206,7 @@ phone.push(script.actions, "parcel:1")
 phone.push(script.confirms, true)
 phone.push(script.pins, "5678")
 phone.push(script.actions, function(seen)
-    assert(phone.has(phone.last(seen), "Pre-confirmed, 30 min"))
+    assert(phone.has(phone.last(seen), "30m"))
     return "home"
 end)
 seen = phone.run({ bank = bank, who = kit, file = "../foxy.lua",

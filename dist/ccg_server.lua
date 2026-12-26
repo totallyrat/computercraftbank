@@ -17,7 +17,7 @@ package.path = package.path .. ";" .. fs.combine(ROOT, "?.lua")
 -- The Bank is still authoritative for money. This server is authoritative
 -- for outcomes, which is what a modified PUMPE or console must not be.
 
-local PROGRAM_VERSION = "18.4.1"
+local PROGRAM_VERSION = "19.0.0"
 local config = require("config")
 local util = require("lib.util")
 local net = require("lib.net")
@@ -1731,12 +1731,12 @@ end
 function casino.nextLabel(t)
     if t.phase == "wheel" then return nil end
     if t.phase == "betting" then
-        return t.game == "roulette" and "SPIN" or t.game == "heads_tails" and "FLIP"
-            or t.game == "trivia" and "REVEAL" or "DEAL"
+        return t.game == "roulette" and "Spin" or t.game == "heads_tails" and "Flip"
+            or t.game == "trivia" and "Reveal" or "Deal"
     end
-    if t.phase == "result" then return "NEXT GAME" end
-    local labels = { turns = "DEALER'S TURN", decide = "FLOP", flop = "TURN",
-        turn = "RIVER", river = "SHOWDOWN" }
+    if t.phase == "result" then return "Next game" end
+    local labels = { turns = "Dealer's turn", decide = "Flop", flop = "Turn",
+        turn = "River", river = "Showdown" }
     return t.phase == "playing" and labels[t.step] or nil
 end
 
@@ -2580,7 +2580,7 @@ end
 local function dashboardLoop()
     ui.serverTabs({
         version = config.version,
-        target = target, title = "CCG SERVER", subtitle = "v" .. PROGRAM_VERSION,
+        target = target, title = "CCG Server", subtitle = "v" .. PROGRAM_VERSION,
         cards = function()
             local open, running_count, players = 0, 0, 0
             for _, lobby in pairs(state.lobbies) do
@@ -2596,20 +2596,20 @@ local function dashboardLoop()
                 tables = tables + 1
                 players = players + #(t.order or {})
             end
-            return { { "TABLES", tables, colors.cyan }, { "LOBBIES", open + running_count,
-                colors.lime }, { "PLAYERS", players, colors.magenta } }
+            return { { "Tables", tables, colors.cyan }, { "Lobbies", open + running_count,
+                colors.lime }, { "Players", players, colors.magenta } }
         end,
         lines = function()
-            return { { "BANK  " .. (bank:isOnline() and "CONNECTED" or "SEARCHING"),
+            return { { "Bank", bank:isOnline() and "Connected" or "Looking for it",
                 bank:isOnline() and colors.lime or colors.orange },
-                { "TRIVIA  " .. string.upper(casino.trivia.lib and casino.trivia.status
-                    or "needs lib/trivia.lua"), colors.lightGray } }
+                { "Trivia", casino.trivia.lib and tostring(casino.trivia.status)
+                    or "Needs lib/trivia.lua" } }
         end,
         activity = activity, root = ROOT, colorTitle = "Server colour",
-        actions = { { id = "stop", label = "STOP", hint = "Open lobbies are refunded",
+        actions = { { id = "stop", label = "Stop the server", hint = "Open lobbies are refunded",
             color = colors.red, run = function(terminated)
-                if terminated or ui.confirm(target, "STOP CCG SERVER",
-                    "Open lobbies will be refunded.", "STOP", "BACK") then
+                if terminated or ui.confirm(target, "Stop CCG Server",
+                    "Open lobbies will be refunded.", "Stop", "Back") then
                     for _, lobby in pairs(state.lobbies) do
                         if lobby.status == "lobby" or lobby.status == "running" then
                             pcall(refundLobby, lobby, "CCG Server stopped")
@@ -2632,37 +2632,21 @@ if TEST_MODE then
     }
 end
 
-ui.usePhoneStyle(false)
-ui.boot(target, "CCG SERVER", (ui.osLabel and ui.osLabel(config) or "FoxyOS"))
+ui.boot(target, "CCG Server", (ui.osLabel and ui.osLabel(config) or "FoxyOS"))
 net.openModems()
 
 -- Registering with the Bank once. A CCG Server pays out of the Bank's
 -- escrow, so the Bank has to know it -- and the operator code is what
 -- proves this is the operator's own machine rather than anybody's.
-while running and not state.server_token do
-    if not bank:discover() then
-        ui.message(target, "error", "BANK OFFLINE",
-            "Start the Bank Server and check the modem", 2)
-    else
-        local code = ui.input(target, "OPERATOR CODE", {
-            hint = "The same code that installs a Bank Server",
-            mode = "number", maxLength = 8,
-        })
-        if not code then
-            ui.clear(target)
-            print("CCG Server not registered.")
-            return
-        end
-        local registered, err = bank:request("CCG_SERVER_REGISTER",
-            { code = code, name = "CCG " .. os.getComputerID() }, 6)
-        if registered then
-            state.server_token = registered.server_token
-            save()
-            logActivity("Registered with the Bank", colors.lime)
-        else
-            ui.message(target, "error", "NOT REGISTERED", err, 2)
-        end
-    end
+if not state.server_token and not ui.serverSetup(target, { title = "CCG Server", bank = bank,
+    action = "CCG_SERVER_REGISTER", name = "CCG", joined = function(given)
+        state.server_token = given.server_token
+        save()
+        logActivity("Registered with the Bank", colors.lime)
+    end }) then
+    ui.clear(target)
+    print("CCG Server not registered.")
+    return
 end
 
 net.host(config.ccg_protocol or "PUMPE_CCG_V1",

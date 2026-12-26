@@ -252,7 +252,7 @@ end
 
 net.reset()
 -- Tapping BANK ONLY on the launch screen.
-boot(11, nil, { { 40, 17 } })
+boot(11, nil, { { 26, 18 } })
 assert(has(11, "PUMPE_BANK_V5/BANK_SERVER"),
     "a Bank with no Vault is still the bank")
 assert(has(11, "PUMPE_DEPLOY_V5/PUMPE_UPDATES"), "and serves its own depot")

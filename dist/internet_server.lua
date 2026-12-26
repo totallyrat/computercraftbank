@@ -19,7 +19,7 @@ package.path = package.path .. ";" .. fs.combine(ROOT, "?.lua")
 
 -- Stamped by tools/build_release_manifest.js. A program running beside a
 -- config.lua from a different release means a partial install.
-local PROGRAM_VERSION = "18.4.1"
+local PROGRAM_VERSION = "19.0.0"
 local config = require("config")
 local util = require("lib.util")
 local net = require("lib.net")
@@ -270,18 +270,19 @@ end
 local function dashboardLoop()
     ui.serverTabs({
         version = config.version,
-        target = target, title = "INTERNET SERVER",
+        target = target, title = "Internet Server",
         subtitle = "#" .. os.getComputerID() .. "  v" .. config.version,
         cards = function()
-            return { { "SITES", #state.order, ui.theme.accent },
-                { "PAGES READ", state.visits, ui.theme.success } }
+            return { { "Sites", #state.order, ui.theme.accent },
+                { "Pages read", state.visits, ui.theme.success } }
         end,
         lines = function()
-            local lines = { { "HOSTED", ui.theme.muted } }
+            local lines = {}
             for _, key in ipairs(state.order) do
                 local site = state.sites[key]
                 if site then
-                    lines[#lines + 1] = { site.domain .. "  by " .. tostring(site.owner_name) }
+                    lines[#lines + 1] = { site.domain, "by " .. tostring(site.owner_name),
+                        ui.theme.muted }
                 end
             end
             if #state.order == 0 then
@@ -292,10 +293,10 @@ local function dashboardLoop()
             return lines
         end,
         activity = activity, root = ROOT, colorTitle = "Server colour",
-        actions = { { id = "stop", label = "STOP", hint = "Every site here goes off the web",
+        actions = { { id = "stop", label = "Stop the server", hint = "Every site here goes off the web",
             color = ui.theme.danger, run = function()
-                if ui.confirm(target, "STOP INTERNET SERVER",
-                    "Every website on this machine goes off the web.", "STOP", "BACK") then
+                if ui.confirm(target, "Stop Internet Server",
+                    "Every website on this machine goes off the web.", "Stop", "Back") then
                     running = false
                     save()
                     return true
@@ -311,7 +312,7 @@ end
 
 -- 12.0: this server's main colour, orange unless its owner chose one.
 if type(ui.useMainColor) == "function" then ui.useMainColor(ROOT) end
-ui.boot(target, "INTERNET SERVER", (ui.osLabel and ui.osLabel(config) or "FoxyOS"))
+ui.boot(target, "Internet Server", (ui.osLabel and ui.osLabel(config) or "FoxyOS"))
 net.autoUpdate(config, "internet", ROOT, nil,
     { force = true, programVersion = PROGRAM_VERSION })
 net.host(PROTOCOL, HOSTNAME)

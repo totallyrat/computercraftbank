@@ -88,8 +88,8 @@ walk("../revolution.lua", "REVO", "Revolution", {
     { before = "pay", tap = "tab:account" },
     { before = "account", tap = "tab:take" },
 }, {
-    take = { "Take a payment", "Clearing", "Take", "Pay", "Account" },
-    pay = { "Pay nearby", "Pay a till by code" },
+    take = { "Clearing", "Take", "Pay", "Account" },
+    pay = { "Somebody nearby", "A till, by code" },
     account = { "My Account ID", "Bring money in", "Move money out" },
 })
 
@@ -115,7 +115,7 @@ walk("../buckapp.lua", "BUCK", "BuckApp", {
     { before = "money", tap = "tab:account" },
     { before = "account", tap = "tab:money" },
 }, {
-    money = { "Send", "Activity", "Money", "Account" },
+    money = { "Send money", "Money", "Account" },
     account = { "My Account ID", "Move money out", "Sign out" },
 })
 

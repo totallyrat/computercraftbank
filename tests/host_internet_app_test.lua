@@ -18,17 +18,16 @@ local kept = {}
 
 -- A first visit: type an address, then save another site for later.
 local script = phone.script()
-phone.push(script.actions, "go")
-phone.push(script.inputs, "  FoxDen ")
-phone.push(script.actions, "tab:saved", "add")
-phone.push(script.inputs, "shopland")
-phone.push(script.actions, function(seen)
+phone.push(script.actions, "__type:address=foxden", "__enter:address")
+-- The star beside a visited site keeps it.
+phone.push(script.actions, "__type:address=shopland", "__enter:address", "star:1", "tab:saved",
+function(seen)
     assert(phone.has(phone.last(seen), "shopland"), "it is on the Saved tab")
     return "home"
 end)
 phone.run({ file = "../internet.lua", script = script, kept = kept, browse = browse })
-assert(visited[1] == "foxden", "the address is tidied before it is visited")
-assert(kept.value.history[1] == "foxden" and kept.value.bookmarks[1] == "shopland",
+assert(visited[1] == "foxden", "Enter goes there")
+assert(kept.value.history[2] == "foxden" and kept.value.bookmarks[1] == "shopland",
     "and both lists are kept on the phone")
 
 -- Next time: both are still there, and the address box suggests them.
@@ -36,25 +35,18 @@ script = phone.script()
 phone.push(script.actions, function(seen)
     assert(phone.has(phone.last(seen), "foxden"), "Go still shows the last visit")
     assert(not phone.has(phone.last(seen), "More"), "three tabs, and no More")
-    return "go"
-end)
-phone.push(script.inputs, function(seen)
-    local suggest = seen.inputs[#seen.inputs].suggest
-    local found = suggest("SHOP")
-    assert(#found == 1 and found[1].label == "shopland" and found[1].detail == "Saved",
-        "typing suggests the sites you saved")
-    found = suggest("o")
-    assert(#found == 2 and found[1].label == "shopland" and found[2].label == "foxden"
-        and found[2].detail == "Visited", "and the ones you visited, each once")
-    return { text = "o", picked = found[1] }
-end)
-phone.push(script.actions, "tab:saved", "unmark:1", function(seen)
-    assert(phone.has(phone.last(seen), "Nothing saved yet"), "an x takes it off")
-    return "tab:recent"
+    return "__type:address=sho"
+end, function(seen)
+    -- Typing suggests the sites you saved or visited.
+    assert(phone.has(phone.last(seen), "shopland"), "suggested")
+    return "open:1"
+end, "tab:saved", "star:1", function(seen)
+    assert(phone.has(phone.last(seen), "Nothing saved yet"), "the star takes it off")
+    return "tab:go"
 end, "clear", "home")
 phone.push(script.confirms, true)
 phone.run({ file = "../internet.lua", script = script, kept = kept, browse = browse })
-assert(visited[2] == "shopland", "a suggestion opens its site")
+assert(visited[3] == "shopland", "a suggestion opens its site")
 assert(#kept.value.bookmarks == 0 and #kept.value.history == 0,
     "removed from Saved, and what was visited cleared")
 

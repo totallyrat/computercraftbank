@@ -5,7 +5,7 @@ package.path = package.path .. ";" .. fs.combine(ROOT, "?.lua")
 
 -- Stamped by tools/build_release_manifest.js. A program running beside a
 -- config.lua from a different release means a partial install.
-local PROGRAM_VERSION = "18.4.1"
+local PROGRAM_VERSION = "19.0.0"
 local config = require("config")
 local util = require("lib.util")
 local net = require("lib.net")
@@ -387,29 +387,30 @@ end
 local function dashboardLoop()
     ui.serverTabs({
         version = config.version,
-        target = target, title = "CLOUD SERVER", subtitle = "v" .. config.version,
+        target = target, title = "Cloud Server", subtitle = "v" .. config.version,
         cards = function()
-            return { { "PIECES", held.count, ui.theme.accent },
-                { "USED", util.sizeText(held.bytes), colors.magenta },
-                { "FREE", util.sizeText(math.max(0, freeSpace() - updateRoom())),
+            return { { "Pieces", held.count, ui.theme.accent },
+                { "Used", util.sizeText(held.bytes), colors.magenta },
+                { "Free", util.sizeText(math.max(0, freeSpace() - updateRoom())),
                     ui.theme.success } }
         end,
         lines = function()
             return {
-                { "SERVER  " .. tostring(state.server_id or "Not registered")
-                    .. (state.name and ("  " .. state.name) or "") },
-                { "BANK  " .. status.beat, status.beat_color },
-                { "STORED " .. status.stored .. "  SERVED " .. status.served
-                    .. "  THROWN " .. status.dropped, ui.theme.muted },
+                { "Server", (state.name and (state.name .. ", ") or "")
+                    .. tostring(state.server_id or "not registered") },
+                { "Bank", status.beat, status.beat_color },
+                { "Stored since start", tostring(status.stored) },
+                { "Served", tostring(status.served) },
+                { "Thrown away", tostring(status.dropped) },
             }
         end,
         activity = activity, root = ROOT, colorTitle = "Server colour",
-        actions = { { id = "stop", label = "STOP",
+        actions = { { id = "stop", label = "Stop the server",
             hint = "Files with pieces here cannot be opened",
             color = ui.theme.danger, run = function(terminated)
-                if terminated or ui.confirm(target, "STOP CLOUD SERVER",
-                    "FoxyCloud files with pieces here will not open.", "STOP",
-                    "BACK") then
+                if terminated or ui.confirm(target, "Stop Cloud Server",
+                    "FoxyCloud files with pieces here will not open.", "Stop",
+                    "Back") then
                     running = false
                     save()
                     return true
@@ -422,30 +423,13 @@ end
 -- Registering with the Bank once, with the operator's code: everybody's files
 -- are about to be kept here, so this has to be the operator's own machine.
 local function register()
-    while running and not state.server_token do
-        if not bank:discover() then
-            ui.message(target, "error", "BANK OFFLINE",
-                "Start the Bank Server and check the modem", 2)
-        else
-            local code = ui.input(target, "OPERATOR CODE", {
-                hint = "The same code that installs a Bank Server",
-                mode = "number", maxLength = 8,
-            })
-            if not code then return false end
-            local registered, err = bank:request("CLOUD_SERVER_REGISTER",
-                { code = code, name = "Cloud " .. os.getComputerID() }, 6)
-            if registered then
-                state.server_token = registered.server_token
-                state.server_id = registered.server_id
-                save()
-                logActivity("Registered as " .. tostring(registered.server_id),
-                    colors.lime)
-            else
-                ui.message(target, "error", "NOT REGISTERED", err, 2)
-            end
-        end
-    end
-    return state.server_token ~= nil
+    if state.server_token then return true end
+    return ui.serverSetup(target, { title = "Cloud Server", bank = bank, action = "CLOUD_SERVER_REGISTER",
+        name = "Cloud", joined = function(given)
+            state.server_token, state.server_id = given.server_token, given.server_id
+            save()
+            logActivity("Registered as " .. tostring(given.server_id), colors.lime)
+        end })
 end
 
 if rawget(_G, "PUMPE_TEST_MODE") == "cloud_server" then
@@ -455,8 +439,7 @@ if rawget(_G, "PUMPE_TEST_MODE") == "cloud_server" then
 end
 
 if type(ui.useMainColor) == "function" then ui.useMainColor(ROOT) end
-ui.usePhoneStyle(false)
-ui.boot(target, "CLOUD SERVER", (ui.osLabel and ui.osLabel(config) or "FoxyOS"))
+ui.boot(target, "Cloud Server", (ui.osLabel and ui.osLabel(config) or "FoxyOS"))
 net.autoUpdate(config, "cloud", ROOT, nil,
     { force = true, programVersion = PROGRAM_VERSION })
 net.openModems()

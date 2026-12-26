@@ -32,22 +32,22 @@ kiosk.push(script.inputs, "Ana Fox")
 kiosk.push(script.pins, "1234")
 -- A new event: on sale later, three each.
 kiosk.push(script.actions, "create")
-kiosk.push(script.inputs, "Fox Fest", "Loud", "The Den", "50", "2000")
-kiosk.push(script.confirms, false)                -- not now: later
-kiosk.push(script.inputs, "48", "1800", "3")      -- on sale day 48 18:00, 3 each
-kiosk.push(script.confirms, true)                 -- create it
-kiosk.push(script.confirms, true)                 -- add a ticket type
-kiosk.push(script.inputs, "General", "Standing", "10", "100")
-kiosk.push(script.confirms, false)                -- that is all
--- Its page: a presale, and invitations.
-kiosk.push(script.actions, "tab:events", "event:EVT000001", function(seen)
-    local frame = seen.frames[#seen.frames]
-    assert(kiosk.has(frame, "ON SALE DAY 48 18:00"), "when the sale opens")
-    assert(kiosk.has(frame, "3 per person"), "and the limit")
-    return "presale"
-end)
-kiosk.push(script.inputs, "47", "1200")           -- presale day 47 12:00
+-- On sale day 48 18:00, three each; then its first ticket type.
+kiosk.push(script.inputs, { title = "Fox Fest", description = "Loud", location = "The Den",
+    event_day = "50", event_time = "20:00", release = "later", release_day = "48",
+    release_time = "1800", limit = "3" })
 kiosk.push(script.actions, "add")
+kiosk.push(script.inputs, { name = "General", description = "Standing", price = "10",
+    quantity = "100" })
+-- Its page: a presale, and invitations.
+kiosk.push(script.actions, function(seen)
+    local frame = seen.frames[#seen.frames]
+    assert(kiosk.has(frame, "48 18:00"), "when the sale opens" .. table.concat(frame, "|"))
+    assert(kiosk.has(frame, "3 each"), "and the limit")
+    return "sale"
+end)
+kiosk.push(script.inputs, { presale = true, presale_day = "47", presale_time = "1200" })
+kiosk.push(script.actions, "presale", "add")
 kiosk.push(script.inputs, "kit@foxy.com")
 kiosk.push(script.actions, "add")
 kiosk.push(script.inputs, "Sam Hare")
@@ -55,8 +55,8 @@ kiosk.push(script.actions, "add")
 kiosk.push(script.inputs, "nobody@foxy.com")      -- refused
 kiosk.push(script.actions, function(seen)
     local frame = seen.frames[#seen.frames]
-    assert(kiosk.has(frame, "2 invited"), "two on the list")
-    assert(kiosk.has(frame, "no FoxMail"), "and who could not be mailed")
+    assert(kiosk.has(frame, "2 for the presale, day 47 12:00"), "two on the list")
+    assert(kiosk.has(frame, "No FoxMail"), "and who could not be mailed")
     return "invite:2"
 end)
 kiosk.push(script.confirms, true)                 -- take Sam's back
@@ -71,9 +71,13 @@ local seen = kiosk.run({ file = "event_kiosk.lua", bank = real, script = script,
     device = { last_name = "" }, color = { color = "orange" } })
 assert(kiosk.said(seen, "Event created"))
 assert(kiosk.said(seen, "Invite mailed").body == "Kit Wolf")
-assert(kiosk.said(seen, "INVITED").body == "Sam Hare",
+assert(kiosk.said(seen, "Invited").body == "Sam Hare",
     "Sam has no FoxMail address: invited, not mailed")
-assert(kiosk.said(seen, "Not invited").body:find("nobody@foxy.com", 1, true))
+local refused
+for _, message in ipairs(seen.messages) do
+    refused = refused or tostring(message.title):find("nobody@foxy.com", 1, true)
+end
+assert(refused, "nobody by that name, said on the form")
 
 -- What the Bank holds.
 local event
@@ -94,10 +98,7 @@ kiosk.push(script.actions, "login")
 kiosk.push(script.inputs, "Ana Fox")
 kiosk.push(script.pins, "1234")
 kiosk.push(script.actions, "tab:events", "event:EVT000001", "sale")
-kiosk.push(script.confirms, false)                -- keep when the sale opens
-kiosk.push(script.inputs, "3")                    -- still 3 each
-kiosk.push(script.confirms, true)                 -- FoxyCloud+ first: yes
-kiosk.push(script.inputs, "46", "1000")           -- day 46 10:00
+kiosk.push(script.inputs, { plus = true, plus_day = "46", plus_time = "1000" })
 kiosk.push(script.actions, "back", "tab:home", "exit")
 seen = kiosk.run({ file = "event_kiosk.lua", bank = real, script = script,
     device = { last_name = "" }, color = { color = "orange" } })

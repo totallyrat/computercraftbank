@@ -112,7 +112,7 @@ function kiosk.run(options)
     function ui.fill(_, x, y, width, height) box("fill", x, y, width, height) end
     function ui.card(_, x, y, width, height) box("card", x, y, width, height) end
     function ui.progress(_, x, y, width) box("progress", x, y, width, 1) end
-    function ui.truncate(value, maximum) return tostring(value or ""):sub(1, math.max(0, maximum)) end
+    function ui.truncate(value, maximum) return realUi.truncate(value, maximum) end
     function ui.header(_, title, subtitle)
         assert(#tostring(title) <= WIDTH - 3, "title clipped: " .. tostring(title))
         assert(#tostring(subtitle or "") <= WIDTH - 3, "subtitle clipped: " .. tostring(subtitle))
@@ -130,9 +130,9 @@ function kiosk.run(options)
         draw(value)
     end
     function ui.wrappedText(_, x, y, value, width, lines)
-        box("wrapped text", x, y, width, lines)
-        assert(#wrap(value, width) <= lines or true)
+        box("wrapped text", x, y, width, math.min(#realUi.wrap(value, width), lines or 1))
         draw(value)
+        return math.min(#realUi.wrap(value, width), math.max(1, lines or 1))
     end
     function ui.message(_, kind, title, body)
         seen.messages[#seen.messages + 1] = { kind = kind, title = title, body = body }
@@ -144,6 +144,7 @@ function kiosk.run(options)
     function ui.input(_, title, spec)
         draw("input:" .. title)
         seen.inputs[#seen.inputs + 1] = { title = title, mode = spec and spec.mode }
+        if os.getenv("TRACE") then print("> TYPE " .. title .. ": " .. tostring(script.inputs[1])) end
         return take(script.inputs, "text box: " .. title)
     end
     function ui.pin(_, title)
@@ -168,7 +169,9 @@ function kiosk.run(options)
         local scene, tappable = { width = WIDTH, height = HEIGHT, target = surface }, {}
         function scene:button(id, x, y, width, height, label, spec)
             box("button " .. tostring(label), x, y, width, height)
-            assert(#wrap(label, math.max(1, width - 2)) <= height,
+            -- "< Back" on the last row is the mark beside the title.
+            assert(#wrap(label, math.max(1, width - 2)) <= height
+                or y == HEIGHT and tostring(label):sub(1, 2) == "< ",
                 "button label clipped: " .. tostring(label))
             draw(label)
             if not (spec and spec.disabled) then tappable[id] = true end
@@ -178,9 +181,20 @@ function kiosk.run(options)
             tappable[id] = true
         end
         function scene:wait(spec)
+            if os.getenv("TRACE") then
+                local ids = {}
+                for id in pairs(tappable) do ids[#ids + 1] = tostring(id) end
+                table.sort(ids)
+                local shown = {}
+                for _, value in ipairs(frame) do
+                    if value ~= "" and value ~= "\149" then shown[#shown + 1] = value end
+                end
+                print("  [" .. table.concat(shown, " | ") .. "]\n  {" .. table.concat(ids, " ")
+                    .. "}\n> " .. tostring(script.actions[1]))
+            end
             local action = take(script.actions, "tap")
             assert(action:sub(1, 2) == "__" or tappable[action],
-                "tapped " .. action .. ", which is not on the screen")
+                "tapped " .. action .. ", which is not on the screen: " .. table.concat(frame, " | "))
             return action
         end
         return scene
@@ -210,7 +224,12 @@ function kiosk.run(options)
         return ui.moreMenu(target, spec)
     end
     realUi.moreMenu = function(target, spec) return ui.moreMenu(target, spec) end
-    ui.runTabs = realUi.runTabs
+    function ui.big(_, x, y, value, _, scale)
+        box("big " .. tostring(value), x, y, realUi.bigWidth(value, scale), 2 * (scale or 1))
+        draw(value)
+    end
+    function ui.box(_, x, y, width, height) box("box", x, y, width, height) end
+    function ui.avatar(_, x, y) box("avatar", x, y, 3, 2) end
     -- FoxyOS 12: the MyID Verifier is drawn by lib/ui (its own test covers
     -- that); here a kiosk only has to put the typed code to the Bank.
     ui.myIdVerifier = function(_, ask)
@@ -219,7 +238,7 @@ function kiosk.run(options)
         seen.verified = seen.verified or {}
         seen.verified[#seen.verified + 1] = answer
     end
-    package.loaded["lib.ui"] = ui
+    package.loaded["lib.ui"] = dofile("ui_stub_fill.lua")(ui, { pocket = false })
 
     assert(loadfile("../" .. options.file))()
     for name, queue in pairs(script) do
@@ -232,7 +251,8 @@ function kiosk.has(frame, wanted)
     for _, value in ipairs(frame or {}) do
         if tostring(value):find(wanted, 1, true) then return true end
     end
-    return false
+    -- Words wrapped onto more than one row, a row at a time.
+    return table.concat(frame or {}, " "):find(wanted, 1, true) ~= nil
 end
 
 function kiosk.anyFrame(seen, wanted)

@@ -1,5 +1,5 @@
 -- PUMPE APP: Radio
--- PUMPE APP ICON: f1ffff1f/1ff11ff1/1ff88ff1/f1f88f1f/ff8ff8ff/f8ffff8f
+-- PUMPE APP ICON: a0aaaa0a/0aa00aa0/0aa44aa0/a0a44a0a/aa4aa4aa/a4aaaa4a
 -- PUMPE APP ACTION: dial | Dial | Turn the dial, find a station
 -- PUMPE APP ACTION: favorites | Favorites | State Radios, Featured, saved
 
@@ -27,7 +27,7 @@ magenta = colors.magenta, pink = colors.pink, brown = colors.brown,
 white = colors.white, lightGray = colors.lightGray }
 local kept = type(api.load) == "function" and api.load() or {}
 local state = { frequency = tonumber(kept.frequency) or 984, saved = kept.saved or {},
-player_id = kept.player_id, players = nil, tuned = nil, scroll = 0 }
+player_id = kept.player_id, players = nil, tuned = nil }
 
 local function running() return api.running() end
 local function ask(action, payload) return music.ask(action, payload or {}) end
@@ -103,31 +103,27 @@ end
 
 local function choosePlayer()
 refreshPlayers()
-local items = {}
-for _, player in ipairs(state.players or {}) do
-items[#items + 1] = player
-end
+local items, list = state.players or {}, { offset = 0 }
 while running() do
-local width, height = target.getSize()
+local _, height = target.getSize()
 ui.clear(target)
-ui.header(target, "Plays on", #items .. " Music Players", util.formatClock())
+ui.header(target, "Plays on", #items .. (#items == 1 and " Music Player"
+or " Music Players"), util.formatClock())
 local scene = ui.scene(target)
-for index, player in ipairs(items) do
-local y = 1 + index * 3
-if y + 1 > height - 2 then break end
+scene:list({ items = items, top = 5, bottom = height - 2, pitch = 3, gap = 1,
+state = list, draw = function(player, _, y, room)
 local on = player.player_id == state.player_id
-scene:button("player:" .. player.player_id, 2, y, width - 2, 2,
-ui.truncate(player.label, width - 4) .. "\n"
-.. (player.online and "On" or "Off"),
-{ background = on and colors.orange or ui.theme.panel,
-foreground = on and colors.black or nil })
-end
+scene:row("player:" .. player.player_id, 2, y, room - 2, {
+title = player.label, detail = player.online and "On" or "Off",
+mark = player.online and ui.theme.success or ui.theme.panel,
+right = on and "\7" or nil, rightInk = colors.orange,
+ink = on and colors.orange or nil })
+end })
 if #items == 0 then
-ui.wrappedText(target, 2, 5, "No Music Player yet. Put a speaker beside a"
-.. " computer, run Easy Deployment, choose Music Player and sign in.",
-width - 2, 6, ui.theme.muted)
+ui.empty(target, 5, height - 2, "No Music Player yet", "Put a speaker beside a"
+.. " computer, run Easy Deployment, choose Music Player and sign in on it.")
 end
-scene:button("back", 1, height, 8, 1, "< Back", { background = ui.theme.panel })
+scene:button("back", 1, height, 8, 1, "< Back", { background = ui.theme.background })
 local action = scene:wait()
 if action == "back" or action == "__terminate" then return end
 local id = action and action:match("^player:(.+)$")
@@ -169,7 +165,7 @@ local function callIn(number)
 local price = api.config and api.config.phone_call_price or 50
 if not ui.confirm(target, "Call " .. number, "A call is " .. util.money(price,
 api.config and api.config.currency or "$") .. ". Every call is one more entry.",
-"CALL", "BACK") then return end
+"Call", "Back") then return end
 local placed, err = api.request("PHONE_CALL", { number = number }, true)
 if placed then said("success", "You're in", "Good luck") else said("error", "No", err) end
 end
@@ -190,56 +186,60 @@ local width = target.getSize()
 local bottom = ui.contentBottom(target)
 ui.clear(target)
 local player = current()
-ui.header(target, "Radio", "87.5 to 108.0", util.formatClock())
+ui.header(target, "Radio", player and ("On " .. player.label .. " \31")
+or "No Music Player \31", util.formatClock())
 local scene = ui.scene(target)
+scene:hotspot("player", 1, 3, width, 1)
 local found = state.tuned
 local tint = found and colorOf(found.color) or ui.theme.muted
-big(4, label(state.frequency), tint)
-local y = 10
-if not state.reachable then
-ui.center(target, y, "The Music Server is not running", ui.theme.warning)
-elseif found then
-ui.fill(target, 2, y, width - 2, 2, tint)
-ui.text(target, 3, y, ui.truncate(found.name .. (found.plus and "  RADIO+" or ""),
-width - 4), ui.inkOn(tint), tint)
-ui.text(target, 3, y + 1, ui.truncate(not found.on_air and "Off the air"
-or found.giveaway and ("GIVEAWAY! " .. found.giveaway.number)
+big(5, label(state.frequency), tint)
+if found then
+local on = isSaved(found.station_id)
+local ink = ui.inkOn(tint)
+ui.box(target, 2, 11, width - 2, 2, tint)
+ui.text(target, 3, 11, ui.truncate(found.name .. (found.plus and "  Radio+" or ""),
+width - 7), ink, tint)
+ui.text(target, 3, 12, ui.truncate(not found.on_air and "Off the air"
+or found.giveaway and ("Giveaway! " .. found.giveaway.number)
 or found.now and (found.now.title .. (found.now.artist and (" - "
-.. found.now.artist) or "")) or "Static", width - 4), ui.inkOn(tint), tint)
+.. found.now.artist) or "")) or "Static", width - 4), ink, tint)
+if found.plus then
+ui.text(target, width - 3, 11, "\3", on and ink or ui.lipOf(tint), tint)
+scene:hotspot("save", width - 5, 11, 4, 2)
+end
 else
-ui.center(target, y, "~ static ~", ui.theme.muted)
+ui.center(target, 11, state.reachable and "Static" or "Offline", state.reachable
+and ui.theme.muted or ui.theme.warning)
+ui.center(target, 12, state.reachable and "Nobody here" or "No Music Server",
+ui.theme.muted)
+end
+if found and found.giveaway then
+scene:action("call", "Call in", { background = colors.yellow,
+foreground = colors.black })
 end
 
 local barW = width - 2
 local at = math.floor((state.frequency - LOW) / (HIGH - LOW) * (barW - 1) + 0.5)
+ui.fill(target, 2, 14, barW, 2, ui.theme.panel)
 for column = 0, barW - 1 do
 local frequency = LOW + math.floor(column * (HIGH - LOW) / (barW - 1) + 0.5)
-scene:button("dial:" .. frequency, 2 + column, 13, 1, 1, column == at and "|"
-or (column % 5 == 0 and ":" or "."), { background = column == at and tint
-or ui.theme.panel, foreground = column == at and ui.inkOn(tint) or ui.theme.muted,
-flash = false })
+if column == at then
+ui.fill(target, 2 + column, 14, 1, 2, tint == ui.theme.muted and colors.orange
+or tint)
+else
+ui.text(target, 2 + column, 14, column % 5 == 0 and "\149" or "'",
+ui.theme.muted, ui.theme.panel)
+end
+scene:hotspot("dial:" .. frequency, 2 + column, 14, 1, 2)
 end
 local quarter = math.floor((width - 5) / 4)
-local steps = { { "down10", "<<" }, { "down", "<" }, { "up", ">" }, { "up10", ">>" } }
+local steps = { { "down10", "\17\17" }, { "down", "\17" }, { "up", "\16" },
+{ "up10", "\16\16" } }
 for index, step in ipairs(steps) do
-scene:button(step[1], 2 + (index - 1) * (quarter + 1), 15, index == 4
-and (width - 1 - 3 * (quarter + 1)) or quarter, 1, step[2],
+scene:button(step[1], 2 + (index - 1) * (quarter + 1), bottom - 1, index == 4
+and (width - 2 - 3 * (quarter + 1)) or quarter, 2, step[2],
 { background = ui.theme.panel, flash = false })
 end
-if found and found.plus then
-local saved = isSaved(found.station_id)
-scene:button("save", 2, math.min(17, bottom - 1), math.floor(width / 2) - 1, 1,
-saved and "SAVED" or "SAVE", { background = saved and tint or ui.theme.panel,
-foreground = saved and ui.inkOn(tint) or nil })
-end
-if found and found.giveaway then
-scene:button("call", math.floor(width / 2) + 1, math.min(17, bottom - 1),
-width - math.floor(width / 2) - 1, 1, "CALL IN",
-{ background = colors.yellow, foreground = colors.black })
-end
-scene:button("player", 2, 9, width - 2, 1, ui.truncate("Plays on "
-.. (player and player.label or "a Music Player") .. "  >", width - 4),
-{ background = ui.theme.background, foreground = ui.theme.muted })
 ui.tabBar(scene, target, tabs.list, tabs.active, tabs.color)
 local action = scene:wait({ tickRate = 1 })
 if action == "home" or action == "__terminate" or (action or ""):match("^tab:") then
@@ -270,81 +270,54 @@ end
 
 
 local function favoritesPage(tabs)
+local list = { offset = 0 }
 if not state.players then refreshPlayers() end
 while running() do
 local listed, err = ask("MUSIC_FAVORITES", { saved = state.saved })
 local width = target.getSize()
 local bottom = ui.contentBottom(target)
 ui.clear(target)
-ui.header(target, "Favorites", "State, Featured, saved", util.formatClock())
+ui.header(target, "Favorites", "Tap one to play it", util.formatClock())
 local scene = ui.scene(target)
 local rows = {}
-local function heading(text) rows[#rows + 1] = { heading = text } end
-if listed then
-heading("STATE RADIOS")
-for _, radio in ipairs(listed.radios) do
-rows[#rows + 1] = { id = "radio:" .. radio.radio_id, radio = radio,
-line = radio.giveaway and ("GIVEAWAY! " .. radio.giveaway.number)
+for _, saved in ipairs(listed and listed.saved or {}) do
+rows[#rows + 1] = { id = "station:" .. saved.station_id, radio = saved,
+line = saved.label .. ", " .. (saved.now and saved.now.title or "static"),
+saved = true }
+end
+for _, radio in ipairs(listed and listed.radios or {}) do
+rows[#rows + 1] = { id = "radio:" .. radio.radio_id, radio = radio, kind = "State",
+line = radio.giveaway and ("Giveaway! " .. radio.giveaway.number)
 or radio.now and radio.now.title or "Off air" }
 end
-if listed.featured then
-heading("FEATURED TODAY")
-rows[#rows + 1] = { id = "station:" .. listed.featured.station_id,
-radio = listed.featured, line = listed.featured.label .. "  "
-.. (listed.featured.now and listed.featured.now.title or "Static") }
+local featured = listed and listed.featured
+if featured then
+table.insert(rows, 1, { id = "station:" .. featured.station_id, radio = featured,
+kind = "Today", line = featured.label .. ", " .. (featured.now
+and featured.now.title or "static") })
 end
-heading("SAVED")
-for _, saved in ipairs(listed.saved) do
-rows[#rows + 1] = { id = "station:" .. saved.station_id, radio = saved,
-line = saved.label .. "  " .. (saved.now and saved.now.title or "Static"),
-removable = true }
+scene:list({ items = rows, top = 5, bottom = bottom, pitch = 3, gap = 1, state = list,
+draw = function(row, _, y, room)
+scene:row(row.id, 2, y, room - 2, { avatar = row.radio.name,
+color = colorOf(row.radio.color), title = row.radio.name,
+detail = row.line, right = row.kind or "\3", rightInk = row.saved
+and colors.red or ui.theme.muted })
+if row.saved then
+scene:hotspot("forget:" .. row.radio.station_id, room - 3, y, 4, 1)
 end
-if #listed.saved == 0 then
-rows[#rows + 1] = { note = "Find a Radio+ station on the dial and SAVE it." }
-end
-end
-
-local y, shown = 4, 0
-state.scroll = math.max(0, math.min(state.scroll, #rows - 1))
-for index = state.scroll + 1, #rows do
-local row = rows[index]
-local tall = row.radio and 2 or 1
-if y + tall - 1 > bottom - 1 then break end
-if row.heading then
-ui.text(target, 2, y, row.heading, ui.theme.muted)
-elseif row.note then
-ui.text(target, 2, y, ui.truncate(row.note, width - 2), ui.theme.muted)
-else
-local band = colorOf(row.radio.color)
-scene:button(row.id, 2, y, width - (row.removable and 5 or 2), 2, "",
-{ background = band })
-ui.text(target, 3, y, ui.truncate(row.radio.name, width - 7), ui.inkOn(band), band)
-ui.text(target, 3, y + 1, ui.truncate(row.line, width - 7), ui.inkOn(band), band)
-if row.removable then
-scene:button("forget:" .. row.radio.station_id, width - 2, y, 3, 2, "x",
-{ background = ui.theme.danger })
-end
-end
-y, shown = y + tall, shown + 1
-end
+end })
 if not listed then
-ui.wrappedText(target, 2, 6, tostring(err or "The Music Server is not running"),
-width - 2, 3, ui.theme.warning)
-end
-if state.scroll > 0 then
-scene:button("scrollup", width - 3, 2, 3, 1, "^", { background = ui.theme.panel })
-end
-if state.scroll + shown < #rows then
-scene:button("scrolldown", width - 3, bottom - 1, 3, 1, "v",
-{ background = ui.theme.panel })
+ui.empty(target, 5, bottom, "Offline", tostring(err
+or "The Music Server is not running"))
+elseif #rows == 0 then
+ui.empty(target, 5, bottom, "No stations yet", "Find one on the dial, and tap its"
+.. " heart.")
 end
 ui.tabBar(scene, target, tabs.list, tabs.active, tabs.color)
 local action = scene:wait({ tickRate = 3 })
 if action == "home" or action == "__terminate" or (action or ""):match("^tab:") then
 return action
 end
-if action == "scrollup" then state.scroll = math.max(0, state.scroll - 3)
-elseif action == "scrolldown" then state.scroll = state.scroll + 3 end
 local radioId = action and action:match("^radio:(.+)$")
 local stationId = action and action:match("^station:(.+)$")
 local forget = action and action:match("^forget:(.+)$")

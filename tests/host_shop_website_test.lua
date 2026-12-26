@@ -43,7 +43,7 @@ end
 
 local script = phone.script()
 phone.push(script.actions, "company:1", "tab:store", function(seen)
-    assert(phone.has(phone.last(seen), "Put it on the web"), "on the store's page")
+    assert(phone.has(phone.last(seen), "On the web"), "on the store's page")
     return "shopsite"
 end, function(seen)
     local frame = phone.last(seen)
@@ -71,11 +71,11 @@ end, "rename", function(seen)
     assert(phone.has(phone.last(seen), "fox-goods.shop"), "renamed")
     return "back"
 end, function(seen)
-    assert(phone.has(phone.last(seen), "Web: fox-goods.shop"),
+    assert(phone.has(phone.last(seen), "fox-goods.shop"),
         "the store's page says where it is on the web")
     return "shopsite"
 end, "down", "back", function(seen)
-    assert(phone.has(phone.last(seen), "Put it on the web"), "and that it is not any more")
+    assert(phone.has(phone.last(seen), "Get an address"), "and that it is not any more")
     return "home"
 end, "home")
 phone.push(script.inputs, "FoxGoods", "fox-goods")
@@ -106,13 +106,13 @@ handle:close()
 script = phone.script()
 phone.push(script.actions, function(seen)
     local frame = phone.last(seen)
-    assert(phone.has(frame, "Fox Goods") and phone.has(frame, "Shop now"),
+    assert(phone.has(frame, "Fox Goods") and phone.has(frame, "Come in"),
         "the store's own front door")
     assert(phone.has(frame, "foxgoods.shop"), "with its address where the tagline was")
     assert(not phone.has(frame, "Search stores"), "not every store there is")
     return "shop"
 end, function(seen)
-    assert(phone.has(phone.last(seen), "Lamp  $12"), "the store's products")
+    assert(phone.has(phone.last(seen), "Lamp"), "the store's products")
     return "back"
 end, "home")
 phone.run({ bank = bank, who = kit, file = scratch, script = script, app_id = "SHOP" })

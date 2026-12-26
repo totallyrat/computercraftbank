@@ -1,50 +1,56 @@
 {
   "schema": 1,
   "channel": "stable",
-  "version": "18.4.1",
-  "label": "FoxyOS 18.4.1",
+  "version": "19.0.0",
+  "label": "FoxyOS 19",
   "notes": "FoxyOS automatic internet release",
   "changes": [
-    "The new Music app now opens.",
-    "Up to 30 apps.",
-    "Covers draw as they were painted."
+    "Text boxes show what you type.",
+    "Write where you read.",
+    "One page instead of ten questions.",
+    "A new look, everywhere.",
+    "The wheel and the keyboard work.",
+    "A roulette table.",
+    "Tabs on the last row.",
+    "Easy Deployment, redrawn.",
+    "Moved."
   ],
   "files": [
     {
       "path": "bank_server.lua",
       "source": "dist/bank_server.lua",
-      "size": 275939,
-      "checksum": "79bebe03"
+      "size": 274928,
+      "checksum": "f2df5ed0"
     },
     {
       "path": "pumpe.lua",
       "source": "dist/pumpe.lua",
-      "size": 304510,
-      "checksum": "4741740c"
+      "size": 292025,
+      "checksum": "8bc136fb"
     },
     {
       "path": "service_kiosk.lua",
       "source": "dist/service_kiosk.lua",
-      "size": 8140,
-      "checksum": "6b1121cc"
+      "size": 7205,
+      "checksum": "a2e6284c"
     },
     {
       "path": "event_kiosk.lua",
       "source": "dist/event_kiosk.lua",
-      "size": 37123,
-      "checksum": "2f115b18"
+      "size": 31868,
+      "checksum": "4b2c0878"
     },
     {
       "path": "tax_controller.lua",
       "source": "dist/tax_controller.lua",
-      "size": 1742,
-      "checksum": "8567fb1c"
+      "size": 1348,
+      "checksum": "8c433910"
     },
     {
       "path": "startup.lua",
       "source": "dist/startup.lua",
-      "size": 39423,
-      "checksum": "fe88bf88"
+      "size": 42272,
+      "checksum": "3c2189da"
     },
     {
       "path": "launcher.lua",
@@ -55,8 +61,8 @@
     {
       "path": "config.lua",
       "source": "dist/config.lua",
-      "size": 3907,
-      "checksum": "2a685261"
+      "size": 3903,
+      "checksum": "08cad51d"
     },
     {
       "path": "lib/net.lua",
@@ -67,8 +73,8 @@
     {
       "path": "lib/ui.lua",
       "source": "dist/lib/ui.lua",
-      "size": 66523,
-      "checksum": "98e049a7"
+      "size": 114893,
+      "checksum": "0850b969"
     },
     {
       "path": "lib/update.lua",
@@ -79,120 +85,120 @@
     {
       "path": "lib/util.lua",
       "source": "dist/lib/util.lua",
-      "size": 11922,
-      "checksum": "782236a1"
+      "size": 12267,
+      "checksum": "3b3c4a78"
     }
   ],
   "extra_files": [
     {
       "path": "border_controller.lua",
       "source": "dist/border_controller.lua",
-      "size": 23190,
-      "checksum": "a613941b"
+      "size": 19148,
+      "checksum": "11b85364"
     },
     {
       "path": "ccg.lua",
       "source": "dist/ccg.lua",
-      "size": 6140,
-      "checksum": "bbe2c950"
+      "size": 5304,
+      "checksum": "c87ff6e7"
     }
   ],
   "optional_files": [
     {
       "path": "gps_anchor.lua",
       "source": "dist/gps_anchor.lua",
-      "size": 5181,
-      "checksum": "899fd4a3"
+      "size": 4631,
+      "checksum": "2923be50"
     },
     {
       "path": "admin_terminal.lua",
       "source": "dist/admin_terminal.lua",
-      "size": 40930,
-      "checksum": "df9eaf2a"
+      "size": 33778,
+      "checksum": "7d14fb5e"
     },
     {
       "path": "app_server.lua",
       "source": "dist/app_server.lua",
-      "size": 21904,
-      "checksum": "6fc98b2d"
+      "size": 21892,
+      "checksum": "00eee43d"
     },
     {
       "path": "foxy.lua",
       "source": "dist/foxy.lua",
-      "size": 36850,
-      "checksum": "c008f05e"
+      "size": 30545,
+      "checksum": "4f09bd61"
     },
     {
       "path": "bank_app_server.lua",
       "source": "dist/bank_app_server.lua",
-      "size": 40879,
-      "checksum": "8aa5563e"
+      "size": 38834,
+      "checksum": "0638bf9e"
     },
     {
       "path": "buckapp.lua",
       "source": "dist/buckapp.lua",
-      "size": 9590,
-      "checksum": "cfb56044"
+      "size": 10124,
+      "checksum": "7aebcc41"
     },
     {
       "path": "ccg_server.lua",
       "source": "dist/ccg_server.lua",
-      "size": 110352,
-      "checksum": "6a33c4bd"
+      "size": 109783,
+      "checksum": "05088969"
     },
     {
       "path": "revolution.lua",
       "source": "dist/revolution.lua",
-      "size": 16187,
-      "checksum": "c9d69e77"
+      "size": 17097,
+      "checksum": "ab43ee94"
     },
     {
       "path": "bank_vault.lua",
       "source": "dist/bank_vault.lua",
-      "size": 194143,
-      "checksum": "ab94aca1"
+      "size": 194118,
+      "checksum": "d966c652"
     },
     {
       "path": "internet_server.lua",
       "source": "dist/internet_server.lua",
-      "size": 12647,
-      "checksum": "baf1ab23"
+      "size": 12664,
+      "checksum": "1935d8ae"
     },
     {
       "path": "wc.lua",
       "source": "dist/wc.lua",
-      "size": 14490,
-      "checksum": "ce41c116"
+      "size": 12677,
+      "checksum": "ed59ed40"
     },
     {
       "path": "internet.lua",
       "source": "dist/internet.lua",
-      "size": 5498,
-      "checksum": "e2bd129c"
+      "size": 4744,
+      "checksum": "8a6341fc"
     },
     {
       "path": "delivery_terminal.lua",
       "source": "dist/delivery_terminal.lua",
-      "size": 67505,
-      "checksum": "3f013bc1"
+      "size": 66392,
+      "checksum": "bb073bde"
     },
     {
       "path": "shop.lua",
       "source": "dist/shop.lua",
-      "size": 27611,
-      "checksum": "3f531803"
+      "size": 27587,
+      "checksum": "3b86dfdb"
     },
     {
       "path": "foxmail.lua",
       "source": "dist/foxmail.lua",
-      "size": 13140,
-      "checksum": "7ce283b2"
+      "size": 12185,
+      "checksum": "ea65daba"
     },
     {
       "path": "company.lua",
       "source": "dist/company.lua",
-      "size": 70691,
-      "checksum": "bec2c411"
+      "size": 70633,
+      "checksum": "c9b68434"
     },
     {
       "path": "brickbreaker.lua",
@@ -203,56 +209,56 @@
     {
       "path": "invt.lua",
       "source": "dist/invt.lua",
-      "size": 21684,
-      "checksum": "5944108b"
+      "size": 18733,
+      "checksum": "64f17341"
     },
     {
       "path": "yap.lua",
       "source": "dist/yap.lua",
-      "size": 22831,
-      "checksum": "9f27d3c3"
+      "size": 21553,
+      "checksum": "adbd6c15"
     },
     {
       "path": "ccg_home.lua",
       "source": "dist/ccg_home.lua",
-      "size": 41903,
-      "checksum": "ff31948a"
+      "size": 41473,
+      "checksum": "e80e1cda"
     },
     {
       "path": "ccg_casino.lua",
       "source": "dist/ccg_casino.lua",
-      "size": 70937,
-      "checksum": "d58cf9c0"
+      "size": 71196,
+      "checksum": "1d67b614"
     },
     {
       "path": "cloud_server.lua",
       "source": "dist/cloud_server.lua",
-      "size": 18864,
-      "checksum": "bf822f7c"
+      "size": 18237,
+      "checksum": "43db5ad8"
     },
     {
       "path": "foxycloud.lua",
       "source": "dist/foxycloud.lua",
-      "size": 27321,
-      "checksum": "a5bb16b9"
+      "size": 24402,
+      "checksum": "d68d4fe5"
     },
     {
       "path": "music_server.lua",
       "source": "dist/music_server.lua",
-      "size": 150946,
-      "checksum": "126eda80"
+      "size": 146605,
+      "checksum": "5cdb6eb3"
     },
     {
       "path": "music_player.lua",
       "source": "dist/music_player.lua",
-      "size": 52943,
-      "checksum": "62427673"
+      "size": 51488,
+      "checksum": "1e162e4d"
     },
     {
       "path": "music.lua",
       "source": "dist/music.lua",
-      "size": 13864,
-      "checksum": "6a1d897d"
+      "size": 13867,
+      "checksum": "239702cb"
     },
     {
       "path": "lib/music.lua",
@@ -263,14 +269,14 @@
     {
       "path": "lib/musicui.lua",
       "source": "dist/lib/musicui.lua",
-      "size": 35929,
-      "checksum": "7e4196f0"
+      "size": 38296,
+      "checksum": "6ca7d65a"
     },
     {
       "path": "lib/desktop.lua",
       "source": "dist/lib/desktop.lua",
-      "size": 24612,
-      "checksum": "9f41aff7"
+      "size": 24780,
+      "checksum": "27f6921f"
     },
     {
       "path": "lib/trivia.lua",
@@ -281,20 +287,20 @@
     {
       "path": "radio_broadcaster.lua",
       "source": "dist/radio_broadcaster.lua",
-      "size": 37292,
-      "checksum": "4a2ffc5f"
+      "size": 36327,
+      "checksum": "3d9da859"
     },
     {
       "path": "radio.lua",
       "source": "dist/radio.lua",
-      "size": 13424,
-      "checksum": "e97e4c62"
+      "size": 12395,
+      "checksum": "d9d83552"
     },
     {
       "path": "artists.lua",
       "source": "dist/artists.lua",
-      "size": 18036,
-      "checksum": "ff3a63f9"
+      "size": 16574,
+      "checksum": "b4f1bb99"
     }
   ],
   "roles": {

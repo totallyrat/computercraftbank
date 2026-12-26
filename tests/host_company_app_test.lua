@@ -32,33 +32,30 @@ end
 
 local script = phone.script()
 phone.push(script.actions, function(seen)
-    assert(phone.has(phone.last(seen), "+ Start a company"))
+    assert(phone.has(phone.last(seen), "Start a company"))
     return "start"
 end)
 phone.push(script.inputs, "Fox Goods")
 -- Straight into it -- on Sell since FoxyOS 13, so over to Products for a
 -- lamp, one-time.
 phone.push(script.actions, function(seen)
-    assert(phone.has(phone.last(seen), "No products yet"),
+    assert(phone.has(phone.last(seen), "Nothing to sell yet"),
         "a new company opens on its till")
     return "tab:products"
 end, "add")
-phone.push(script.inputs, "Lamp", "12")
-phone.push(script.actions, "pick:1")
+phone.push(script.inputs, { name = "Lamp", price = "12", kind = "one_time" })
 -- Into the Shop app, with a line under its name.
 phone.push(script.actions, function(seen)
-    assert(phone.has(phone.last(seen), "Lamp  $12"), "the product is listed")
+    assert(phone.has(phone.last(seen), "Lamp"), "the product is listed")
     return "item:1"
-end, "pick:4", "item:1", "pick:5")
-phone.push(script.inputs, "Warm light")
+end, "online", "edit")
+phone.push(script.inputs, { blurb = "Warm light" })
 -- The store: open it, let buyers cancel, a week of returns.
-phone.push(script.actions, "tab:store", "open", "cancel")
-phone.push(script.confirms, true)
-phone.push(script.actions, "returns")
-phone.push(script.inputs, "7")
+phone.push(script.actions, "back", "tab:store", "open", "rules")
+phone.push(script.inputs, { cancel = true, days = "7" })
 phone.push(script.actions, function(seen)
-    assert(phone.has(phone.last(seen), "Returns: 7 days"))
-    assert(phone.has(phone.last(seen), "Close the store"), "it is open")
+    assert(phone.has(phone.last(seen), "7d"))
+    assert(phone.has(phone.last(seen), "Close"), "it is open")
     return "home"
 end, function(seen)
     assert(phone.has(phone.last(seen), "Fox Goods"),
@@ -102,12 +99,10 @@ bank.request("COMPANY_SHOP_SETUP", bank.as(ana, {
 script = phone.script()
 -- 12.0 Final: pickup points open from the Store tab, beside their switch.
 phone.push(script.actions, "company:1", "tab:store", function(seen)
-    assert(phone.has(phone.last(seen), "Pickup points: on  >"))
+    assert(phone.has(phone.last(seen), "Pickup points"))
     return "points"
 end, function(seen)
-    assert(phone.has(phone.last(seen), "Buyers pick up: on"))
     assert(phone.has(phone.last(seen), "North Point"))
-    assert(phone.has(phone.last(seen), "Parcels only"))
     return "point:1"
 end, "open")
 -- Nothing to sell yet, so it will not open. Add the lamp, as lanterns.

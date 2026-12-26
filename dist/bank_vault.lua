@@ -32,7 +32,7 @@ package.path = package.path .. ";" .. fs.combine(ROOT, "?.lua")
 
 
 
-local PROGRAM_VERSION = "18.4.1"
+local PROGRAM_VERSION = "19.0.0"
 local config = require("config")
 local util = require("lib.util")
 local net = require("lib.net")
@@ -45,8 +45,8 @@ local running = true
 local DATA_FILE = fs.combine(ROOT, "bank_vault_v1.dat")
 local PAIR_FILE = fs.combine(ROOT, "bank_pair_v1.dat")
 local activity = {}
-local dash = { core = "NO CORE", core_color = colors.orange,
-update_status = "IDLE", update_color = colors.lightGray }
+local dash = { core = "No core", core_color = colors.orange,
+update_status = "Not checked yet", update_color = colors.lightGray }
 
 local function logActivity(text, color)
 table.insert(activity, 1, {
@@ -6343,40 +6343,39 @@ end
 
 local function dashboardLoop()
 ui.serverTabs({
-target = term.current(), title = "BANK VAULT",
+target = term.current(), title = "Bank Vault",
 subtitle = "v" .. PROGRAM_VERSION,
 cards = function()
-return { { "PEOPLE", mapCount(state.holders), colors.cyan },
-{ "CHATS", mapCount(state.conversations), colors.magenta },
-{ "COUNTRIES", mapCount(state.territories), colors.lime } }
+return { { "People", mapCount(state.holders), colors.cyan },
+{ "Chats", mapCount(state.conversations), colors.magenta },
+{ "Countries", mapCount(state.territories), colors.lime } }
 end,
 lines = function()
 
 local servers, room = cloud.capacity()
-return { { "CORE  " .. dash.core, dash.core_color },
-{ "INTERNET  " .. dash.update_status, dash.update_color },
-{ "CLOUD  " .. servers .. " server" .. (servers == 1 and "" or "s")
-.. " online, " .. util.sizeText(room) .. " free",
+return { { "Bank", dash.core, dash.core_color },
+{ "Updates", dash.update_status, dash.update_color },
+{ "Cloud Servers", servers .. " online, " .. util.sizeText(room) .. " free",
 servers > 0 and colors.cyan or colors.lightGray } }
 end,
 tick = function()
 if core.id then
 dash.core = "#" .. tostring(core.id)
-.. (core.online == false and " NOT ANSWERING" or " LINKED")
+.. (core.online == false and " not answering" or " linked")
 dash.core_color = core.online == false and colors.red or colors.lime
 end
 end,
 activity = activity,
 actions = {
-{ id = "save", label = "SAVE", hint = "Write everything to disk",
+{ id = "save", label = "Save now", hint = "Write everything to disk",
 color = colors.blue, run = function()
 save()
 logActivity("Manual save complete", colors.lime)
 end },
-{ id = "stop", label = "STOP", hint = "Save and shut down", color = colors.red,
+{ id = "stop", label = "Stop the vault", hint = "Save and shut down", color = colors.red,
 run = function(terminated)
-if terminated or ui.confirm(term.current(), "STOP VAULT",
-"Save and shut down?", "STOP", "BACK") then
+if terminated or ui.confirm(term.current(), "Stop vault",
+"Save and shut down?", "Stop", "Back") then
 running = false
 save()
 return true
@@ -6387,11 +6386,11 @@ running = function() return running end,
 })
 end
 
-ui.boot(term.current(), "BANK VAULT", (ui.osLabel and ui.osLabel(config) or "FoxyOS"))
+ui.boot(term.current(), "Bank Vault", (ui.osLabel and ui.osLabel(config) or "FoxyOS"))
 
 if not core.load() then
 
-ui.message(term.current(), "error", "NO CORE",
+ui.message(term.current(), "error", "No core",
 "This computer was installed as a Vault but is not paired to a Bank."
 .. " Pair it from the Bank Server.", 6)
 logActivity("No Core paired - pair this from the Bank Server", colors.red)

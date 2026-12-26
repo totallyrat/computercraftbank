@@ -305,8 +305,8 @@ function desktop.run(spec)
 
     local function buttonsOf(task)
         local w = task.w
-        return { { "min", w - 8, "_" }, { "max", w - 5, task.maximized and "=" or "o" },
-            { "close", w - 2, "x" } }
+        return { { "min", w - 8, "\31" }, { "max", w - 5, task.maximized and "\18" or "\30" },
+            { "close", w - 2, "\215" } }
     end
 
     local function paintTitle(task)
@@ -351,8 +351,9 @@ function desktop.run(spec)
         for _, item in ipairs(taskbarItems()) do
             local on = item.task == focused and not item.label
             local back = on and theme.accentDark or theme.panelAlt or theme.panel
-            local label = item.label or ui.truncate(item.task.title, item.w - 2)
-            ui.text(screen, item.x, H, " " .. label .. string.rep(" ", item.w - 1 - #label),
+            -- Cut short, without dots: seven letters say more than five and "..".
+            local label = item.label or item.task.title:sub(1, item.w - 1)
+            ui.text(screen, item.x, H, " " .. label .. string.rep(" ", math.max(0, item.w - 1 - #label)),
                 item.task.minimized and theme.muted or (on and colors.white or theme.ink), back)
         end
         local now = spec.music and spec.music.status and spec.music.status()
@@ -375,13 +376,14 @@ function desktop.run(spec)
 
     local function paintMenu()
         local items = menuItems()
-        local width = 4
-        for _, item in ipairs(items) do width = math.max(width, #item.label + 2) end
+        local width = 18
+        for _, item in ipairs(items) do width = math.max(width, #item.label + 4) end
         local top = H - #items
         menu = { x = 1, top = top, width = width, items = items }
         for index, item in ipairs(items) do
             ui.fill(screen, 1, top + index - 1, width, 1, theme.panel)
-            ui.text(screen, 2, top + index - 1, item.label, theme.ink, theme.panel)
+            ui.fill(screen, 1, top + index - 1, 1, 1, theme.accent)
+            ui.text(screen, 3, top + index - 1, item.label, theme.ink, theme.panel)
         end
     end
 

@@ -26,10 +26,15 @@ local ui, util, target = api.ui, api.util, api.target
 local colors, money = api.colors, api.money
 
 local SHOP = colors.orange
+local currency = api.currency or "$"
 
 local DARK = { red = true, green = true, blue = true, purple = true,
 brown = true, gray = true }
 local MAX_PLACES = 6
+
+local function backButton(scene)
+scene:button("back", 1, scene.height, 8, 1, "< Back", { background = ui.theme.background })
+end
 local WORDS = {
 open = "On its way", done = "Delivered", collected = "Collected",
 cancelled = "Cancelled",
@@ -78,8 +83,8 @@ return "Returns within " .. days .. " days of arriving"
 .. (store.cancel and ("; cancel within " .. hours .. "h")
 or "; no cancelling")
 end
-return "Returns " .. days .. "d" .. (store.cancel
-and (", cancel " .. hours .. "h") or "")
+return store.cancel and ("Returns " .. days .. "d, cancel " .. hours .. "h")
+or ("Returns within " .. days .. " days")
 end
 
 
@@ -111,118 +116,79 @@ end
 
 
 local function choose(title, subtitle, options, tabs)
-local page = 1
+local state = tabs and tabs.state or { offset = 0 }
 while running() do
-local width, height = target.getSize()
-local bottom = tabs and height - 2 or height - 1
-local per = math.max(1, math.floor((bottom - 4) / 3))
-local pages = math.max(1, math.ceil(#options / per))
-page = math.max(1, math.min(page, pages))
+local _, height = target.getSize()
+local bottom = tabs and ui.contentBottom(target) or height - 2
 ui.clear(target)
-ui.header(target, title, subtitle and ui.truncate(subtitle,
-width - 3), util.formatClock())
+ui.header(target, title, subtitle, util.formatClock())
 local scene = ui.scene(target)
-for slot = 1, per do
-local index = (page - 1) * per + slot
-local option = options[index]
-if not option then break end
-local background, foreground = option.color
-or ui.theme.panel, option.ink or colors.white
-scene:button("pick:" .. index, 2, 2 + slot * 3, width - 2, 2,
-ui.truncate(option.label, width - 4) .. (option.detail
-and ("\n" .. ui.truncate(option.detail, width - 4))
-or ""),
-{ background = background, foreground = foreground })
-end
-if #options == 0 and subtitle then
-ui.wrappedText(target, 2, 6, tabs and tabs.empty
-or "Nothing here yet.", width - 2, 4, ui.theme.muted)
-end
-if pages > 1 then
-scene:button("prev", width - 9, bottom + 1, 4, 1, "<",
-{ background = ui.theme.panel, disabled = page <= 1 })
-scene:button("next", width - 4, bottom + 1, 4, 1, ">",
-{ background = ui.theme.panel, disabled = page >= pages })
+scene:list({ items = options, top = 5, bottom = bottom, pitch = 3, gap = 1,
+state = state, draw = function(option, index, y, room)
+scene:row("pick:" .. index, 2, y, room - 2, { title = option.label,
+detail = option.detail, right = option.right or "\16",
+rightInk = option.rightInk or ui.theme.muted,
+avatar = option.avatar, color = option.color,
+mark = not option.avatar and (option.color or ui.theme.muted) or nil })
+end })
+if #options == 0 then
+local empty = tabs and tabs.empty or { "Nothing here yet" }
+ui.empty(target, 5, bottom, empty[1], empty[2])
 end
 if tabs then
+if tabs.action then scene:action(tabs.action[1], tabs.action[2],
+{ background = SHOP, foreground = colors.black }) end
 tabs.draw(scene)
 else
-scene:button("back", 1, height, 8, 1, "< Back",
-{ background = ui.theme.panel })
+backButton(scene)
 end
 local action = scene:wait(tabs and tabs.tick
 and { tickRate = tabs.tick } or nil)
 if action == "back" or action == "__terminate" then return nil end
-if action == "prev" then
-page = page - 1
-elseif action == "next" then
-page = page + 1
-elseif action == "__tick" then
-return "__tick"
-elseif action == "home" or (action and action:match("^tab:")) then
+if action == "__tick" or action == "home" or (action and action:match("^tab:")) then
 return action
-else
+elseif tabs and tabs.action and action == tabs.action[1] then
+return { id = action }
+end
 local index = tonumber(action and action:match("^pick:(%d+)$"))
 if index and options[index] then return options[index] end
 end
-end
 return nil
 end
 
 
 
-local function coordinate(axis, initial)
-local typed = ui.input(target, axis .. " coordinate", {
-hint = "A whole number", mode = "integer", maxLength = 8,
-initial = initial and tostring(initial) or nil })
-return typed and tonumber(typed) and math.floor(tonumber(typed)) or nil
-end
 
 
-local function findPlace()
-local found = choose("Where to?", "Pick how to say where", {
-{ id = "gps", label = "Where I am now",
-detail = "Needs GPS anchors", color = SHOP,
-ink = colors.black },
-{ id = "type", label = "Type coordinates",
-detail = "X, Y and Z from F3" },
-})
-if not found then return nil end
-if found.id == "gps" then
-local fix = type(api.position) == "function" and api.position()
-if not fix then
-ui.message(target, "warning", "No GPS here",
-"Type the coordinates instead", 1.8)
-return nil
-end
-return { x = math.floor(fix.x), y = math.floor(fix.y),
-z = math.floor(fix.z) }
-end
-local x = coordinate("X")
-if not x then return nil end
-local y = coordinate("Y", 64)
-if not y then return nil end
-local z = coordinate("Z")
-if not z then return nil end
-return { x = x, y = y, z = z }
-end
 
-local function keepPlace(spot)
-if #saved.places >= MAX_PLACES then
-ui.message(target, "info", "Places are full",
-"Remove one in Places to keep more", 1.8)
-return spot
+local function findPlace(naming)
+local fix = type(api.position) == "function" and api.position() or nil
+local full = #saved.places >= MAX_PLACES
+local function whole(axis)
+return fix and tostring(math.floor(fix[axis])) or nil
 end
-if not ui.confirm(target, "Keep this place?",
-spot.x .. " " .. spot.y .. " " .. spot.z
-.. ". Next time it is one tap.", "Keep", "Skip") then
-return spot
+local fields = {
+{ id = "x", label = "X", kind = "integer", maxLength = 8, value = whole("x") },
+{ id = "y", label = "Y", kind = "integer", maxLength = 8, value = whole("y") or "64" },
+{ id = "z", label = "Z", kind = "integer", maxLength = 8, value = whole("z") },
+}
+if not full then
+fields[4] = { id = "label", label = "Keep it as", placeholder = "Home, Farm, Shop",
+maxLength = 12, optional = not naming,
+value = #saved.places == 0 and "Home" or nil }
 end
-local name = ui.input(target, "Call it", { hint = "Home, Farm, Shop",
-maxLength = 12, allowSpace = true, initial = #saved.places == 0
-and "Home" or nil })
-if name then
-spot.label = name
+local filled = ui.form(target, { title = "A place", submit = naming and "Keep" or "Use it",
+hint = fix and "Filled in from GPS" or "The numbers on F3", fields = fields,
+check = function(values)
+for _, axis in ipairs({ "x", "y", "z" }) do
+if not tonumber(values[axis]) then return "A whole number", axis end
+end
+end })
+if not filled then return nil end
+local spot = { x = math.floor(tonumber(filled.x)), y = math.floor(tonumber(filled.y)),
+z = math.floor(tonumber(filled.z)) }
+if filled.label and filled.label ~= "" then
+spot.label = filled.label
 table.insert(saved.places, spot)
 keep()
 end
@@ -243,102 +209,87 @@ end
 
 
 local function orderPage(orderId)
+local state = { offset = 0 }
 while running() do
 local width, height = target.getSize()
 local got = ask("SHOP_ORDER", { order_id = orderId }, true)
 local order = got and got.order
 ui.clear(target)
+local scene = ui.scene(target)
 if not order then
 ui.header(target, "Order", orderId, util.formatClock())
-ui.wrappedText(target, 2, 6, "Cannot reach the Bank. This"
-.. " page tries again by itself.", width - 2, 3,
-ui.theme.muted)
+ui.empty(target, 5, height - 2, "Offline", "The Bank is not answering. Trying"
+.. " again by itself.")
 else
 local background, foreground = paint(order.color)
-ui.header(target, ui.truncate(order.company_name, width - 9),
+ui.header(target, order.company_name,
 "Order " .. order.order_id, util.formatClock())
 
-ui.fill(target, 1, 5, width, 2, background)
-ui.text(target, 2, 5, ui.truncate(WORDS[order.status]
-or order.status, width - 2), foreground, background)
-ui.text(target, 2, 6, ui.truncate(order.stage or "",
-width - 2), foreground, background)
-local row = 8
+ui.box(target, 2, 5, width - 2, 2, background)
+ui.text(target, 4, 5, ui.truncate(WORDS[order.status]
+or order.status, width - 6), foreground, background)
+ui.text(target, 4, 6, ui.truncate(order.stage or "",
+width - 6), foreground, background)
+local top = 8
 local place, spot = where(order.delivery)
 if order.delivery.kind == "pickup" and order.status == "open" then
-ui.text(target, 2, row, "Code", ui.theme.muted)
-ui.text(target, 7, row, tostring(order.code or "------"),
-ui.theme.accent)
+local code = tostring(order.code or "------")
+ui.big(target, 2, top, code, ui.theme.accent)
 
 local check = order.security and order.security.status
-ui.text(target, 14, row, ui.truncate(check == "asked"
-and "check Foxy" or check == "confirmed" and "confirmed"
-or order.stocked and "ready" or "not yet", width - 14),
-check == "asked" and ui.theme.warning
-or order.stocked and ui.theme.success or ui.theme.muted)
-row = row + 1
+local word = check == "asked" and "Check Foxy" or check == "confirmed"
+and "Confirmed" or order.stocked and "Ready" or "Not yet"
+ui.text(target, width - #word, top, word, check == "asked"
+and ui.theme.warning or order.stocked and ui.theme.success
+or ui.theme.muted)
+ui.text(target, width - 11, top + 1, "Pickup code", ui.theme.muted)
+top = top + 3
 end
-ui.text(target, 2, row, ui.truncate(place .. "  " .. spot,
-width - 2), ui.theme.ink)
-row = row + 2
-local shown = 0
+
+local rows = { { place, spot, ui.theme.ink } }
 for _, line in ipairs(order.lines or {}) do
-if row > height - 7 then break end
-ui.text(target, 2, row, ui.truncate(line.quantity .. " x "
-.. line.name, width - 2), ui.theme.ink)
-row, shown = row + 1, shown + 1
+rows[#rows + 1] = { line.quantity .. "x " .. line.name, nil, ui.theme.ink }
 end
-if shown < #(order.lines or {}) then
-ui.text(target, 2, row, "+" .. (#order.lines - shown)
-.. " more", ui.theme.muted)
-row = row + 1
-end
-ui.text(target, 2, row, ui.truncate("Paid " .. money(order.total)
-.. "  " .. tostring(order.paid_with or ""), width - 2),
-ui.theme.muted)
+rows[#rows + 1] = { "Paid " .. money(order.total), tostring(order.paid_with or ""),
+ui.theme.ink }
 if (tonumber(order.discount) or 0) > 0 then
-row = row + 1
-ui.text(target, 2, row, ui.truncate("Saved "
-.. money(order.discount) .. (order.promo and (" with "
-.. order.promo) or ""), width - 2), ui.theme.muted)
+rows[#rows + 1] = { "Saved " .. money(order.discount), order.promo,
+ui.theme.success }
 end
-row = row + 2
-
-
+if order.note then rows[#rows + 1] = { order.note, nil, ui.theme.accent } end
+rows[#rows + 1] = { "", nil }
 local history = order.history or {}
-local room = math.max(0, height - 3 - row)
-for index = math.max(1, #history - room + 1), #history do
+for index = #history, 1, -1 do
 local step = history[index]
-ui.text(target, 2, row, ui.truncate(tostring(step.time)
-.. "  " .. tostring(step.label), width - 2),
-index == #history and ui.theme.ink or ui.theme.muted)
-row = row + 1
+rows[#rows + 1] = { "\7 " .. tostring(step.label), tostring(step.time),
+index == #history and ui.theme.ink or ui.theme.muted }
 end
-if order.note and row <= height - 3 then
-ui.text(target, 2, row,
-ui.truncate("Note: " .. order.note, width - 2),
-ui.theme.accent)
+scene:list({ items = rows, top = top, bottom = height - 3, pitch = 1,
+state = state, draw = function(row, _, y, room)
+local right = ui.truncate(row[2] or "", 12)
+ui.text(target, 2, y, ui.truncate(row[1], room - 3 - #right), row[3])
+ui.text(target, room - #right, y, right, ui.theme.muted)
+end })
 end
-end
-local scene = ui.scene(target)
 local request = order and order.return_request
 if order and order.cancellable then
-scene:button("cancel", 2, height - 2, width - 2, 1,
-ui.truncate("Cancel order (" .. span(order.confirms_in)
-.. ")", width - 4), { background = ui.theme.danger })
+scene:button("cancel", 2, height - 1, width - 2, 1,
+ui.truncate("Cancel it, for " .. span(order.confirms_in)
+.. " more", width - 4), { background = ui.theme.background,
+foreground = ui.theme.danger })
 elseif order and order.returnable then
-scene:button("return", 2, height - 2, width - 2, 1,
-ui.truncate("Return it (" .. span(order.returns_left)
-.. ")", width - 4), { background = ui.theme.panel })
+scene:button("return", 2, height - 1, width - 2, 1,
+ui.truncate("Send it back, for " .. span(order.returns_left),
+width - 4), { background = ui.theme.background,
+foreground = ui.theme.muted })
 elseif request then
-ui.text(target, 2, height - 2, ui.truncate((RETURN_WORDS[
+ui.text(target, 2, height - 1, ui.truncate((RETURN_WORDS[
 request.status] or "Return") .. (request.answer
 and (": " .. request.answer) or ""), width - 2),
 request.status == "declined" and ui.theme.warning
 or ui.theme.accent)
 end
-scene:button("back", 1, height, 8, 1, "< Back",
-{ background = ui.theme.panel })
+backButton(scene)
 local action = scene:wait({ tickRate = 4 })
 if action == "back" or action == "__terminate" then return end
 if action == "cancel" and order and ui.confirm(target,
@@ -377,21 +328,19 @@ local listed = ask("SHOP_ORDERS", {}, true)
 local options, open = {}, 0
 for _, order in ipairs(sorted(listed and listed.orders or {})) do
 if order.status == "open" then open = open + 1 end
-local background, foreground = paint(order.color)
-if order.status ~= "open" then
-background, foreground = ui.theme.panel, colors.white
-end
+local background = paint(order.color)
+if order.status ~= "open" then background = ui.theme.panel end
 local request = order.return_request
 options[#options + 1] = { id = order.order_id,
 label = tostring(order.company_name),
 detail = request and (RETURN_WORDS[request.status]
-or "Return") or ((order.status == "open" and ""
-or "Done: ") .. tostring(order.stage)),
-color = background, ink = foreground }
+or "Return") or tostring(order.stage),
+avatar = tostring(order.company_name), color = background,
+right = order.status == "open" and "\7" or "\16",
+rightInk = order.status == "open" and ui.theme.success or nil }
 end
-tabs.empty = listed
-and "Nothing ordered yet. Find something in Stores."
-or "Cannot reach the Bank right now."
+tabs.empty = listed and { "Nothing ordered yet", "Find something in Stores." }
+or { "Offline", "The Bank is not answering." }
 tabs.tick = 5
 local picked = choose("Delivery", listed and (open
 .. " on the way") or "Offline", options, tabs)
@@ -412,11 +361,12 @@ if store.home then
 for _, place in ipairs(saved.places) do
 options[#options + 1] = { kind = "home", place = place,
 label = place.label or "Home",
-detail = place.x .. " " .. place.y .. " " .. place.z }
+detail = place.x .. " " .. place.y .. " " .. place.z,
+color = colors.lime }
 end
 options[#options + 1] = { kind = "new",
 label = #saved.places > 0 and "Somewhere else" or "My address",
-detail = "GPS or coordinates" }
+detail = "GPS or coordinates", color = SHOP, right = "+" }
 end
 if store.pickup then
 for _, point in ipairs(points or {}) do
@@ -439,7 +389,6 @@ local spot = chosen.place
 if chosen.kind == "new" then
 spot = findPlace()
 if not spot then return nil end
-spot = keepPlace(spot)
 end
 return { kind = "home", x = spot.x, y = spot.y, z = spot.z,
 label = spot.label or "Home" }, (spot.label or "Home")
@@ -490,10 +439,9 @@ else
 local width, height = target.getSize()
 local background, foreground = paint(store.color)
 ui.clear(target)
-ui.header(target, "Checkout", ui.truncate(store.name .. ", to "
-.. label, width - 3), util.formatClock())
+ui.header(target, "Checkout", store.name, util.formatClock())
 local scene = ui.scene(target)
-local rows = { { "Items", money(quote.subtotal) } }
+local rows = { { "To", label }, { "Items", money(quote.subtotal) } }
 if (quote.sale or 0) > 0 then
 rows[#rows + 1] = { "Sale", "-" .. money(quote.sale) }
 end
@@ -504,26 +452,26 @@ end
 rows[#rows + 1] = { "Delivery", quote.fee_waived and "Free"
 or (quote.fee > 0 and money(quote.fee) or "None") }
 for index, row in ipairs(rows) do
-ui.text(target, 2, 3 + index, row[1], ui.theme.muted)
-ui.text(target, width - #row[2], 3 + index, row[2], ui.theme.ink)
+local right = ui.truncate(row[2], width - 4 - #row[1])
+ui.text(target, 2, 4 + index, row[1], ui.theme.muted)
+ui.text(target, width - #right, 4 + index, right, ui.theme.ink)
 end
-local y = 4 + #rows
-ui.text(target, 2, y + 1, "Total", ui.theme.ink)
-local total = money(quote.total)
-ui.text(target, width - #total, y + 1, total, ui.theme.ink)
+local y = 6 + #rows
+local total = quote.total > 0 and ui.amount(quote.total, currency) or "FREE"
+ui.text(target, 2, y, "Total", ui.theme.muted)
+ui.big(target, width - ui.bigWidth(total), y, total, ui.theme.ink)
 ui.wrappedText(target, 2, y + 3, terms(store, true) .. ".",
-width - 2, 3, ui.theme.muted)
+width - 2, math.max(1, height - 4 - y - 3), ui.theme.muted)
 if not quote.old then
-scene:button("code", 2, height - 5, width - 2, 1,
-ui.truncate(code and ("Code " .. code .. "  (change)")
-or "Add a discount code", width - 4),
-{ background = ui.theme.panel })
+scene:button("code", 2, height - 4, width - 2, 1,
+ui.truncate(code and ("Code " .. code .. ", change it")
+or "I have a discount code", width - 4),
+{ background = ui.theme.background, foreground = ui.theme.accent })
 end
-scene:button("pay", 2, height - 3, width - 2, 2, quote.total > 0
-and ("Pay " .. money(quote.total)) or "Order, free",
+scene:button("pay", 2, height - 2, width - 2, 2, quote.total > 0
+and ("Pay " .. money(quote.total)) or "Order it",
 { background = background, foreground = foreground })
-scene:button("back", 1, height, 8, 1, "< Back",
-{ background = ui.theme.panel })
+backButton(scene)
 local action = scene:wait()
 if action == "back" or action == "__terminate" then return nil end
 if action == "pay" then return quote, code end
@@ -588,6 +536,7 @@ end
 
 
 local function basketScreen(store, points, basket)
+local state = { offset = 0 }
 while running() do
 local width, height = target.getSize()
 local background, foreground = paint(store.color)
@@ -596,32 +545,34 @@ for _, line in ipairs(basket) do
 subtotal = util.roundMoney(subtotal + line.price * line.quantity)
 end
 ui.clear(target)
-ui.header(target, "Basket", ui.truncate(store.name, width - 3),
-util.formatClock())
+ui.header(target, "Basket", store.name, util.formatClock())
 local scene = ui.scene(target)
-
-for index, line in ipairs(basket) do
-local y = 4 + index
-if y > height - 6 then break end
-ui.text(target, 2, y, ui.truncate(line.quantity .. " x "
-.. line.name, width - 12), ui.theme.ink)
-scene:button("less:" .. index, width - 8, y, 3, 1, "-",
+scene:list({ items = basket, top = 5, bottom = height - 7, pitch = 2, gap = 1,
+state = state, draw = function(line, index, y, room)
+ui.text(target, 2, y, ui.truncate(line.name, room - 12), ui.theme.ink)
+local count = tostring(line.quantity)
+scene:button("less:" .. index, room - 9, y, 3, 1, "-",
 { background = ui.theme.panel })
-scene:button("more:" .. index, width - 4, y, 3, 1, "+",
+ui.text(target, room - 4 - #count, y, count,
+ui.theme.ink)
+scene:button("more:" .. index, room - 3, y, 3, 1, "+",
 { background = background, foreground = foreground })
-end
+end })
 if #basket == 0 then
-ui.center(target, 8, "The basket is empty", ui.theme.muted)
+ui.empty(target, 5, height - 7, "The basket is empty", "Go back and tap what you"
+.. " want.")
 end
-ui.text(target, 2, height - 4, ui.truncate("Items "
-.. money(subtotal) .. (store.home and (store.fee or 0) > 0
-and ("  + " .. money(store.fee) .. " home") or ""),
-width - 2), ui.theme.muted)
-scene:button("checkout", 2, height - 3, width - 2, 2, "Checkout",
+local sum = ui.amount(subtotal, currency)
+ui.text(target, 2, height - 5, "Items", ui.theme.muted)
+if store.home and (store.fee or 0) > 0 then
+ui.text(target, 2, height - 4, "+ " .. money(store.fee) .. " home",
+ui.theme.muted)
+end
+ui.big(target, width - ui.bigWidth(sum), height - 5, sum, ui.theme.ink)
+scene:button("checkout", 2, height - 2, width - 2, 2, "Checkout",
 { background = background, foreground = foreground,
 disabled = #basket == 0 })
-scene:button("back", 1, height, 8, 1, "< Back",
-{ background = ui.theme.panel })
+backButton(scene)
 local action = scene:wait()
 if action == "back" or action == "__terminate" then return nil end
 local less = tonumber(action and action:match("^less:(%d+)$"))
@@ -644,67 +595,57 @@ local got = ask("SHOP_STORE", { company_id = companyId })
 if not got then return nil end
 local store, products, points = got.store, got.products or {},
 got.points or {}
-local basket, page = {}, 1
+local basket, state = {}, { offset = 0 }
 while running() do
 local width, height = target.getSize()
 local background, foreground = paint(store.color)
-local per = math.max(1, math.floor((height - 8) / 3))
-local pages = math.max(1, math.ceil(#products / per))
-page = math.max(1, math.min(page, pages))
-local count = 0
-for _, line in ipairs(basket) do count = count + line.quantity end
+local count, sum = 0, 0
+for _, line in ipairs(basket) do
+count = count + line.quantity
+sum = util.roundMoney(sum + line.price * line.quantity)
+end
 ui.clear(target)
-ui.header(target, ui.truncate(store.name, width - 9),
+ui.header(target, store.name,
 store.tagline ~= "" and store.tagline or "Online store",
 util.formatClock())
-ui.fill(target, 1, 4, width, 1, background)
-local onOffer = offers(store)
+
+local top, onOffer = 5, offers(store)
 if onOffer then
-ui.text(target, 2, 4, ui.truncate(onOffer, width - 2), foreground,
+ui.fill(target, 1, top, width, 1, background)
+ui.text(target, 2, top, ui.truncate(onOffer, width - 2), foreground,
 background)
+top = top + 1
 end
-ui.text(target, 2, 5, ui.truncate(terms(store), width - 2),
+ui.text(target, 2, top, ui.truncate(terms(store), width - 2),
 ui.theme.muted)
 local scene = ui.scene(target)
-for slot = 1, per do
-local index = (page - 1) * per + slot
-local item = products[index]
-if not item then break end
+if #products == 0 then
+ui.empty(target, top + 2, height - 2, "Nothing for sale yet")
+end
+scene:list({ items = products, top = top + 2, bottom = count > 0 and height - 4
+or height - 2, pitch = 3, gap = 1, state = state,
+draw = function(item, index, y, room)
 local inBasket = 0
 for _, line in ipairs(basket) do
 if line.item_id == item.item_id then inBasket = line.quantity end
 end
-local y = 3 + slot * 3
-scene:button("add:" .. index, 2, y, width - 2, 2,
-ui.truncate((inBasket > 0 and (inBasket .. " x ") or "")
-.. item.name .. "  " .. money(item.price), width - 4)
-.. "\n" .. ui.truncate(item.blurb or "Tap to add",
-width - 4),
-{ background = inBasket > 0 and background
-or ui.theme.panel, foreground = inBasket > 0
-and foreground or colors.white })
+scene:row("add:" .. index, 2, y, room - 2, { title = item.name,
+detail = inBasket > 0 and (inBasket .. " in your basket")
+or item.blurb or "Tap to add", right = money(item.price),
+rightInk = ui.theme.ink, mark = inBasket > 0 and background
+or ui.theme.panel })
+end })
+if count > 0 then
+scene:button("basket", 2, height - 2, width - 2, 2, "Basket, " .. count .. "   "
+.. money(sum), { background = background, foreground = foreground })
 end
-if pages > 1 then
-scene:button("prev", 2, height - 2, 4, 1, "<",
-{ background = ui.theme.panel, disabled = page <= 1 })
-scene:button("next", width - 4, height - 2, 4, 1, ">",
-{ background = ui.theme.panel, disabled = page >= pages })
-end
-scene:button("basket", 10, height, width - 10, 1,
-"Basket " .. count, { background = background,
-foreground = foreground, disabled = count == 0 })
-scene:button("back", 1, height, 8, 1, "< Back",
-{ background = ui.theme.panel })
+backButton(scene)
 local action = scene:wait()
 if action == "back" or action == "__terminate" then
 if count == 0 or ui.confirm(target, "Leave the store?",
 "The basket is emptied.", "Leave", "Stay") then
 return nil
 end
-elseif action == "prev" then
-page = page - 1
-elseif action == "next" then
-page = page + 1
 elseif action == "basket" and count > 0 then
 local orderId = basketScreen(store, points, basket)
 if orderId then return orderId end
@@ -732,34 +673,52 @@ end
 return nil
 end
 
+
 local function storesPage(tabs)
-local query = ""
+local field = ui.field({ maxLength = 16, placeholder = "Search stores", mode = "text" })
+field.auto = true
+local state, asked, listed = { offset = 0 }, nil, nil
 while running() do
-local listed = ask("SHOP_LIST", { query = query }, true)
-local options = { { id = "__search", label = query == ""
-and "Search stores" or ("Search: " .. query),
-detail = query == "" and "By name or what they sell"
-or "Tap to search again" } }
-for _, store in ipairs(listed and listed.stores or {}) do
-local background, foreground = paint(store.color)
-options[#options + 1] = { id = store.company_id,
-label = store.name, detail = offers(store)
-or (store.tagline ~= "" and store.tagline)
-or (store.products .. " products"),
-color = background, ink = foreground }
+local query = util.trim(field.value)
+
+
+if asked == nil or query ~= asked and ui.typingPause() < 1000 then
+asked, listed = query, ask("SHOP_LIST", { query = query }, true)
+state.offset = 0
 end
-tabs.empty = nil
-local picked = choose("Shop", listed and (#options - 1
-.. " stores open") or "Cannot reach the Bank", options, tabs)
-if type(picked) ~= "table" then
-if picked ~= "__tick" then return picked end
-elseif picked.id == "__search" then
-local typed = ui.input(target, "Search stores", {
-hint = "Empty shows every store", maxLength = 16,
-allowSpace = true, minLength = 0, initial = query })
-if typed then query = typed end
-else
-local placed = storePage(picked.id)
+local stores = listed and listed.stores or {}
+local width = target.getSize()
+local bottom = ui.contentBottom(target)
+ui.clear(target)
+ui.header(target, "Shop", listed and (#stores .. (#stores == 1 and " store"
+or " stores")) or "Offline", util.formatClock())
+local scene = ui.scene(target)
+scene:field("search", field, 2, 6, width - 2, 1, true)
+scene:list({ items = stores, top = 9, bottom = bottom, pitch = 3, gap = 1,
+state = state, draw = function(store, _, y, room)
+scene:row("store:" .. store.company_id, 2, y, room - 2, { avatar = store.name,
+color = (paint(store.color)), title = store.name,
+detail = offers(store) or (store.tagline ~= "" and store.tagline)
+or (store.products .. (store.products == 1 and " product"
+or " products")), right = "\16" })
+end })
+if #stores == 0 then
+ui.empty(target, 9, bottom, not listed and "Offline" or query ~= ""
+and "Nothing matches" or "No stores yet", not listed
+and "The Bank is not answering." or query ~= "" and "Try a shorter word."
+or "Open one in the Company app.")
+end
+tabs.draw(scene)
+local action = scene:wait({ tickRate = field.focused and 0.5 or 5 })
+field.clock = action == "__tick" and field.clock + 1 or 0
+if action == "home" or action == "__terminate"
+or (action or ""):match("^tab:") then
+return action
+end
+if action == "__tick" and not field.focused then asked = nil end
+local id = (action or ""):match("^store:(.+)$")
+if id then
+local placed = storePage(id)
 if placed then
 orderPage(placed)
 return "tab:delivery"
@@ -774,29 +733,17 @@ local options = {}
 for index, place in ipairs(saved.places) do
 options[#options + 1] = { id = index,
 label = place.label or "Place",
-detail = place.x .. " " .. place.y .. " " .. place.z }
+detail = place.x .. " " .. place.y .. " " .. place.z, color = colors.lime }
 end
-if #saved.places < MAX_PLACES then
-options[#options + 1] = { id = "__add", label = "Add a place",
-detail = "Kept on this phone only", color = SHOP,
-ink = colors.black }
-end
-tabs.empty = nil
+tabs.action = #saved.places < MAX_PLACES and { "__add", "+ Add" } or nil
+tabs.empty = { "No places yet", "Keep your home here and ordering is one tap. Only"
+.. " this Pocket knows them." }
 local picked = choose("Places", #saved.places .. " of "
 .. MAX_PLACES .. " kept", options, tabs)
+tabs.action = nil
 if type(picked) ~= "table" then return picked end
 if picked.id == "__add" then
-local spot = findPlace()
-if spot then
-local name = ui.input(target, "Call it", {
-hint = "Home, Farm, Shop", maxLength = 12,
-allowSpace = true })
-if name then
-spot.label = name
-table.insert(saved.places, spot)
-keep()
-end
-end
+findPlace(true)
 elseif ui.confirm(target, "Forget " .. tostring(picked.label)
 .. "?", "It is only on this phone, so it is gone for good.",
 "Forget", "Keep") then
@@ -838,19 +785,25 @@ ui.header(target, ui.truncate(store and store.name or "Store", width - 9),
 ui.truncate(address or (store and (store.tagline ~= "" and store.tagline
 or "Online store") or "Closed"), width - 3), util.formatClock())
 local scene = ui.scene(target)
-ui.fill(target, 1, 4, width, 7, background)
+local bottom = ui.contentBottom(target)
 if store then
-ui.center(target, 6, ui.truncate(store.name, width - 2), foreground,
-background)
-ui.center(target, 8, ui.truncate(offers(store) or (store.products
-.. " products"), width - 2), foreground, background)
-ui.wrappedText(target, 2, 12, terms(store, true), width - 2, 3,
-ui.theme.muted)
-scene:button("shop", 2, height - 5, width - 2, 2, "Shop now",
-{ background = background, foreground = foreground, shadow = true })
+ui.fill(target, 1, 5, width, 6, background)
+local initials = ui.truncate(store.name, 10)
+if ui.bigWidth(initials) <= width - 4 then
+ui.big(target, math.floor((width - ui.bigWidth(initials)) / 2) + 1, 7,
+initials, foreground)
 else
-ui.wrappedText(target, 2, 12, tostring(err or "This store is closed"
-.. " for now."), width - 2, 3, ui.theme.muted)
+ui.center(target, 7, ui.truncate(store.name, width - 2), foreground, background)
+end
+ui.center(target, 9, ui.truncate(offers(store) or (store.products
+.. (store.products == 1 and " product" or " products")), width - 2), foreground, background)
+ui.wrappedText(target, 2, 12, terms(store, true) .. ".", width - 2, 3,
+ui.theme.muted)
+scene:button("shop", 2, bottom - 2, width - 2, 2, "Come in",
+{ background = background, foreground = foreground })
+else
+ui.empty(target, 5, bottom, "Closed for now", tostring(err or "This store is not"
+.. " open."))
 end
 tabs.draw(scene)
 local action = scene:wait({ tickRate = 10 })

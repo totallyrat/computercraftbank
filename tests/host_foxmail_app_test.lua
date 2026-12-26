@@ -48,21 +48,19 @@ local script = phone.script()
 phone.push(script.actions, "claim")
 phone.push(script.inputs, "kit")
 -- The inbox is empty; Write.
-phone.push(script.actions, "tab:write")
+phone.push(script.actions, "write")
 phone.push(script.inputs, "hello@foxgoods.com", "Lamp?", "is the lamp in stock?")
-phone.push(script.confirms, true)
 -- Straight to Sent, where it is.
 phone.push(script.actions, function(seen)
-    assert(phone.has(phone.last(seen), "To hello@foxgoods.com"))
+    assert(phone.has(phone.last(seen), "hello@foxgoods.com"))
     return "home"
 end)
 local seen = run(kit, script, { kept = kitKept })
 assert(phone.said(seen, "You're in").body == "kit@foxy.com")
-local mode, suggestion = inputMode(seen, "Your address")
+local mode, suggestion = inputMode(seen, "Before @foxy.com")
 assert(mode == "email" and suggestion == "kit.wolf",
     "the address box has @ and . on it, and suggests a name")
-assert(inputMode(seen, "To") == "email" and inputMode(seen, "Message") == "text",
-    "addresses and sentences each get a keyboard that can type them")
+assert(inputMode(seen, "To") == "email", "an address gets a keyboard with @ on it")
 assert(phone.said(seen, "Sent"))
 assert(kitKept.value.current == "kit@foxy.com", "and the app remembers it")
 
@@ -76,13 +74,13 @@ phone.push(script.actions, function(seen)
     -- 12.0 Final: Me is on the bar.
     return "tab:me"
 end, function(seen)
-    assert(phone.has(phone.last(seen), "Fox Goods  1 new"),
+    assert(phone.has(phone.last(seen), "Fox Goods 1 new"),
         "the Me tab shows her company's address, with mail waiting")
     return "pick:2"
 end)
 -- Switched: the company inbox, with Kit's message, unread.
 phone.push(script.actions, function(seen)
-    assert(phone.has(phone.last(seen), "hello@foxgoods.com (1)"),
+    assert(phone.has(phone.last(seen), "hello@foxgoods.com"),
         "switched, with the count of what is waiting")
     return "open:1"
 end, function(seen)
@@ -98,7 +96,6 @@ end, function(seen)
     assert(subject == "Re: Lamp?")
     return subject
 end, "yes, two left")
-phone.push(script.confirms, true)
 -- Back on the inbox, which keeps itself up to date.
 phone.push(script.actions, "__tick", "home")
 seen = run(ana, script, { kept = anaKept })

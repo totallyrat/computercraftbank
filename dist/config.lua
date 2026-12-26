@@ -2,11 +2,11 @@
 
 
 return {
-version = "18.4.1",
+version = "19.0.0",
 
 
 
-release_name = "FoxyOS 18.4.1",
+release_name = "FoxyOS 19",
 protocol = "PUMPE_BANK_V5",
 
 

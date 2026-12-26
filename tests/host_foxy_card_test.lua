@@ -20,7 +20,7 @@ local script = phone.script()
 phone.push(script.actions, function(seen)
     marks.first = slept
     local frame = phone.last(seen)
-    assert(phone.has(frame, "Foxy Bank") and phone.has(frame, "BALANCE"),
+    assert(phone.has(frame, "Foxy Bank") and phone.has(frame, "$500"),
         "it opens on the Bank")
     assert(phone.has(frame, "FOXY"), "with the card on it")
     return "tab:security"

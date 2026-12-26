@@ -33,7 +33,7 @@ lua = { mark = "<", color = colors.orange, word = "Program" },
 image = { mark = "#", color = colors.lime, word = "Picture" },
 file = { mark = "?", color = colors.lightGray, word = "File" },
 }
-local LINE_LENGTH = 60
+local MOST = 8000
 
 local function running() return api.running() end
 local function pause(seconds)
@@ -185,96 +185,52 @@ end
 
 
 
-local function splitLines(body)
-local lines = {}
-if tostring(body or "") == "" then return lines end
-for line in (tostring(body or "") .. "\n"):gmatch("(.-)\r?\n") do
-lines[#lines + 1] = line
-end
-if #lines > 1 and lines[#lines] == "" then lines[#lines] = nil end
-return lines
-end
-
 
 
 local function textPage(file, body, editable, owner)
-local lines = splitLines(body)
-local top, changed = 1, false
+body = tostring(body or ""):gsub("\r\n?", "\n")
+local original = body
+local field = ui.field({ value = body, maxLength = math.max(MOST, #body), breaks = true,
+mode = "text", placeholder = editable and "Start writing" or "Empty",
+focused = editable and body == "" })
+field.cursor = body == "" and 0 or field.cursor
+field.auto = editable
 while running() do
 local width, height = target.getSize()
+local changed = field.value ~= original
 ui.clear(target)
-ui.header(target, ui.truncate(file.name, width - 9),
-owner and ("From " .. owner) or util.sizeText(#table.concat(lines, "\n")),
-util.formatClock())
-
-local rows = {}
-for index, line in ipairs(lines) do
-local wrapped = ui.wrap(line == "" and " " or line, width - 2)
-for _, piece in ipairs(wrapped) do rows[#rows + 1] = { text = piece, line = index } end
-end
+ui.header(target, file.name, owner and ("From " .. owner) or editable
+and (changed and "Not saved yet" or util.sizeText(#field.value) .. ", tap to write")
+or util.sizeText(#field.value), util.formatClock())
 local scene = ui.scene(target)
-local first, last = 4, height - 4
-local room = last - first + 1
-top = math.max(1, math.min(top, math.max(1, #rows - room + 1)))
-for slot = 1, room do
-local row = rows[top + slot - 1]
-if not row then break end
-ui.text(target, 2, first + slot - 1, row.text, ui.theme.ink)
-if editable then scene:hotspot("line:" .. row.line, 1, first + slot - 1, width, 1) end
-end
-if #rows == 0 then
-ui.center(target, first + 1, editable and "Empty. Add a line." or "Empty",
-ui.theme.muted)
-end
-local bottom = height - 2
-local third = math.floor((width - 4) / 3)
-scene:button("up", 2, bottom, third, 1, "Up",
-{ background = ui.theme.panel, disabled = top <= 1 })
-scene:button("down", 3 + third, bottom, third, 1, "Down",
-{ background = ui.theme.panel, disabled = top + room > #rows })
 if editable then
-scene:button("add", 4 + third * 2, bottom, width - 3 - third * 2, 1, "+ Line",
-{ background = SKY, foreground = colors.black })
-scene:button("save", width - 7, height, 7, 1, "Save",
-{ background = changed and ui.theme.success or ui.theme.panel,
-foreground = changed and colors.black or nil, disabled = not changed })
+scene:action("save", "Save", { background = changed and ui.theme.success
+or ui.theme.panel, foreground = changed and colors.black or ui.theme.muted })
 end
-scene:button("back", 1, height, 8, 1, "< Back", { background = ui.theme.panel })
-local action = scene:wait({ keys = { [keys and keys.up or 200] = "up",
-[keys and keys.down or 208] = "down" } })
+scene:editor("text", field, 2, 5, width - 2, height - 6)
+if not editable then
+for _, entry in ipairs(scene.fields) do entry.field.focused = false end
+scene.fields = nil
+end
+scene:button("back", 1, height, 8, 1, "< Back", { background = ui.theme.background })
+local action = scene:wait({ tickRate = 0.5 })
+field.clock = action == "__tick" and field.clock + 1 or 0
 if action == "back" or action == "__terminate" then
-if not changed or ui.confirm(target, "Leave?", "Your changes are not"
+if not changed or ui.confirm(target, "Leave?", "What you wrote is not"
 .. " saved.", "Leave", "Stay") then
 return nil
 end
-elseif action == "up" then top = top - math.max(1, room - 1)
-elseif action == "down" then top = top + math.max(1, room - 1)
-elseif action == "add" then
-local typed = ui.input(target, "New line", { mode = "text",
-maxLength = LINE_LENGTH, allowSpace = true, minLength = 0 })
-if typed then
-lines[#lines + 1] = typed
-changed, top = true, #rows + 1
-end
-elseif action == "save" then
-local saved = saveAs(file.name, table.concat(lines, "\n"), file.file_id)
+elseif action == "save" and changed then
+local saved = saveAs(file.name, field.value, file.file_id)
 if saved then return saved end
-else
-local index = tonumber(action and action:match("^line:(%d+)$"))
-if index and lines[index] then
-local typed = ui.input(target, "Line " .. index, { mode = "text",
-initial = lines[index], maxLength = LINE_LENGTH,
-allowSpace = true, minLength = 0, hint = "Empty removes it" })
-if typed == "" then
-table.remove(lines, index)
-changed = true
-elseif typed and typed ~= lines[index] then
-lines[index] = typed
-changed = true
 end
 end
 end
-end
+
+
+local function badge(kind, x, y)
+ui.box(target, x, y, 4, 2, kind.color)
+ui.text(target, x + 1, y, kind.mark, ui.inkOn(kind.color), kind.color)
 end
 
 
@@ -282,20 +238,16 @@ local function aboutPage(file, owner)
 local width, height = target.getSize()
 local kind = kindOf(file)
 ui.clear(target)
-ui.header(target, ui.truncate(file.name, width - 9), owner and ("From " .. owner)
+ui.header(target, file.name, owner and ("From " .. owner)
 or kind.word, util.formatClock())
-ui.fill(target, 2, 4, 3, 3, kind.color)
-ui.text(target, 3, 5, kind.mark, colors.black, kind.color)
-ui.text(target, 6, 4, ui.truncate(kind.word .. ", " .. util.sizeText(file.size),
-width - 6), ui.theme.ink)
-ui.wrappedText(target, 2, 8, file.kind == "midi"
+ui.empty(target, 5, height - 2, kind.word .. ", " .. util.sizeText(file.size),
+file.kind == "midi"
 and "Play it on a CCG Casino: CCG app, My Casino, a table, Music, FoxyCloud."
 or file.kind == "audio"
-and "A song. Put it in the Music Library from the Music app: Upload, From FoxyCloud."
-or "This Pocket cannot open it here. Save it to the Pocket to use it.",
-width - 2, 5, ui.theme.muted)
+and "Put it in the Music Library from Music for Artists: Upload, From FoxyCloud."
+or "This Pocket cannot open it here. Save it to the Pocket to use it.")
 local scene = ui.scene(target)
-scene:button("back", 1, height, 8, 1, "< Back", { background = ui.theme.panel })
+scene:button("back", 1, height, 8, 1, "< Back", { background = ui.theme.background })
 scene:wait()
 end
 
@@ -317,28 +269,29 @@ while running() and file do
 local width, height = target.getSize()
 local kind = kindOf(file)
 ui.clear(target)
-ui.header(target, ui.truncate(file.name, width - 9), kind.word, util.formatClock())
-ui.fill(target, 2, 4, 3, 3, kind.color)
-ui.text(target, 3, 5, kind.mark, colors.black, kind.color)
-ui.text(target, 6, 4, ui.truncate(util.sizeText(file.size), width - 6), ui.theme.ink)
-ui.text(target, 6, 5, ui.truncate("Changed day " .. tostring(file.updated_day
-or file.created_day or "-"), width - 6), ui.theme.muted)
-ui.text(target, 6, 6, ui.truncate(file.share and ("Shared, code " .. file.share)
-or "Only you", width - 6), file.share and SKY or ui.theme.muted)
+ui.header(target, file.name, kind.word .. ", " .. util.sizeText(file.size),
+util.formatClock())
+badge(kind, 2, 5)
+ui.text(target, 7, 5, ui.truncate(file.share and ("Shared, code " .. file.share)
+or "Only you can see it", width - 7), file.share and SKY or ui.theme.ink)
+ui.text(target, 7, 6, "Changed day " .. tostring(file.updated_day
+or file.created_day or "-"), ui.theme.muted)
 local scene = ui.scene(target)
-local half = math.floor((width - 3) / 2)
-local y = 8
-scene:button("open", 2, y, width - 2, 2, file.kind == "text" and "Open and edit"
+scene:button("open", 2, 8, width - 2, 2, file.kind == "text" and "Open and write"
 or "Open", { background = SKY, foreground = colors.black })
-scene:button("share", 2, y + 3, half, 2, file.share and "Unshare" or "Share",
-{ background = ui.theme.panel })
-scene:button("rename", 3 + half, y + 3, width - 3 - half, 2, "Rename",
-{ background = ui.theme.panel })
-scene:button("keep", 2, y + 6, half, 2, "Save here",
-{ background = ui.theme.panel })
-scene:button("delete", 3 + half, y + 6, width - 3 - half, 2, "Delete",
-{ background = ui.theme.danger })
-scene:button("back", 1, height, 8, 1, "< Back", { background = ui.theme.panel })
+local rows = { { "share", file.share and "Stop sharing" or "Share with a code", SKY },
+{ "rename", "Rename", ui.theme.muted },
+{ "keep", "Save on this Pocket", ui.theme.muted },
+{ "delete", "Delete", ui.theme.danger } }
+for index, row in ipairs(rows) do
+local y = 9 + index * 2
+ui.text(target, 2, y, "\149", row[3])
+ui.text(target, 4, y, row[2], row[1] == "delete" and ui.theme.danger
+or ui.theme.ink)
+ui.text(target, width - 1, y, "\16", ui.theme.muted)
+scene:hotspot(row[1], 2, y, width - 2, 1)
+end
+scene:button("back", 1, height, 8, 1, "< Back", { background = ui.theme.background })
 local action = scene:wait()
 if action == "back" or action == "__terminate" then return end
 if action == "open" then
@@ -393,12 +346,11 @@ while running() do
 local width, height = target.getSize()
 ui.clear(target)
 ui.header(target, "Upload", "Drop files", util.formatClock())
-drawCloud(math.floor(width / 2) + 1, 6, SKY, 4)
-ui.wrappedText(target, 2, 10, "Drag files from your computer onto this"
-.. " Pocket's screen. Text and MIDI files are what FoxyCloud opens.",
-width - 2, 5, ui.theme.ink)
+drawCloud(math.floor(width / 2) + 1, 7, SKY, 4)
+ui.empty(target, 10, height - 2, "Drag files here", "From your computer onto this"
+.. " screen. FoxyCloud opens text and MIDI.")
 local scene = ui.scene(target)
-scene:button("back", 1, height, 8, 1, "< Back", { background = ui.theme.panel })
+scene:button("back", 1, height, 8, 1, "< Back", { background = ui.theme.background })
 local action = scene:wait({ files = true })
 if action == "back" or action == "__terminate" then return end
 if action == "__files" then
@@ -419,31 +371,25 @@ end
 
 
 local function pocketPage()
-local names, page = cloud.pocketFiles(), 1
+local names, scroll = cloud.pocketFiles(), { offset = 0 }
 while running() do
-local width, height = target.getSize()
+local _, height = target.getSize()
 ui.clear(target)
 ui.header(target, "Upload", "From this Pocket", util.formatClock())
 local scene = ui.scene(target)
-local perPage = math.max(1, math.floor((height - 7) / 2))
-local items, actual, pages = util.page(names, page, perPage)
-page = actual
-for index, name in ipairs(items) do
-scene:button("pick:" .. ((page - 1) * perPage + index), 2, 2 + index * 2,
-width - 2, 1, ui.truncate(name, width - 4), { background = ui.theme.panel })
-end
+scene:list({ items = names, top = 5, bottom = height - 2, pitch = 2, state = scroll,
+draw = function(name, index, y, room)
+ui.text(target, 2, y, "\149", SKY)
+ui.text(target, 4, y, ui.truncate(name, room - 5), ui.theme.ink)
+scene:hotspot("pick:" .. index, 2, y, room - 2, 1)
+end })
 if #names == 0 then
-ui.wrappedText(target, 2, 5, "Nothing in this Pocket's Downloads yet. Files"
-.. " you save here from FoxyCloud go there.", width - 2, 4, ui.theme.muted)
+ui.empty(target, 5, height - 2, "Nothing here", "Files you save on this Pocket"
+.. " from FoxyCloud land in its Downloads.")
 end
-scene:button("back", 1, height, 8, 1, "< Back", { background = ui.theme.panel })
-if pages > 1 then
-scene:button("more", width - 6, height, 6, 1, page .. "/" .. pages,
-{ background = ui.theme.panel })
-end
+scene:button("back", 1, height, 8, 1, "< Back", { background = ui.theme.background })
 local action = scene:wait()
 if action == "back" or action == "__terminate" then return end
-if action == "more" then page = page % pages + 1 end
 local index = tonumber(action and action:match("^pick:(%d+)$"))
 if index and names[index] then
 local body, err = cloud.readPocket(names[index])
@@ -491,21 +437,16 @@ ui.clear(target)
 ui.header(target, "Add", "To FoxyCloud", util.formatClock())
 local scene = ui.scene(target)
 local choices = {
-{ "note", "New note", "Write it here" },
-{ "drop", "Drop files", "From the computer you play on" },
-{ "pocket", "From this Pocket", "Its Downloads" },
-{ "code", "Open a share code", "Somebody's shared file" },
+{ "note", "New note", "Write it here", SKY },
+{ "drop", "Drop files", "From your computer", colors.magenta },
+{ "pocket", "From this Pocket", "Its Downloads", colors.lime },
+{ "code", "Open a share code", "Somebody's file", GOLD },
 }
 for index, choice in ipairs(choices) do
-local y = 1 + index * 3
-scene:button(choice[1], 2, y, width - 2, 2, choice[2],
-{ background = index == 1 and SKY or ui.theme.panel,
-foreground = index == 1 and colors.black or nil })
-ui.text(target, 3, y + 1, ui.truncate(choice[3], width - 4),
-index == 1 and colors.black or ui.theme.muted,
-index == 1 and SKY or ui.theme.panel)
+scene:row(choice[1], 2, 2 + index * 3, width - 2, { title = choice[2],
+detail = choice[3], mark = choice[4], right = "\16" })
 end
-scene:button("back", 1, height, 8, 1, "< Back", { background = ui.theme.panel })
+scene:button("back", 1, height, 8, 1, "< Back", { background = ui.theme.background })
 local action = scene:wait()
 if action == "back" or action == "__terminate" then return end
 if action == "note" then newNote()
@@ -519,7 +460,7 @@ end
 
 
 
-local filesTop = 1
+local scroll = { offset = 0 }
 local function filesPage(tabs)
 if not state.files then refreshFiles() end
 while running() do
@@ -531,45 +472,28 @@ and (#listed.files .. " file" .. (#listed.files == 1 and "" or "s"))
 or "Offline", util.formatClock())
 local scene = ui.scene(target)
 if not listed then
-ui.wrappedText(target, 2, 5, "FoxyCloud is not answering. The Bank or"
-.. " its Vault may be down.", width - 2, 4, ui.theme.muted)
-scene:button("retry", 2, 10, width - 2, 2, "Try again", { background = SKY,
-foreground = colors.black })
-else
-storageBar(4)
-local bottom = ui.contentBottom(target) - 2
-local perPage = math.max(1, math.floor((bottom - 7 + 1) / 2))
-local files = listed.files
-filesTop = math.max(1, math.min(filesTop, math.max(1, #files - perPage + 1)))
-for slot = 1, perPage do
-local file = files[filesTop + slot - 1]
-if not file then break end
-local y = 7 + (slot - 1) * 2
-local kind = kindOf(file)
-ui.text(target, 2, y, kind.mark, colors.black, kind.color)
-ui.text(target, 4, y, ui.truncate(file.name, width - 4), ui.theme.ink)
-ui.text(target, 4, y + 1, ui.truncate(kind.word .. "  "
-.. util.sizeText(file.size) .. (file.share and "  Shared" or ""),
-width - 4), ui.theme.muted)
-scene:hotspot("file:" .. (filesTop + slot - 1), 1, y, width, 2)
-end
-if #files == 0 then
-ui.wrappedText(target, 2, 7, "Nothing here yet. Add a note, or drop"
-.. " a text or MIDI file onto this Pocket.", width - 2, 4, ui.theme.muted)
-end
-local buttonY = bottom + 1
-local more = #files > perPage
-local addWidth = more and width - 11 or width - 2
-scene:button("add", 2, buttonY, addWidth, 1, "+ Add",
+ui.empty(target, 5, ui.contentBottom(target) - 3, "FoxyCloud is offline",
+"The Bank or its Vault may be down.")
+scene:button("retry", 2, ui.contentBottom(target) - 2, width - 2, 2, "Try again",
 { background = SKY, foreground = colors.black })
-if more then
-scene:button("up", width - 8, buttonY, 4, 1, "^", { background = ui.theme.panel,
-disabled = filesTop <= 1 })
-scene:button("down", width - 3, buttonY, 3, 1, "v",
-{ background = ui.theme.panel, disabled = filesTop + perPage > #files })
-end
-if listed.servers == 0 then
-ui.text(target, 2, 6, ui.truncate("No Cloud Server is running", width - 2),
+else
+scene:action("add", "+ Add", { background = SKY, foreground = colors.black })
+storageBar(5)
+local files = listed.files
+scene:list({ items = files, top = 8, bottom = ui.contentBottom(target), pitch = 3,
+gap = 1, state = scroll, draw = function(file, index, y, room)
+local kind = kindOf(file)
+scene:row("file:" .. index, 2, y, room - 2, { mark = kind.color,
+title = file.name, detail = kind.word .. ", "
+.. util.sizeText(file.size), right = file.share and "Shared" or "",
+rightInk = SKY })
+end })
+if #files == 0 then
+ui.empty(target, 8, ui.contentBottom(target), "Nothing here yet",
+listed.servers == 0 and "No Cloud Server is running, so nothing can be"
+.. " saved." or "Write a note, or drop a text or MIDI file here.")
+elseif listed.servers == 0 then
+ui.text(target, 2, 7, ui.truncate("No Cloud Server is running", width - 2),
 ui.theme.danger)
 end
 end
@@ -581,8 +505,6 @@ return action
 end
 if action == "retry" or action == "__tick" then refreshFiles()
 elseif action == "add" then addFiles()
-elseif action == "up" then filesTop = filesTop - 1
-elseif action == "down" then filesTop = filesTop + 1
 else
 local index = tonumber(action and action:match("^file:(%d+)$"))
 local file = index and listed and listed.files[index]
@@ -608,7 +530,7 @@ background = on and color or ui.theme.panel })
 local ink = on and colors.black or ui.theme.ink
 local back = on and color or ui.theme.panel
 ui.text(target, x + 1, y, ui.truncate(tier.short .. (plan.tier == tier.tier
-and " *" or ""), width - 2), ink, back)
+and " \7" or ""), width - 2), ink, back)
 ui.text(target, x + 1, y + 1, ui.truncate(util.sizeText(tier.bytes), width - 2), ink, back)
 ui.text(target, x + 1, y + 2, ui.truncate(util.money(tier.price, "$"), width - 2),
 ink, back)
@@ -646,7 +568,7 @@ view.tier = view.tier or math.max(1, plan.tier or 1)
 local tier = tiers[view.tier] or tiers[1]
 local cardWidth = math.floor((width - 3) / #tiers)
 for index, each in ipairs(tiers) do
-tierCard(scene, each, 2 + (index - 1) * (cardWidth + 1), 4,
+tierCard(scene, each, 2 + (index - 1) * (cardWidth + 1), 5,
 index == #tiers and width - 1 - (index - 1) * (cardWidth + 1)
 or cardWidth, plan)
 end
@@ -655,12 +577,12 @@ or plan.next_tier and ("Tier " .. plan.next_tier .. " from day "
 .. tostring(plan.next_charge_day))
 or ("Next charge day " .. tostring(plan.next_charge_day)))
 or ("Billed every " .. tostring(plan.every_days) .. " days")
-ui.text(target, 2, 8, ui.truncate(status, width - 2), ui.theme.muted)
-local y = 9
+ui.text(target, 2, 9, ui.truncate(status, width - 2), ui.theme.muted)
+local y = 11
 local bottom = ui.contentBottom(target) - 1
 for _, perk in ipairs(tier.perks or {}) do
 if y >= bottom then break end
-ui.text(target, 2, y, "+", TIER_COLORS[tier.tier] or GOLD)
+ui.text(target, 2, y, "\7", TIER_COLORS[tier.tier] or GOLD)
 y = y + ui.wrappedText(target, 4, y, perk, width - 4, 1, ui.theme.ink)
 end
 local id, label = plusChoice(plan, tier)
@@ -731,26 +653,18 @@ local account = api.account() or {}
 ui.clear(target)
 ui.header(target, "Foxy Account", plus() and "FoxyCloud+" or "FoxyCloud",
 util.formatClock())
-local rows = {
-{ "Name", account.name or "-" },
-{ "Account", account.account_id or "-" },
-{ "Plan", state.plan and state.plan.tier_name or "Free" },
-{ "Storage", state.files and (util.sizeText(state.files.used) .. " of "
-.. util.sizeText(state.files.quota)) or "-" },
-}
-for index, row in ipairs(rows) do
-local y = 2 + index * 2
-ui.text(target, 2, y, row[1], ui.theme.muted)
-ui.text(target, 2, y + 1, ui.truncate(tostring(row[2]), width - 2), ui.theme.ink)
-end
+ui.portrait(target, 2, 5, account.name or "?")
+ui.wrappedText(target, 11, 5, account.name or "-", width - 11, 2, ui.theme.ink)
+
+ui.text(target, 11, 7, state.plan and (tostring(state.plan.tier_name):gsub(
+"^FoxyCloud%+ ", "")) or "Free", plus() and GOLD or SKY)
+ui.text(target, 11, 8, tostring(account.account_id or "-"), ui.theme.muted)
 local scene = ui.scene(target)
-local bottom = ui.contentBottom(target) - 1
-local half = math.floor((width - 3) / 2)
-scene:button("name", 2, bottom, half, 2, "Name", { background = ui.theme.panel })
-scene:button("pin", 3 + half, bottom, width - 3 - half, 2, "PIN",
-{ background = ui.theme.panel })
-ui.wrappedText(target, 2, 12, "Your Foxy Account lives here. Your money is in Foxy.",
-width - 2, 2, ui.theme.muted)
+scene:row("name", 2, 10, width - 2, { title = "Change your name", right = "\16",
+detail = "What everybody sees", mark = SKY })
+scene:row("pin", 2, 13, width - 2, { title = "Change your PIN", right = "\16",
+detail = "Only you know it", mark = ui.theme.danger })
+if state.files then storageBar(16) end
 ui.tabBar(scene, target, tabs.list, tabs.active, tabs.color)
 local action = scene:wait()
 if action == "home" or action == "__terminate"
@@ -758,26 +672,37 @@ or (action or ""):match("^tab:") then
 return action
 end
 if action == "name" then
-local name = ui.input(target, "Your name", { mode = "text",
-initial = account.name, maxLength = 20, allowSpace = true, minLength = 2 })
-local pin = name and ui.pin(target, "Confirm with PIN", true)
-if pin then
-local ok, err = ask("FOXY_SET_ACCOUNT", { name = name, pin = pin })
-if ok then
+local filled = ui.form(target, { title = "Change your name", submit = "Change",
+fields = { { id = "name", label = "New name", value = account.name,
+maxLength = 20, minLength = 2 },
+{ id = "pin", label = "Your PIN", kind = "integer", mask = true,
+maxLength = 4, minLength = 4 } },
+check = function(values)
+local ok, err = ask("FOXY_SET_ACCOUNT",
+{ name = values.name, pin = values.pin })
+return not ok and tostring(err or "Not changed") or nil
+end })
+if filled then
 api.refresh()
-said("success", "Name changed", name, 1.2)
-else said("error", "Not changed", err) end
+said("success", "Name changed", filled.name, 1.2)
 end
 elseif action == "pin" then
-local current = ui.pin(target, "Your current PIN", true)
-local fresh = current and ui.pin(target, "Your new PIN", true)
-local again = fresh and ui.pin(target, "Repeat new PIN", true)
-if again and again ~= fresh then
-said("error", "PINs do not match", "Nothing changed")
-elseif again then
-local ok, err = ask("FOXY_SET_ACCOUNT", { pin = current, new_pin = fresh })
-said(ok and "success" or "error", ok and "PIN changed" or "Not changed",
-ok and "Use it from now on" or err)
+local function field(id, label)
+return { id = id, label = label, kind = "integer", mask = true, maxLength = 4,
+minLength = 4 }
+end
+if ui.form(target, { title = "Change your PIN", submit = "Change",
+fields = { field("pin", "Now"), field("fresh", "New PIN"),
+field("again", "New PIN again") },
+check = function(values)
+if values.again ~= values.fresh then
+return "The two do not match", "again"
+end
+local ok, err = ask("FOXY_SET_ACCOUNT",
+{ pin = values.pin, new_pin = values.fresh })
+return not ok and tostring(err or "Not changed") or nil, "pin"
+end }) then
+said("success", "PIN changed", "Use it from now on")
 end
 end
 end

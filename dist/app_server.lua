@@ -5,7 +5,7 @@ package.path = package.path .. ";" .. fs.combine(ROOT, "?.lua")
 
 -- Stamped by tools/build_release_manifest.js. A program running beside a
 -- config.lua from a different release means a partial install.
-local PROGRAM_VERSION = "18.4.1"
+local PROGRAM_VERSION = "19.0.0"
 local config = require("config")
 local util = require("lib.util")
 local net = require("lib.net")
@@ -469,24 +469,24 @@ end
 local function dashboardLoop()
     ui.serverTabs({
         version = config.version,
-        target = target, title = "APP SERVER", subtitle = "v" .. config.version,
+        target = target, title = "App Server", subtitle = "v" .. config.version,
         cards = function()
             local downloads, games = 0, 0
             for _, app in pairs(state.apps) do
                 downloads = downloads + (app.downloads or 0)
                 if app.kind == "game" then games = games + 1 end
             end
-            return { { "APPS", #state.order - games, ui.theme.accent },
-                { "GAMES", games, colors.magenta },
-                { "DOWNLOADS", downloads, ui.theme.success } }
+            return { { "Apps", #state.order - games, ui.theme.accent },
+                { "Games", games, colors.magenta },
+                { "Downloads", downloads, ui.theme.success } }
         end,
         lines = function()
-            local lines = { { "CATALOGUE", ui.theme.muted } }
+            local lines = {}
             for _, appId in ipairs(state.order) do
                 local app = state.apps[appId]
                 if app then
-                    lines[#lines + 1] = { (app.kind == "game" and "GAME  " or "")
-                        .. app.name .. "  v" .. app.version .. "  by " .. app.author }
+                    lines[#lines + 1] = { app.name, "v" .. app.version .. " by " .. app.author,
+                        app.kind == "game" and colors.magenta or ui.theme.accent }
                 end
             end
             if #state.order == 0 then
@@ -495,10 +495,10 @@ local function dashboardLoop()
             return lines
         end,
         activity = activity, root = ROOT, colorTitle = "Server colour",
-        actions = { { id = "stop", label = "STOP", hint = "Pockets stop downloading apps",
+        actions = { { id = "stop", label = "Stop the server", hint = "Pockets stop downloading apps",
             color = ui.theme.danger, run = function()
-                if ui.confirm(target, "STOP APP SERVER",
-                    "Pockets will not be able to download apps.", "STOP", "BACK") then
+                if ui.confirm(target, "Stop App Server",
+                    "Pockets will not be able to download apps.", "Stop", "Back") then
                     running = false
                     save()
                     return true
@@ -515,7 +515,7 @@ end
 
 -- 12.0: this server's main colour, orange unless its owner chose one.
 if type(ui.useMainColor) == "function" then ui.useMainColor(ROOT) end
-ui.boot(target, "APP SERVER", (ui.osLabel and ui.osLabel(config) or "FoxyOS"))
+ui.boot(target, "App Server", (ui.osLabel and ui.osLabel(config) or "FoxyOS"))
 net.autoUpdate(config, "apps", ROOT, nil,
     { force = true, programVersion = PROGRAM_VERSION })
 net.host(config.app_protocol, config.app_hostname)

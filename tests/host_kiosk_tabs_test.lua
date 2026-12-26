@@ -28,27 +28,28 @@ local function government(action, payload)
         assert(payload.pending_only == true)
         return { accounts = { { account_id = "A2", name = "Kit Wolf", balance = 10,
             approved = false } } }
+    elseif action == "ADMIN_SETTINGS" then
+        return { settings = {} }
     end
     error("unexpected request " .. action)
 end
 
 local script = kiosk.script()
 kiosk.push(script.actions, "login")
-kiosk.push(script.inputs, "Government1234", false)
+kiosk.push(script.pins, "Government1234")
 kiosk.push(script.confirms, true)
 kiosk.push(script.actions, function(seen)
     local frame = seen.frames[#seen.frames]
-    assert(kiosk.has(frame, "Tax revenue") and kiosk.has(frame, "Open period")
-        and kiosk.has(frame, "Close period"), "Tax has the period controls")
+    assert(kiosk.has(frame, "$120") and kiosk.has(frame, "Open a tax period")
+        and kiosk.has(frame, "Close the period"), "Tax has the period controls")
     assert(kiosk.has(frame, "Tax") and kiosk.has(frame, "People")
         and kiosk.has(frame, "Inbox") and kiosk.has(frame, "System")
         and not kiosk.has(frame, "More"), "four tabs, and no More")
     return "tab:people"
 end, function(seen)
-    assert(kiosk.has(seen.frames[#seen.frames], "Find account"))
-    -- Cancelling the search goes back; it does not list everybody.
-    return "accounts"
-end, "pending", function(seen)
+    assert(kiosk.has(seen.frames[#seen.frames], "Accounts"))
+    return "pending"
+end, function(seen)
     assert(kiosk.has(seen.frames[#seen.frames], "Kit Wolf"),
         "pending approval lists who is waiting")
     return "back"
@@ -56,7 +57,7 @@ end, "myid", function(seen)
     -- FoxyOS 12: Digital IDs wait here to be confirmed.
     assert(kiosk.has(seen.frames[#seen.frames], "Digital IDs"))
     return "open:A2"
-end, function(seen)
+end, "confirm", function(seen)
     assert(decided, "confirmed")
     return "back"
 end, "tab:inbox", function(seen)

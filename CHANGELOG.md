@@ -1,5 +1,54 @@
 # Changelog
 
+## 19.0.0
+
+FoxyOS 19: everything on every screen has been drawn again, and typing works
+the way you expect. Every device installs it by itself after 30 seconds
+unless somebody presses Cancel & Delete. Nothing the servers say to each
+other has changed, so the order does not matter.
+
+**Text boxes show what you type.** A box grows as you write and follows the
+cursor when it is full, so the words you are typing are always on the screen.
+Tap in the text to put the cursor there; the arrow keys, Home, End, Delete
+and pasting work. On a Pocket or a computer you type on your keyboard; the
+one drawn on the screen is for monitors, and behind "abc" everywhere else.
+
+**Write where you read.** Messages, Yap! and replies are typed in the box at
+the bottom of the page, with a send button beside it. There is no separate
+page for a text any more.
+
+**One page instead of ten questions.** An event, a product, a border, a
+pickup point, a new PIN: everything it needs is on one form, and a mistake is
+pointed out on the spot with the rest kept.
+
+**A new look, everywhere.** Rounded buttons and cards, big numbers for what
+matters, a colour and a letter for every person and shop, real lists with a
+scroll bar, and pages that say what to do when there is nothing on them yet.
+It is the same on a Pocket, a Delivery Terminal, an Event Kiosk, a Border
+Controller, the Admin Terminal, CCG Home, CCG Casino, a Music Player, the
+Radio Broadcaster and every server.
+
+**The wheel and the keyboard work.** Every list scrolls with the scroll wheel
+and the arrow keys. Backspace goes back, Tab and Enter move through a form.
+Messages like "Saved" slide in along the top and no longer stop the page.
+
+**A roulette table.** The CCG app shows the whole table: type what a bet is
+worth and tap where it goes, up to eight at once, and tap one again to take
+it off. My Casino, a table's controls, its music and its Trivia are new
+pages, and Home Mode's pairing code is typed right on its page.
+
+**Tabs on the last row.** On every device but the Pocket the tab bar sits on
+the bottom row, with a row more for the page. The CCG Casino's own screen has
+tabs now, and CCG Home keeps its settings behind one button.
+
+**Easy Deployment, redrawn.** Installing, searching and the operator's code
+have the same look as the rest.
+
+**Moved.** FoxMail's Write tab is a **+ New** button; INVT's pull-down
+drawer is a **Tickets** tab; Internet's Recent tab is part of **Browse**; an
+event's presale and FoxyCloud+ days are on one **Sale** form; and codes at a
+door, a gate or a pickup counter are typed on the page itself.
+
 ## 18.4.1
 
 FoxyOS 18.4.1 fixes what 18.4.0 got wrong. Every device installs it by

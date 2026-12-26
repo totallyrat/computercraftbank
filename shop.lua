@@ -699,7 +699,8 @@ return function(api)
                     scene:row("store:" .. store.company_id, 2, y, room - 2, { avatar = store.name,
                         color = (paint(store.color)), title = store.name,
                         detail = offers(store) or (store.tagline ~= "" and store.tagline)
-                            or (store.products .. " products"), right = "\16" })
+                            or (store.products .. (store.products == 1 and " product"
+                                or " products")), right = "\16" })
                 end })
             if #stores == 0 then
                 ui.empty(target, 9, bottom, not listed and "Offline" or query ~= ""
@@ -795,7 +796,7 @@ return function(api)
                     ui.center(target, 7, ui.truncate(store.name, width - 2), foreground, background)
                 end
                 ui.center(target, 9, ui.truncate(offers(store) or (store.products
-                    .. " products"), width - 2), foreground, background)
+                    .. (store.products == 1 and " product" or " products")), width - 2), foreground, background)
                 ui.wrappedText(target, 2, 12, terms(store, true) .. ".", width - 2, 3,
                     ui.theme.muted)
                 scene:button("shop", 2, bottom - 2, width - 2, 2, "Come in",

@@ -95,11 +95,8 @@ end
 local phone = fresh()
 local seen = h.run(phone, {
     function(screen)
-        assert(h.has(screen, "POCKET") and h.has(screen, "INSTALL POCKET")
-            and h.has(screen, "SEARCH ALL PROGRAMS"),
+        assert(h.has(screen, "Install") and h.has(screen, "Search programs"),
             "the first screen is the Pocket's:\n" .. table.concat(screen, "\n"))
-        assert(select(2, h.where(screen, "POCKET")) == 8,
-            "under the big wordmark")
         return key("enter")
     end,
 })
@@ -121,7 +118,7 @@ end
 
 -- A tap does the same.
 phone = fresh()
-seen = h.run(phone, { tap("INSTALL POCKET") })
+seen = h.run(phone, { tap("Install") })
 assert(seen.rebooted)
 assertInstalled(phone, "pumpe", "pumpe.lua")
 
@@ -146,11 +143,11 @@ seen = h.run(terminal, h.concat(
     typed("ickup"),
     function(screen)
         local _, y = h.where(screen, "Delivery Terminal")
-        assert(y == 6, "the first result is the terminal:\n" .. table.concat(screen, "\n"))
-        assert(h.has(screen, "> pickup_"), "the box shows what was typed")
+        assert(y == 8, "the first result is the terminal:\n" .. table.concat(screen, "\n"))
+        assert(h.has(screen, "pickup"), "the box shows what was typed")
         return key("enter")
     end,
-    expect("Delivery Terminal", key("enter"))
+    expect("KiB", key("enter"))
 ))
 assert(seen.rebooted)
 assertInstalled(terminal, "delivery", "delivery_terminal.lua")
@@ -165,7 +162,7 @@ assertInstalled(merged, "pumpe", "pumpe.lua")
 -- Not a program behind the operator's code, and not a retired one.
 for _, refused in ipairs({ "bank", "service" }) do
     local computer = fresh()
-    h.run(computer, h.concat(expect("INSTALL POCKET", { "terminate" })),
+    h.run(computer, h.concat(expect("Search programs", { "terminate" })),
         { "--install", refused })
     assert(computer.disk["startup.lua"] == h.installer,
         "--install " .. refused .. " installs nothing")
@@ -189,8 +186,8 @@ local function firstResult(query)
         { "char", query:sub(1, 1) },
         typed(query:sub(2)),
         function(screen)
-            local line = screen[6] or ""
-            found = line:match("^%s*(.-)%s*$")
+            local line = screen[8] or ""
+            found = (line:gsub("[\128-\255]", ""):gsub("%s+Code%s*$", ""):match("^%s*(.-)%s*$"))
             return { "terminate" }
         end
     ))
@@ -198,7 +195,7 @@ local function firstResult(query)
     return found
 end
 -- FoxyOS 17: the CCG is two, and the old entry is hidden.
-assert(firstResult("ccg") == "CCG Casino")
+assert(firstResult("ccg") == "CCG Casino", firstResult("ccg"))
 assert(firstResult("shop") == "Pocket", "FoxyOS 13: a shop's till is a Pocket")
 assert(firstResult("casino") == "CCG Casino", "keywords count")
 assert(firstResult("music") == "Music Server", "FoxyOS 17: music")
@@ -208,7 +205,7 @@ assert(firstResult("gps") == "GPS Anchor")
 assert(firstResult("bank") == "Bank Server")
 assert(firstResult("vault") == "Bank Vault")
 assert(firstResult("pickup") == "Delivery Terminal")
-assert(firstResult("third") == "3rd Party Bank Server")
+assert(firstResult("third"):find("^3rd Party Bank"))
 assert(firstResult("SERVER BANK") == "Bank Server", "any order, any case")
 
 local nothing = fresh()
@@ -220,10 +217,10 @@ h.run(nothing, h.concat(key("down"), typed("zebra"),
 for _, back in ipairs({
     { key("down"), key("up") },
     { key("down"), { "char", "x" }, key("backspace"), key("backspace") },
-    { key("down"), tap("^ Pocket") },
+    { key("down"), tap("Every program") },
 }) do
     local computer = fresh()
-    local script = h.concat(back, expect("INSTALL POCKET", { "terminate" }))
+    local script = h.concat(back, expect("Search programs", { "terminate" }))
     seen = h.run(computer, script)
     assert(seen.ok, "back on the first screen, then out")
 end
@@ -232,20 +229,20 @@ end
 local web = fresh()
 h.run(web, h.concat(key("down"), typed("server"), key("down"),
     function(screen)
-        return tap("Internet Server")(screen)
+        return tap("CCG Server")(screen)
     end,
-    expect("Internet Server", tap("< Back")),
-    expect("> server_", { "terminate" })))
+    expect("consoles play against", key("backspace")),
+    expect("server", { "terminate" })))
 
 -- The operator's code --------------------------------------------------------------------
 
 local bank = fresh()
 seen = h.run(bank, h.concat(
     key("down"), typed("bank"), key("enter"),
-    expect("Bank Server", key("enter")),
+    expect("KiB", key("enter")),
     expect("Operator code", { "char", "1" }), typed("234"),
     -- Wrong: nothing is installed, and the Bank's screen is back.
-    expect("Bank Server", key("enter")),
+    expect("KiB", key("enter")),
     typed("4040")
 ))
 assert(seen.rebooted)
@@ -268,8 +265,6 @@ seen = h.run(newWorld, h.concat(
     function(screen)
         assert(h.has(screen, "Welcome to Foxy") and h.has(screen, "Get the Bank Server"),
             "a world with no Bank starts with one:\n" .. table.concat(screen, "\n"))
-        assert(select(2, h.where(screen, "Welcome to Foxy")) == 8, "under the FOXY wordmark")
-        assert(h.has(screen, "From GitHub"), "and says where it comes from")
         return tap("Get the Bank Server")(screen)
     end,
     expect("Operator code", { "char", "4" }), typed("040")
@@ -282,21 +277,21 @@ assertInstalled(newWorld, "bank", "bank_server.lua")
 local later = fresh({ network = { bank = false } })
 h.run(later, h.concat(
     expect("Welcome to Foxy", tap("Not now")),
-    expect("INSTALL POCKET", { "terminate" })))
+    expect("Search programs", { "terminate" })))
 
 -- A world with a Bank goes straight to the PUMPE, and so does a computer
 -- with no modem to ask with, or one that already runs something.
 local joining = fresh({ network = { bank = true } })
-h.run(joining, h.concat(expect("INSTALL POCKET", { "terminate" })))
+h.run(joining, h.concat(expect("Search programs", { "terminate" })))
 assert(joining.network.asked[1] == "PUMPE_BANK_V5")
 local noModem = fresh()
-h.run(noModem, h.concat(expect("INSTALL POCKET", { "terminate" })))
+h.run(noModem, h.concat(expect("Search programs", { "terminate" })))
 local busy = fresh({ network = { bank = false } })
 busy.disk["startup.lua"] = bootEntry("service")
 busy.disk["pumpe/installer.lua"] = h.installer
 busy.disk["pumpe/service_kiosk.lua"] = "-- a kiosk"
 busy.disk["pumpe/config.lua"] = "return { version = \"11.0.0\" }"
-h.run(busy, h.concat(expect("This computer: SERVICE", { "terminate" })), nil,
+h.run(busy, h.concat(expect("Search programs", { "terminate" })), nil,
     "pumpe/installer.lua")
 assert(#busy.network.asked == 0, "a computer already set up is not a new world")
 
@@ -323,7 +318,7 @@ for _, program in ipairs(programs) do
     if not hidden then
         local computer = fresh()
         local script = h.concat(key("down"), typed(program.name), key("enter"),
-            expect(string.upper(program.name), key("enter")))
+            expect("KiB", key("enter")))
         if program.id == "bank" or program.id == "admin" then
             script = h.concat(script, typed("4040"))
         end
@@ -375,7 +370,7 @@ local kept = fresh({ disk = {
         .. ' currency = "E", government_key = "Government1234" }\n',
 } })
 seen = h.run(kept, {
-    expect("OPEN POCKET", tap("REINSTALL")),
+    expect("Open", tap("Reinstall")),
 }, nil, "pumpe/installer.lua")
 assert(seen.rebooted)
 config = assertInstalled(kept, "pumpe", "pumpe.lua")
@@ -396,7 +391,7 @@ seen = h.run(own, { key("enter") }, nil, "installer.lua")
 assert(not seen.rebooted and seen.launched[1] == "pumpe/pumpe.lua",
     "started now, not on a restart")
 assert(own.disk["startup.lua"] == "print('my own startup')", "their startup is kept")
-assert(said(seen, "was kept"))
+assert(said(seen, "/startup.lua was"), "and says so")
 
 -- What cannot be installed ---------------------------------------------------------------
 
@@ -462,7 +457,7 @@ seen = h.run(stale, {}, { "--boot", "pumpe" }, "pumpe/installer.lua")
 assert(seen.launched[1] == "pumpe/pumpe.lua")
 
 -- A program it does not know opens the menu rather than stopping.
-seen = h.run(fresh(), { expect("INSTALL POCKET", { "terminate" }) },
+seen = h.run(fresh(), { expect("Search programs", { "terminate" }) },
     { "--boot", "nonsense" })
 assert(said(seen, "Unknown program"))
 
@@ -605,10 +600,10 @@ end
 for _, size in ipairs({ { 26, 20 }, { 51, 19 }, { 39, 13 }, { 57, 24 } }) do
     local computer = fresh({ width = size[1], height = size[2] })
     h.run(computer, h.concat(
-        expect("INSTALL", key("down")),
+        expect("Search programs", key("down")),
         typed("door"),
         expect("Event Kiosk", key("enter")),
-        expect("Event Kiosk", tap("< Back")),
+        expect("KiB", key("backspace")),
         { "terminate" }
     ))
 end

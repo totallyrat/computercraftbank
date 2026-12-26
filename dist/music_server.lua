@@ -5,7 +5,7 @@ package.path = package.path .. ";" .. fs.combine(ROOT, "?.lua")
 
 -- Stamped by tools/build_release_manifest.js. A program running beside a
 -- config.lua from a different release means a partial install.
-local PROGRAM_VERSION = "18.4.1"
+local PROGRAM_VERSION = "19.0.0"
 local config = require("config")
 local util = require("lib.util")
 local net = require("lib.net")
@@ -61,8 +61,8 @@ local status = { bank = "Not yet", bank_color = colors.lightGray, streams = 0,
 -- How often, out of a hundred breaks, a radio starts a special on its own.
 local SPECIAL_CHANCE = 8
 local SPECIALS = {
-    nonstop = "20 MINUTE NON-STOP",
-    double = "DOUBLE PLAY",
+    nonstop = "20 minute non-stop",
+    double = "Double play",
     throwback = "THROWBACK",
 }
 
@@ -1024,7 +1024,7 @@ function radio.nextItem(r, l, now)
             if not special and r.specials ~= false and math.random(1, 100) <= SPECIAL_CHANCE then
                 radio.startSpecial(r, l, nil, now)
             end
-            return radio.item(host, l.special and l.special.name or "ON AIR")
+            return radio.item(host, l.special and l.special.name or "On air")
         end
     end
     special = l.special
@@ -1409,7 +1409,7 @@ function station.clipItem(clipId)
     local clip = state.clips[clipId or ""]
     if not clip then return nil end
     return { clip_id = clipId, kind = "clip", title = clip.title, artist = clip.station_name,
-        length_ms = math.max(1000, music.lengthMs(clip.size)), label = "ON AIR" }
+        length_ms = math.max(1000, music.lengthMs(clip.size)), label = "On air" }
 end
 
 -- Its own random pick, for Radio+ with an empty playlist: from what it was
@@ -1457,7 +1457,7 @@ function station.nextItem(s, l)
         if entry.type == "song" then
             item = station.trackItem(entry.track_id)
         elseif entry.type == "break" then
-            item = station.trackItem(entry.track_id, "ON AIR")
+            item = station.trackItem(entry.track_id, "On air")
         elseif entry.type == "ads" then
             item = station.adBreak(l, entry.track_ids or {})
         elseif entry.type == "giveaway" then
@@ -1484,7 +1484,7 @@ function station.nextItem(s, l)
             if item then return item end
         end
         local host = station.pick(s, l, "host")
-        if host and math.random(1, 100) <= 50 then return station.trackItem(host, "ON AIR") end
+        if host and math.random(1, 100) <= 50 then return station.trackItem(host, "On air") end
     end
     local song = station.pick(s, l, "song")
     return song and station.trackItem(song) or nil
@@ -2707,7 +2707,7 @@ end
 -- Library: everything uploaded, with what kind of track each is. Radios:
 -- each radio's lists and dials, and a giveaway or a special on demand.
 
-local admin = { kind = "all", page = 1, radioPage = 1 }
+local admin = { kind = "all" }
 
 function admin.header(title, subtitle)
     ui.clear(target)
@@ -2718,67 +2718,79 @@ function admin.say(kind, title, body)
     ui.message(target, kind, title, body, 1.6)
 end
 
--- A list of rows, a page at a time, each a tap. Returns the action.
-function admin.rows(scene, y, bottom, ids, page, draw)
-    local width = target.getSize()
-    local per = math.max(1, bottom - y)
-    local items, actual, pages = util.page(ids, page, per)
-    for index, id in ipairs(items) do
-        local rowY = y + index - 1
-        draw(id, rowY, width)
-        scene:hotspot("row:" .. id, 1, rowY, width, 1)
-    end
-    if pages > 1 then
-        scene:button("page:prev", 2, bottom, 5, 1, "<", { background = ui.theme.panel })
-        ui.center(target, bottom, actual .. " / " .. pages, ui.theme.muted)
-        scene:button("page:next", width - 5, bottom, 5, 1, ">",
-            { background = ui.theme.panel })
-    end
-    return actual, pages
+-- A list of rows, each a tap: "row:<id>".
+function admin.rows(scene, top, bottom, ids, state, row)
+    scene:list({ items = ids, top = top, bottom = bottom, pitch = 2, gap = 1, state = state,
+        draw = function(id, _, y, room)
+            local shown = row(id, room)
+            shown.slim = true
+            scene:row("row:" .. id, 2, y, room - 2, shown)
+        end })
 end
 
-function admin.trackLine(id, y, width, mark)
+admin.KIND_COLORS = { song = colors.lightBlue, host = colors.cyan, ad = colors.orange,
+    giveaway = colors.yellow }
+
+function admin.trackRow(id)
     local track = state.tracks[id]
-    local kindColor = ({ song = ui.theme.ink, host = colors.cyan, ad = colors.orange,
-        giveaway = colors.yellow })[track.kind] or ui.theme.ink
-    local left = (mark or "") .. track.title .. "  " .. track.artist
-    local right = music.KIND_NAMES[track.kind] .. "  " .. music.clock(music.lengthMs(track.size))
-    ui.text(target, 2, y, ui.truncate(left, width - #right - 4), kindColor)
-    ui.text(target, width - #right, y, right, ui.theme.muted)
+    return { title = track.title .. (track.artist ~= "" and ("  " .. track.artist) or ""),
+        right = music.clock(music.lengthMs(track.size)),
+        mark = track.kind == "song" and ui.theme.accent or admin.KIND_COLORS[track.kind] }
+end
+
+function admin.kinds()
+    local options = {}
+    for _, kind in ipairs(music.KINDS) do
+        options[#options + 1] = { id = kind, label = music.KIND_NAMES[kind] }
+    end
+    return options
+end
+
+-- What there is to say about a track. FoxyOS 18.4: a song has a genre, one
+-- there is or a new one, and FoxyOS 19 asks for all of it on one page.
+function admin.trackForm(title, hint, values, submit, credit)
+    local song = function(now) return now.kind == "song" end
+    local fields = {
+        { id = "title", label = "Title", mode = "text", maxLength = 28, value = values.title },
+        { id = "artist", label = "Artist", mode = "text", maxLength = 40, value = values.artist,
+            placeholder = "Ana Fox, Kit Wolf" },
+        { id = "kind", label = "What it is", kind = "choice", options = admin.kinds(),
+            value = values.kind },
+        { id = "genre", label = "Genre", mode = "text", maxLength = 16, minLength = 2, when = song,
+            value = values.genre, placeholder = "Lo-fi, Sea Shanty..." },
+    }
+    if credit then
+        fields[5] = { id = "credit", label = "Uploaded by", mode = "text", maxLength = 20,
+            value = credit }
+    end
+    return ui.form(target, { title = title, hint = hint, submit = submit, fields = fields })
 end
 
 -- Files to bring in: dropped on this screen, or .dfpwm files on its disks.
 function admin.importBodies(bodies)
     local added = 0
     for index, entry in ipairs(bodies) do
-        ui.clear(target)
-        ui.header(target, "IMPORTING", index .. " of " .. #bodies)
-        local title = ui.input(target, "TITLE", { initial = music.titleFrom(entry.name),
-            maxLength = 28 })
-        if not title then break end
-        local artist = ui.input(target, "ARTIST", { initial = "", maxLength = 20 })
-        if not artist then break end
-        local kind = admin.chooseKind("song")
-        local genre = kind == "song" and admin.chooseGenre(nil) or nil
-        if kind == "song" and not genre then break end
-        local credit = ui.input(target, "CREDIT", { initial = state.credit or "Music Server",
-            maxLength = 20, hint = "Whose name is on the track" })
-        if not credit then break end
-        state.credit = credit
-        admin.header("UPLOADING", title)
+        local filled = admin.trackForm("Import", #bodies > 1 and (index .. " of " .. #bodies)
+            or entry.name, { title = music.titleFrom(entry.name), kind = "song" }, "Import",
+            state.credit or "Music Server")
+        if not filled then break end
+        state.credit = filled.credit
+        admin.header("Uploading", filled.title)
         local width = target.getSize()
-        local track, err = library.import({ title = title, artist = artist, kind = kind,
-            uploader_name = credit, genre = genre }, entry.body, function(done, total)
-                ui.progress(target, 4, 8, width - 6, done, total, ui.theme.accent,
+        local track, err = library.import({ title = filled.title, artist = filled.artist,
+            kind = filled.kind, uploader_name = filled.credit,
+            genre = filled.kind == "song" and filled.genre or nil }, entry.body,
+            function(done, total)
+                ui.progress(target, 2, 6, width - 2, done, total, ui.theme.accent,
                     ui.theme.panel)
             end)
         if track then
             added = added + 1
         else
-            admin.say("error", "NOT IMPORTED", err)
+            admin.say("error", "Not imported", err)
         end
     end
-    if added > 0 then admin.say("success", "IMPORTED", added .. " track"
+    if added > 0 then admin.say("success", "Imported", added .. " track"
         .. (added == 1 and "" or "s") .. " in the library") end
 end
 
@@ -2801,34 +2813,22 @@ function admin.diskFiles()
 end
 
 function admin.importDisk()
-    local paths, page = admin.diskFiles(), 1
+    local paths = admin.diskFiles()
     if #paths == 0 then
-        admin.say("error", "NO SONGS HERE", "Put .dfpwm files in a disk drive, or drop them"
+        admin.say("error", "No songs here", "Put .dfpwm files in a disk drive, or drop them"
             .. " on this screen")
         return
     end
-    while running do
-        admin.header("IMPORT", "From this computer's disks")
-        local scene = ui.scene(target)
-        local bottom = ui.contentBottom(target)
-        page = admin.rows(scene, 5, bottom, paths, page, function(path, y, width)
-            ui.text(target, 2, y, ui.truncate(path, width - 12), ui.theme.ink)
-            ui.text(target, width - 9, y, util.sizeText(fs.getSize(path) or 0), ui.theme.muted)
-        end)
-        scene:button("back", 2, bottom + 1, 8, 1, "BACK", { background = ui.theme.panel })
-        local action = scene:wait()
-        if action == "back" or action == "__terminate" then return end
-        if action == "page:prev" then page = page - 1 end
-        if action == "page:next" then page = page + 1 end
-        local path = action and action:match("^row:(.+)$")
-        if path then
-            local file = fs.open(path, "rb")
-            local body = file and file.readAll() or ""
-            if file then file.close() end
-            admin.importBodies({ { name = path, body = body } })
-            return
-        end
-    end
+    local path = ui.choose(target, { title = "Import", hint = "From this computer's disks",
+        items = paths, row = function(path)
+            return { title = fs.getName(path), detail = path,
+                right = util.sizeText(fs.getSize(path) or 0) }
+        end })
+    if not path then return end
+    local file = fs.open(path, "rb")
+    local body = file and file.readAll() or ""
+    if file then file.close() end
+    admin.importBodies({ { name = path, body = body } })
 end
 
 function admin.dropped(handle)
@@ -2841,121 +2841,83 @@ function admin.dropped(handle)
         if music.isAudio(name) then bodies[#bodies + 1] = { name = name, body = body } end
     end
     if #bodies == 0 then
-        admin.say("error", "NOT A SONG", "Songs are .dfpwm files")
+        admin.say("error", "Not a song", "Songs are .dfpwm files")
         return
     end
     admin.importBodies(bodies)
 end
 
--- FoxyOS 18.4: a song's genre -- one there is, or a new one. Returns its
--- name, or nil when it was left alone.
-function admin.chooseGenre(current)
-    local page = 1
-    while running do
-        admin.header("GENRE", current and ("Now " .. current) or "Every song has one")
-        local scene = ui.scene(target)
-        local bottom = ui.contentBottom(target)
-        local names = {}
-        for _, genre in pairs(state.genres) do names[#names + 1] = genre.name end
-        table.sort(names, function(a, b) return a:lower() < b:lower() end)
-        page = admin.rows(scene, 5, bottom, names, page, function(name, y, width)
-            ui.text(target, 2, y, ui.truncate(name, width - 14), name == current
-                and ui.theme.accent or ui.theme.ink)
-            ui.text(target, width - 10, y, #catalog.genreSongs(state.genre_names[
-                util.normalName(name)]) .. " songs", ui.theme.muted)
-        end)
-        local width = target.getSize()
-        scene:button("new", 2, bottom + 1, 14, 1, "NEW GENRE", { background = ui.theme.accent,
-            foreground = ui.inkOn(ui.theme.accent) })
-        scene:button("back", width - 9, bottom + 1, 9, 1, "BACK", { background = ui.theme.panel })
-        local action = scene:wait()
-        if action == "back" or action == "__terminate" then return nil end
-        if action == "page:prev" then page = page - 1 end
-        if action == "page:next" then page = page + 1 end
-        if action == "new" then
-            local name = ui.input(target, "NEW GENRE", { maxLength = 16, minLength = 2,
-                hint = "Lo-fi, Sea Shanty, Redstone Rock..." })
-            if name and #util.trim(name) >= 2 then return util.trim(name) end
+function admin.changeKind(track, kind)
+    if kind == track.kind then return end
+    for _, r in pairs(state.radios) do
+        local list = r[track.kind .. "s"] or {}
+        for index = #list, 1, -1 do
+            if list[index] == track.track_id then table.remove(list, index) end
         end
-        local name = action and action:match("^row:(.+)$")
-        if name then return name end
     end
-end
-
-function admin.chooseKind(current)
-    while true do
-        admin.header("WHAT KIND OF TRACK", "Listeners only ever see songs")
-        local scene = ui.scene(target)
-        local width = target.getSize()
-        local hints = { song = "In the library and in rotation",
-            host = "Talking between songs on a radio", ad = "In a radio's ad breaks",
-            giveaway = "Starts a giveaway on a radio" }
-        for index, kind in ipairs(music.KINDS) do
-            local y = 3 + index * 3
-            local on = kind == current
-            scene:button("kind:" .. kind, 2, y, 14, 2, music.KIND_NAMES[kind],
-                { background = on and ui.theme.accent or ui.theme.panel,
-                    foreground = on and ui.inkOn(ui.theme.accent) or ui.theme.ink })
-            ui.text(target, 18, y, ui.truncate(hints[kind], width - 18), ui.theme.muted)
-        end
-        local action = scene:wait()
-        local kind = action and action:match("^kind:(.+)$")
-        if kind then return kind end
-        if action == "__terminate" then return current end
-    end
+    track.kind = kind
 end
 
 function admin.editTrack(trackId)
+    local seen = { offset = 0 }
     while running do
         local track = state.tracks[trackId]
         if not track then return end
-        admin.header(track.title, track.track_id .. "  " .. music.KIND_NAMES[track.kind])
-        local width = target.getSize()
+        admin.header(track.title, track.artist ~= "" and track.artist
+            or music.KIND_NAMES[track.kind])
+        local width, height = target.getSize()
         local on = {}
         for _, r in pairs(state.radios) do
             for _, id in ipairs(r[track.kind .. "s"] or {}) do
                 if id == trackId then on[#on + 1] = r.name end
             end
         end
-        local lines = {
-            { "ARTIST    " .. track.artist },
-            { "LENGTH    " .. music.clock(music.lengthMs(track.size)) .. "  ("
-                .. util.sizeText(track.size) .. ")" },
-            { "BY        " .. tostring(track.uploader_name) .. ", day "
-                .. tostring(track.added_day) },
-            { "PLAYS     " .. tostring(track.plays or 0) },
-            { "GENRE     " .. (library.genreName(track) or (track.kind == "song"
-                and "None yet: GENRE" or "-")) },
-            { "RADIOS    " .. (#on > 0 and table.concat(on, ", ") or "None"), ui.theme.muted },
+        local facts = {
+            { music.KIND_NAMES[track.kind], library.genreName(track) or (track.kind == "song"
+                and "No genre yet" or "") },
+            { "Length", music.clock(music.lengthMs(track.size)) .. ", "
+                .. util.sizeText(track.size) },
+            { "Added", "Day " .. tostring(track.added_day) .. " by "
+                .. tostring(track.uploader_name) },
+            { "Played", tostring(track.plays or 0) .. " times" },
         }
-        for index, line in ipairs(lines) do
-            ui.text(target, 2, 4 + index, ui.truncate(line[1], width - 2), line[2] or ui.theme.ink)
+        for index, fact in ipairs(facts) do
+            ui.text(target, 2, 4 + index, fact[1], ui.theme.muted)
+            ui.text(target, 13, 4 + index, ui.truncate(fact[2], width - 13), ui.theme.ink)
         end
         local scene = ui.scene(target)
-        -- FoxyOS 18.4: its cover and its genre, for songs brought in here.
-        local quarter = math.floor((width - 5) / 4)
-        local rows = { { { "title", "TITLE" }, { "artist", "ARTIST" }, { "kind", "KIND" },
-            { "genre", "GENRE" } }, { { "cover", track.cover and "COVER" or "+ COVER" },
-            { "radios", "RADIOS" }, { "delete", "DELETE" }, { "back", "BACK" } } }
-        for row, buttons in ipairs(rows) do
-            for index, button in ipairs(buttons) do
-                local x = 2 + (index - 1) * (quarter + 1)
-                local back = button[1] == "radios" and ui.theme.accent
-                    or button[1] == "delete" and ui.theme.danger or ui.theme.panel
-                scene:button(button[1], x, 10 + row * 3, index == 4 and width - x or quarter, 2,
-                    button[2], { background = back, foreground = button[1] == "delete"
-                        and colors.white or ui.inkOn(back) })
-            end
-        end
+        local rows = {
+            { "edit", "Edit", "Title, artist, kind, genre" },
+            { "cover", "Cover", track.cover and "Change it" or "Draw one" },
+            { "radios", "Radios", #on > 0 and table.concat(on, ", ") or "On none" },
+            { "delete", "Delete it", "" } }
+        scene:list({ items = rows, top = 10, bottom = height - 1, pitch = 2, gap = 1, state = seen,
+            draw = function(row, _, y, room)
+                local danger = row[1] == "delete"
+                scene:row(row[1], 2, y, room - 2, { slim = true, title = row[2],
+                    right = ui.truncate(row[3], room - 16),
+                    mark = danger and ui.theme.danger or ui.theme.accent,
+                    ink = danger and ui.theme.danger or nil })
+            end })
+        scene:button("back", 1, height, 8, 1, "< Back", { background = ui.theme.background })
         local action = scene:wait({ tickRate = 1 })
         if action == "back" or action == "__terminate" then return end
-        if action == "title" or action == "artist" then
-            local value = ui.input(target, string.upper(action), { initial = track[action],
-                maxLength = action == "title" and 28 or 40 })
-            if value and util.trim(value) ~= "" then
-                track[action] = library.clean(value, action == "title" and 28 or 40, track[action])
+        if action == "edit" then
+            local filled = admin.trackForm("Edit", track.track_id, { title = track.title,
+                artist = track.artist, kind = track.kind, genre = library.genreName(track) },
+                "Save")
+            if filled then
+                track.title = library.clean(filled.title, 28, track.title)
+                local artist = library.clean(filled.artist, 40, track.artist)
                 -- FoxyOS 18.4: a new credit is a new set of Artist Profiles.
-                if action == "artist" then track.artist_ids = library.credit(track.artist) end
+                if artist ~= track.artist then
+                    track.artist, track.artist_ids = artist, library.credit(artist)
+                end
+                admin.changeKind(track, filled.kind)
+                if filled.kind == "song" and filled.genre then
+                    local ok, genre = pcall(library.genre, filled.genre)
+                    if ok then track.genre = genre end
+                end
                 save()
             end
         elseif action == "cover" then
@@ -2964,31 +2926,13 @@ function admin.editTrack(trackId)
                 track.cover = cover
                 save()
             end
-        elseif action == "genre" then
-            local genre = admin.chooseGenre(library.genreName(track))
-            if genre then
-                track.genre = library.genre(genre)
-                save()
-            end
-        elseif action == "kind" then
-            local kind = admin.chooseKind(track.kind)
-            if kind ~= track.kind then
-                for _, r in pairs(state.radios) do
-                    local list = r[track.kind .. "s"] or {}
-                    for index = #list, 1, -1 do
-                        if list[index] == trackId then table.remove(list, index) end
-                    end
-                end
-                track.kind = kind
-                save()
-            end
         elseif action == "radios" then
             admin.trackRadios(trackId)
         elseif action == "delete" then
-            if ui.confirm(target, "DELETE TRACK", "Delete " .. track.title
-                .. "? It goes from every radio and every queue.", "DELETE", "KEEP") then
+            if ui.confirm(target, "Delete track", "Delete " .. track.title
+                .. "? It goes from every radio and every queue.", "Delete", "Keep") then
                 local ok, err = library.remove(trackId)
-                if not ok then admin.say("error", "NOT DELETED", err) end
+                if not ok then admin.say("error", "Not deleted", err) end
                 return
             end
         end
@@ -2997,33 +2941,30 @@ end
 
 -- Which radios a track is on, a tap each.
 function admin.trackRadios(trackId)
+    local seen = { offset = 0 }
     while running do
         local track = state.tracks[trackId]
         if not track then return end
-        admin.header("RADIOS", track.title .. " as a " .. music.KIND_NAMES[track.kind])
+        admin.header("Radios", "Which ones play " .. track.title)
         local ids = {}
         for id in pairs(state.radios) do ids[#ids + 1] = id end
         table.sort(ids, library.order)
         local scene = ui.scene(target)
-        local bottom = ui.contentBottom(target)
-        admin.radioPage = admin.rows(scene, 5, bottom, ids, admin.radioPage, function(id, y, width)
+        local _, height = target.getSize()
+        admin.rows(scene, 5, height - 1, ids, seen, function(id)
             local r = state.radios[id]
             local listed = false
             for _, listedId in ipairs(r[track.kind .. "s"] or {}) do
                 if listedId == trackId then listed = true end
             end
-            ui.text(target, 2, y, listed and "[x]" or "[ ]", listed and ui.theme.success
-                or ui.theme.muted)
-            ui.fill(target, 6, y, 2, 1, music.color(r.color))
-            ui.text(target, 9, y, ui.truncate(r.name, width - 10), ui.theme.ink)
+            return { title = r.name, mark = music.color(r.color), on = listed }
         end)
-        if #ids == 0 then ui.text(target, 2, 6, "No radios yet. Make one on Radios.",
-            ui.theme.muted) end
-        scene:button("back", 2, bottom + 1, 8, 1, "DONE", { background = ui.theme.panel })
+        if #ids == 0 then
+            ui.empty(target, 5, height - 1, "No radios yet", "Make one on the Radios tab.")
+        end
+        scene:button("back", 1, height, 8, 1, "< Back", { background = ui.theme.background })
         local action = scene:wait()
         if action == "back" or action == "__terminate" then return end
-        if action == "page:prev" then admin.radioPage = admin.radioPage - 1 end
-        if action == "page:next" then admin.radioPage = admin.radioPage + 1 end
         local id = action and action:match("^row:(.+)$")
         if id and state.radios[id] then admin.toggle(state.radios[id], track.kind, trackId) end
     end
@@ -3046,31 +2987,31 @@ end
 
 -- A radio's list of one kind: every track of that kind, ticked if it is in.
 function admin.pickTracks(r, kind)
-    local page = 1
+    local seen = { offset = 0 }
     while running do
-        admin.header(r.name .. ": " .. music.KIND_NAMES[kind] .. "s",
-            "Tap to put a track in or take it out")
         local ids = library.list(kind)
+        admin.header(music.KIND_NAMES[kind] .. "s", r.name .. ", " .. #(r[kind .. "s"] or {})
+            .. " of " .. #ids)
         local scene = ui.scene(target)
-        local bottom = ui.contentBottom(target)
+        local _, height = target.getSize()
         local inList = {}
         for _, id in ipairs(r[kind .. "s"] or {}) do inList[id] = true end
-        page = admin.rows(scene, 5, bottom, ids, page, function(id, y, width)
-            admin.trackLine(id, y, width, inList[id] and "[x] " or "[ ] ")
+        admin.rows(scene, 5, height - 1, ids, seen, function(id)
+            local row = admin.trackRow(id)
+            row.on, row.right = inList[id] == true, nil
+            return row
         end)
+        local all = #ids > 0
+        for _, id in ipairs(ids) do all = all and inList[id] end
+        if #ids > 0 then scene:action(all and "none" or "all", all and "None" or "All") end
         if #ids == 0 then
-            ui.wrappedText(target, 2, 6, "No " .. string.lower(music.KIND_NAMES[kind])
-                .. " tracks in the library. Import one and set its kind.",
-                target.getSize() - 2, 3, ui.theme.muted)
+            ui.empty(target, 5, height - 1, "None in the library", "Import a track there and say"
+                .. " it is " .. (kind == "ad" and "an " or "a ") .. string.lower(
+                    music.KIND_NAMES[kind]) .. ".")
         end
-        local width = target.getSize()
-        scene:button("all", 2, bottom + 1, 7, 1, "ALL", { background = ui.theme.panel })
-        scene:button("none", 10, bottom + 1, 7, 1, "NONE", { background = ui.theme.panel })
-        scene:button("back", width - 8, bottom + 1, 8, 1, "DONE", { background = ui.theme.panel })
+        scene:button("back", 1, height, 8, 1, "< Back", { background = ui.theme.background })
         local action = scene:wait()
         if action == "back" or action == "__terminate" then return end
-        if action == "page:prev" then page = page - 1 end
-        if action == "page:next" then page = page + 1 end
         if action == "all" then
             r[kind .. "s"] = ids
             save()
@@ -3083,120 +3024,129 @@ function admin.pickTracks(r, kind)
     end
 end
 
-function admin.pickColor(current)
-    while true do
-        admin.header("RADIO COLOUR")
-        local scene = ui.scene(target)
-        for index, name in ipairs(music.COLORS) do
-            local column, row = (index - 1) % 7, math.floor((index - 1) / 7)
-            local x, y = 2 + column * 7, 5 + row * 4
-            scene:button("color:" .. name, x, y, 6, 3, name == current and "*" or "",
-                { background = music.color(name), foreground = ui.inkOn(music.color(name)) })
-        end
-        local action = scene:wait()
-        local name = action and action:match("^color:(.+)$")
-        if name then return name end
-        if action == "__terminate" then return current end
-    end
-end
-
 local DIALS = {
-    host_chance = { 0, 20, 40, 60, 80, 100 },
-    ads_every = { 2, 3, 4, 5, 6, 8 },
-    giveaway_chance = { 0, 2, 4, 8, 15 },
+    host_chance = { { 0, "Never" }, { 20, "Now and then" }, { 40, "Sometimes" }, { 60, "Often" },
+        { 80, "Mostly" }, { 100, "Every song" } },
+    ads_every = { { 2, "2 songs" }, { 3, "3 songs" }, { 4, "4 songs" }, { 5, "5 songs" },
+        { 6, "6 songs" }, { 8, "8 songs" } },
+    giveaway_chance = { { 0, "Never" }, { 2, "Rarely" }, { 4, "Now and then" }, { 8, "Often" },
+        { 15, "Very often" } },
 }
 
-function admin.nextDial(field, value)
-    local steps = DIALS[field]
-    for index, step in ipairs(steps) do
-        if step == value then return steps[index % #steps + 1] end
+-- A choice on a form, its numbers written out.
+function admin.dial(id, label, value)
+    local options, now = {}, nil
+    for _, step in ipairs(DIALS[id]) do
+        options[#options + 1] = { id = tostring(step[1]), label = step[2] }
+        if step[1] == value then now = tostring(value) end
     end
-    return steps[1]
+    return { id = id, label = label, kind = "choice", options = options,
+        value = now or options[1].id }
+end
+
+-- Everything about a radio on one page. Returns whether it was changed.
+function admin.radioForm(r)
+    local tints = {}
+    for _, name in ipairs(music.COLORS) do
+        tints[#tints + 1] = { id = name, label = name:sub(1, 1):upper() .. name:sub(2) }
+    end
+    local filled = ui.form(target, { title = r.name, hint = "How it sounds and looks",
+        submit = "Save", fields = {
+            { id = "name", label = "Name", mode = "text", maxLength = 20, value = r.name },
+            { id = "color", label = "Colour", kind = "choice", options = tints, value = r.color },
+            admin.dial("host_chance", "Hosts talk", r.host_chance or 60),
+            admin.dial("ads_every", "Ads after", r.ads_every or 4),
+            admin.dial("giveaway_chance", "Giveaways", r.giveaway_chance or 4),
+            { id = "specials", label = "Special hours", kind = "switch",
+                value = r.specials ~= false },
+        } })
+    if not filled then return false end
+    local renamed = filled.name ~= r.name
+    r.name = library.clean(filled.name, 20, r.name)
+    r.color, r.specials = filled.color, filled.specials
+    for id in pairs(DIALS) do r[id] = tonumber(filled[id]) end
+    save()
+    if renamed then radio.askNumber(r) end
+    return true
 end
 
 function admin.editRadio(radioId)
+    local seen = { offset = 0 }
     while running do
         local r = state.radios[radioId]
         if not r then return end
         local now = util.nowMs()
         local public = radio.public(r, now)
         local l = radio.live(r)
-        local width = target.getSize()
+        local width, height = target.getSize()
+        local tint = music.color(r.color)
+        local ink = ui.inkOn(tint)
         ui.clear(target)
-        ui.fill(target, 1, 1, width, 2, music.color(r.color))
-        ui.text(target, 2, 1, ui.truncate(r.name, width - 10), ui.inkOn(music.color(r.color)),
-            music.color(r.color))
-        ui.text(target, 2, 2, "Call " .. tostring(r.number or "(no number yet)")
-            .. "   " .. public.listeners .. " listening", ui.inkOn(music.color(r.color)),
-            music.color(r.color))
-        local nowLine = public.now and ((public.now.label and (public.now.label .. ": ") or "")
-            .. public.now.title .. " - " .. public.now.artist .. "  "
-            .. music.clock(public.now.position_ms) .. "/" .. music.clock(public.now.length_ms))
-            or "Nothing to play: put songs in rotation"
-        ui.text(target, 2, 4, ui.truncate("NOW  " .. nowLine, width - 2), ui.theme.ink)
-        local extra = public.giveaway and ("GIVEAWAY OPEN  call " .. public.giveaway.number
+        ui.fill(target, 1, 1, width, 3, tint)
+        ui.text(target, 4, 2, ui.truncate(r.name, width - 18), ink, tint)
+        local number = tostring(r.number or "No number yet")
+        ui.text(target, width - #number, 2, number, ink, tint)
+        ui.text(target, 4, 3, public.listeners .. " listening", ink, tint)
+        ui.text(target, 2, 2, "\17", ink, tint)
+        local scene = ui.scene(target)
+        scene:hotspot("back", 1, 1, 12, 3)
+        if public.now then
+            local clock = music.clock(public.now.position_ms) .. " / "
+                .. music.clock(public.now.length_ms)
+            ui.text(target, 2, 5, ui.truncate((public.now.label and (public.now.label .. ": ")
+                or "") .. public.now.title .. " - " .. public.now.artist, width - #clock - 3),
+                ui.theme.ink)
+            ui.text(target, width - #clock, 5, clock, ui.theme.muted)
+        else
+            ui.text(target, 2, 5, "Nothing to play: put songs in it", ui.theme.muted)
+        end
+        local extra = public.giveaway and ("Giveaway open, call " .. public.giveaway.number
             .. "  " .. music.clock(public.giveaway.closes_in_ms))
-            or public.winner and (public.winner.name and ("WINNER  " .. public.winner.name .. " won "
+            or public.winner and (public.winner.name and (public.winner.name .. " won "
                 .. util.money(public.winner.prize, config.currency)) or "Nobody called in")
             or public.special or (l.force_giveaway and "Giveaway at the next break") or ""
-        ui.text(target, 2, 5, ui.truncate(extra, width - 2), colors.yellow)
-        local scene = ui.scene(target)
+        ui.text(target, 2, 6, ui.truncate(extra, width - 2), colors.yellow)
+        -- What is in it: a tap on one chooses.
         local quarter = math.floor((width - 5) / 4)
         for index, kind in ipairs(music.KINDS) do
             local x = 2 + (index - 1) * (quarter + 1)
-            scene:button("list:" .. kind, x, 7, index == 4 and width - x or quarter, 2,
-                music.KIND_NAMES[kind] .. "s " .. #radio.tracksOf(r, kind),
-                { background = ui.theme.panel })
-        end
-        local dials = {
-            { "dial:host_chance", "HOSTS", (r.host_chance or 60) .. "%" },
-            { "dial:ads_every", "ADS EVERY", (r.ads_every or 4) .. " songs" },
-            { "dial:giveaway_chance", "GIVEAWAYS", (r.giveaway_chance or 4) .. "%" },
-            { "specials", "SPECIALS", r.specials == false and "OFF" or "ON" },
-        }
-        for index, dial in ipairs(dials) do
-            local x = 2 + (index - 1) * (quarter + 1)
-            ui.text(target, x, 10, dial[2], ui.theme.muted)
-            scene:button(dial[1], x, 11, index == 4 and width - x or quarter, 1, dial[3],
-                { background = ui.theme.panel })
+            local wide = index == 4 and width - x or quarter
+            ui.box(target, x, 8, wide, 2, ui.theme.panel)
+            local count = tostring(#radio.tracksOf(r, kind))
+            ui.text(target, x + 1, 8, ui.truncate(count .. " " .. music.KIND_NAMES[kind]
+                .. (count == "1" and "" or "s"), wide - 2), ui.theme.ink, ui.theme.panel)
+            ui.fill(target, x + 1, 9, wide - 2, 1, ui.theme.panel)
+            ui.text(target, x + 1, 9, "Choose", ui.theme.muted, ui.theme.panel)
+            scene:hotspot("list:" .. kind, x, 8, wide, 2)
         end
         local rows = {
-            { { "giveaway", "GIVEAWAY NOW", colors.yellow },
-                { "nonstop", "NON-STOP NOW", ui.theme.accent }, { "skip", "SKIP", ui.theme.panel } },
-            { { "rename", "RENAME", ui.theme.panel }, { "color", "COLOUR", music.color(r.color) },
-                -- FoxyOS 18.3: its cover, on every Now Playing tuned to it.
-                { "cover", r.cover and "COVER" or "+ COVER", ui.theme.panel },
-                { "delete", "DELETE", ui.theme.danger }, { "back", "BACK", ui.theme.panel } },
-        }
-        for row, buttons in ipairs(rows) do
-            local each = math.floor((width - 1) / #buttons)
-            for index, button in ipairs(buttons) do
-                local x = 2 + (index - 1) * each
-                scene:button(button[1], x, 10 + row * 3, index == #buttons and width - x
-                    or each - 1, 2, button[2],
-                    { background = button[3], foreground = ui.inkOn(button[3]) })
-            end
-        end
+            { "skip", "Skip this one", nil, ui.theme.accent },
+            { "giveaway", "Giveaway at the next break", nil, colors.yellow },
+            { "nonstop", "An hour without breaks", nil, ui.theme.accent },
+            { "settings", "Settings", "Name, colour, hosts, ads", ui.theme.muted },
+            -- FoxyOS 18.3: its cover, on every Now Playing tuned to it.
+            { "cover", "Cover", r.cover and "Change it" or "Draw one", ui.theme.muted },
+            { "delete", "Delete this radio", nil, ui.theme.danger } }
+        scene:list({ items = rows, top = 11, bottom = height, pitch = 2, gap = 1, state = seen,
+            draw = function(row, _, y, room)
+                scene:row(row[1], 2, y, room - 2, { slim = true, title = row[2], right = row[3],
+                    mark = row[4], ink = row[1] == "delete" and ui.theme.danger or nil })
+            end })
         local action = scene:wait({ tickRate = 1 })
         if action == "back" or action == "__terminate" then return end
         local kind = action and action:match("^list:(.+)$")
-        local dial = action and action:match("^dial:(.+)$")
         if kind then
             admin.pickTracks(r, kind)
-        elseif dial then
-            r[dial] = admin.nextDial(dial, r[dial])
-            save()
-        elseif action == "specials" then
-            r.specials = r.specials == false
-            save()
+        elseif action == "settings" then
+            admin.radioForm(r)
         elseif action == "giveaway" then
             if #radio.tracksOf(r, "giveaway") == 0 then
-                admin.say("error", "NO GIVEAWAY CLIP", "Add a Giveaway track to this radio first")
+                admin.say("error", "No giveaway clip", "Add a Giveaway track to this radio first")
             elseif not r.number then
-                admin.say("error", "NO NUMBER", "The Bank has not given this radio a number yet")
+                admin.say("error", "No number", "The Bank has not given this radio a number yet")
             else
                 l.force_giveaway = true
-                admin.say("success", "GIVEAWAY", "At the next break on " .. r.name)
+                admin.say("success", "Giveaway", "At the next break on " .. r.name)
             end
         elseif action == "nonstop" then
             radio.startSpecial(r, l, "nonstop", now)
@@ -3205,16 +3155,6 @@ function admin.editRadio(radioId)
             -- item they are playing is over, and it already is.
             if l.item then l.item.length_ms = math.max(1, now - l.item.started_at) end
             radio.now(r)
-        elseif action == "rename" then
-            local name = ui.input(target, "RADIO NAME", { initial = r.name, maxLength = 20 })
-            if name and util.trim(name) ~= "" then
-                r.name = library.clean(name, 20, r.name)
-                save()
-                radio.askNumber(r)
-            end
-        elseif action == "color" then
-            r.color = admin.pickColor(r.color)
-            save()
         elseif action == "cover" then
             local cover = ui.iconCreator(target, r.cover, r.name, "cover")
             if cover then
@@ -3222,8 +3162,8 @@ function admin.editRadio(radioId)
                 save()
             end
         elseif action == "delete" then
-            if ui.confirm(target, "DELETE RADIO", "Delete " .. r.name
-                .. "? Its tracks stay in the library.", "DELETE", "KEEP") then
+            if ui.confirm(target, "Delete radio", "Delete " .. r.name
+                .. "? Its tracks stay in the library.", "Delete", "Keep") then
                 state.radios[radioId] = nil
                 live[radioId] = nil
                 save()
@@ -3235,31 +3175,32 @@ function admin.editRadio(radioId)
 end
 
 local function libraryPage()
+    local seen = { offset = 0 }
     return {
         id = "library", label = "Library", short = "Lib",
         draw = function(scene)
             local width = target.getSize()
             local bottom = ui.contentBottom(target)
             local ids = library.list(admin.kind)
-            ui.text(target, 2, 4, "LIBRARY  " .. #ids .. "  " .. util.sizeText(library.bytes()),
-                ui.theme.muted)
-            scene:button("import", width - 9, 4, 9, 1, "IMPORT", { background = ui.theme.accent,
-                foreground = ui.inkOn(ui.theme.accent) })
+            scene:action("import", "Import")
             local x = 2
             for _, kind in ipairs({ "all", "song", "host", "ad", "giveaway" }) do
                 local label = kind == "all" and "All" or music.KIND_NAMES[kind] .. "s"
                 local on = admin.kind == kind
-                scene:button("kind:" .. kind, x, 5, #label + 2, 1, label,
-                    { background = on and ui.theme.accent or ui.theme.panel,
-                        foreground = on and ui.inkOn(ui.theme.accent) or ui.theme.ink })
-                x = x + #label + 3
+                if x + #label <= width then
+                    ui.text(target, x, 5, label, on and ui.theme.accent or ui.theme.muted)
+                    if on then ui.text(target, x, 6, string.rep("\131", #label),
+                        ui.theme.accent) end
+                    scene:hotspot("kind:" .. kind, x - 1, 5, #label + 2, 2)
+                end
+                x = x + #label + 2
             end
-            admin.page = admin.rows(scene, 7, bottom, ids, admin.page, function(id, y)
-                admin.trackLine(id, y, width)
-            end)
+            local size = util.sizeText(library.bytes())
+            if x + #size <= width then ui.text(target, width - #size, 5, size, ui.theme.muted) end
+            admin.rows(scene, 7, bottom, ids, seen, admin.trackRow)
             if #ids == 0 then
-                ui.wrappedText(target, 2, 8, "Drop .dfpwm files on this screen, or IMPORT"
-                    .. " them from a disk drive.", width - 2, 3, ui.theme.muted)
+                ui.empty(target, 7, bottom, "Nothing here yet", "Drop .dfpwm files on this screen,"
+                    .. " or import them from a disk drive.")
             end
         end,
         act = function(action, scene)
@@ -3267,10 +3208,8 @@ local function libraryPage()
                 admin.dropped(scene.dropped)
             elseif action == "import" then
                 admin.importDisk()
-            elseif action == "page:prev" or action == "page:next" then
-                admin.page = admin.page + (action == "page:next" and 1 or -1)
             elseif action:match("^kind:") then
-                admin.kind, admin.page = action:match("^kind:(.+)$"), 1
+                admin.kind, seen.offset = action:match("^kind:(.+)$"), 0
             elseif action:match("^row:") then
                 admin.editTrack(action:match("^row:(.+)$"))
             else
@@ -3282,44 +3221,43 @@ local function libraryPage()
 end
 
 local function radiosPage()
+    local seen = { offset = 0 }
     return {
         id = "radios", label = "Radios", short = "Radio",
         draw = function(scene)
-            local width = target.getSize()
             local bottom = ui.contentBottom(target)
             local ids = {}
             for id in pairs(state.radios) do ids[#ids + 1] = id end
             table.sort(ids, library.order)
-            ui.text(target, 2, 4, "RADIOS  " .. #ids, ui.theme.muted)
-            scene:button("new", width - 12, 4, 12, 1, "NEW RADIO", { background = ui.theme.accent,
-                foreground = ui.inkOn(ui.theme.accent) })
+            scene:action("new", "+ Radio")
             local now = util.nowMs()
-            admin.radioPage = admin.rows(scene, 6, bottom, ids, admin.radioPage, function(id, y)
-                local r = state.radios[id]
-                local public = radio.public(r, now)
-                ui.fill(target, 2, y, 2, 1, music.color(r.color))
-                local left = r.name .. "  " .. tostring(r.number or "--")
-                ui.text(target, 5, y, ui.truncate(left, 26), ui.theme.ink)
-                local right = public.giveaway and "GIVEAWAY" or public.now
-                    and (public.now.title) or "Off air"
-                ui.text(target, 32, y, ui.truncate(right .. "  " .. public.listeners,
-                    width - 32), public.giveaway and colors.yellow or ui.theme.muted)
-            end)
+            scene:list({ items = ids, top = 5, bottom = bottom, pitch = 3, gap = 1, state = seen,
+                draw = function(id, _, y, room)
+                    local r = state.radios[id]
+                    local public = radio.public(r, now)
+                    scene:row("row:" .. id, 2, y, room - 2, { title = r.name,
+                        mark = music.color(r.color), detail = public.now and (public.now.title
+                            .. " - " .. public.now.artist) or "Off the air",
+                        right = public.giveaway and "Giveaway"
+                            or public.listeners .. " listening",
+                        rightInk = (public.giveaway and colors.yellow)
+                            or public.listeners > 0 and ui.theme.success or nil })
+                end })
             if #ids == 0 then
-                ui.wrappedText(target, 2, 7, "A radio plays songs from the library with hosts,"
-                    .. " ads and giveaways between them. Make one with NEW RADIO.",
-                    width - 2, 3, ui.theme.muted)
+                ui.empty(target, 5, bottom, "No radios yet", "A radio plays songs from the library"
+                    .. " with hosts, ads and giveaways between them.")
             end
         end,
         act = function(action)
             if action == "new" then
-                local name = ui.input(target, "RADIO NAME", { maxLength = 20 })
-                if name and util.trim(name) ~= "" then
-                    local r = radio.create(name)
+                local filled = ui.form(target, { title = "New radio", hint = "The Bank gives it a"
+                    .. " number to call", submit = "Create", fields = { { id = "name",
+                        label = "Name", mode = "text", maxLength = 20,
+                        placeholder = "Foxy FM" } } })
+                if filled then
+                    local r = radio.create(filled.name)
                     admin.editRadio(r.radio_id)
                 end
-            elseif action == "page:prev" or action == "page:next" then
-                admin.radioPage = admin.radioPage + (action == "page:next" and 1 or -1)
             elseif action:match("^row:") then
                 admin.editRadio(action:match("^row:(.+)$"))
             else
@@ -3391,7 +3329,7 @@ end
 local function dashboardLoop()
     ui.serverTabs({
         version = config.version, files = true,
-        target = target, title = "MUSIC SERVER", subtitle = "v" .. config.version,
+        target = target, title = "Music Server", subtitle = "v" .. config.version,
         cards = function()
             local tracks, radios, online = 0, 0, 0
             for _ in pairs(state.tracks) do tracks = tracks + 1 end
@@ -3400,9 +3338,9 @@ local function dashboardLoop()
             for _, player in pairs(state.players) do
                 if now - (player.last_seen or 0) < 15000 then online = online + 1 end
             end
-            return { { "TRACKS", tracks, ui.theme.accent },
-                { "RADIOS", radios, colors.magenta },
-                { "PLAYERS", online .. " on", ui.theme.success } }
+            return { { "Tracks", tracks, ui.theme.accent },
+                { "Radios", radios, colors.magenta },
+                { "Playing", online, ui.theme.success } }
         end,
         lines = function()
             local banked = 0
@@ -3410,31 +3348,31 @@ local function dashboardLoop()
                 if not track.pieces then banked = banked + 1 end
             end
             local lines = {
-                { "SERVER  " .. tostring(state.server_id or "Not registered") },
-                { "BANK  " .. status.bank .. (bankUp() and "" or "  (playing without it)"),
+                { "Server", tostring(state.server_id or "Not registered") },
+                { "Bank", status.bank .. (bankUp() and "" or ", playing without it"),
                     status.bank_color },
-                { "CLOUD SERVERS  " .. #store.servers .. (banked > 0 and ("  MOVING "
-                    .. banked .. " SONG" .. (banked == 1 and "" or "S")) or ""),
+                { "Cloud Servers", #store.servers .. (banked > 0 and (", moving " .. banked .. " song"
+                    .. (banked == 1 and "" or "s")) or ""),
                     #store.servers > 0 and ui.theme.ink or ui.theme.warning },
-                { "LIBRARY  " .. util.sizeText(library.bytes()) .. " on the Cloud Servers  "
-                    .. status.streams .. " streams", ui.theme.muted },
+                { "Library", util.sizeText(library.bytes()) },
+                { "Streams", tostring(status.streams) },
             }
             local now = util.nowMs()
             for _, player in pairs(state.players) do
                 local public = people.publicPlayer(player, now)
-                lines[#lines + 1] = { (public.online and "+ " or "- ") .. public.label .. "  "
-                    .. (public.now and public.now.title or public.mode),
-                    public.online and ui.theme.ink or ui.theme.muted }
+                lines[#lines + 1] = { public.label, public.online and (public.now and public.now.title
+                    or tostring(public.mode)) or "Off", public.online and ui.theme.success
+                        or ui.theme.muted }
             end
             return lines
         end,
         pages = { libraryPage(), radiosPage() },
         activity = activity, root = ROOT, colorTitle = "Server colour",
-        actions = { { id = "stop", label = "STOP",
+        actions = { { id = "stop", label = "Stop the server",
             hint = "Players and radios go quiet",
             color = ui.theme.danger, run = function(terminated)
-                if terminated or ui.confirm(target, "STOP MUSIC SERVER",
-                    "Every Music Player and radio goes quiet.", "STOP", "BACK") then
+                if terminated or ui.confirm(target, "Stop Music Server",
+                    "Every Music Player and radio goes quiet.", "Stop", "Back") then
                     running = false
                     save()
                     return true
@@ -3447,29 +3385,13 @@ end
 -- Registering with the Bank once, with the operator's code: the library is
 -- kept on the Cloud Servers in the Bank's name.
 local function register()
-    while running and not state.server_token do
-        if not bank:discover() then
-            ui.message(target, "error", "BANK OFFLINE",
-                "Start the Bank Server and check the modem", 2)
-        else
-            local code = ui.input(target, "OPERATOR CODE", {
-                hint = "The same code that installs a Bank Server",
-                mode = "number", maxLength = 8,
-            })
-            if not code then return false end
-            local registered, err = bank:request("MUSIC_SERVER_REGISTER",
-                { code = code, name = "Music " .. os.getComputerID() }, 6)
-            if registered then
-                state.server_token = registered.server_token
-                state.server_id = registered.server_id
-                save()
-                logActivity("Registered as " .. tostring(registered.server_id), colors.lime)
-            else
-                ui.message(target, "error", "NOT REGISTERED", err, 2)
-            end
-        end
-    end
-    return state.server_token ~= nil
+    if state.server_token then return true end
+    return ui.serverSetup(target, { title = "Music Server", bank = bank, action = "MUSIC_SERVER_REGISTER",
+        name = "Music", joined = function(given)
+            state.server_token, state.server_id = given.server_token, given.server_id
+            save()
+            logActivity("Registered as " .. tostring(given.server_id), colors.lime)
+        end })
 end
 
 if rawget(_G, "PUMPE_TEST_MODE") == "music_server" then
@@ -3482,8 +3404,7 @@ if rawget(_G, "PUMPE_TEST_MODE") == "music_server" then
 end
 
 if type(ui.useMainColor) == "function" then ui.useMainColor(ROOT) end
-ui.usePhoneStyle(false)
-ui.boot(target, "MUSIC SERVER", (ui.osLabel and ui.osLabel(config) or "FoxyOS"))
+ui.boot(target, "Music Server", (ui.osLabel and ui.osLabel(config) or "FoxyOS"))
 net.autoUpdate(config, "music", ROOT, nil,
     { force = true, programVersion = PROGRAM_VERSION })
 net.openModems()

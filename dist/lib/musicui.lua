@@ -35,7 +35,7 @@
 local musicui = {}
 
 local TILE = 7       -- a cover (6 wide) and the lines under it
-local ROW = 7        -- a row: its title, the covers and two lines under them
+local ROW = 8        -- a row: its title, the covers, two lines under them, a gap
 
 local App = {}
 App.__index = App
@@ -78,35 +78,38 @@ function App:chrome(scene, title, options)
     local ui, target, colors = self.ui, self.target, self.colors
     local width, height = target.getSize()
     local accent = self.accent
-    ui.fill(target, 1, 1, width, 1, accent)
-    local x = 1
+    ui.fill(target, 1, 1, width, 1, ui.theme.panel)
+    local x = 2
     if self.env.home then
-        scene:button("home", 1, 1, 1, 1, "<", { background = colors.black, foreground = accent,
-            flash = false })
+        scene:button("home", 1, 1, 2, 1, "", { background = ui.theme.panel, flash = false })
+        ui.text(target, 1, 1, "\17", accent, ui.theme.panel)
         x = 3
     end
     local now = self.env.current and self.env.current() or nil
     local clock = self.util.formatClock()
-    local line = now and now.title and ((now.paused and "|| " or "> ") .. now.title
-        .. (now.artist and (" - " .. now.artist) or ""))
+    local playing = now and now.title
+    local line = playing and (now.title .. (now.artist and (" - " .. now.artist) or ""))
         or (now and now.where) or "Nothing playing"
-    ui.text(target, x, 1, ui.truncate(line, math.max(1, width - x - #clock - 1)), colors.black,
-        accent)
-    ui.text(target, width - #clock + 1, 1, clock, colors.black, accent)
-    scene:hotspot("now", x, 1, math.max(1, width - x - #clock), 1)
+    ui.text(target, x, 1, playing and (now.paused and "\7" or "\16") or "\14", playing and accent
+        or ui.theme.muted, ui.theme.panel)
+    ui.text(target, x + 2, 1, ui.truncate(line, math.max(1, width - x - #clock - 3)),
+        playing and ui.theme.ink or ui.theme.muted, ui.theme.panel)
+    ui.text(target, width - #clock, 1, clock, ui.theme.muted, ui.theme.panel)
+    scene:hotspot("now", x, 1, math.max(1, width - x - #clock - 1), 1)
     local titleX = 2
     if options.back then
-        scene:button("back", 1, 2, 3, 1, "<", { background = ui.theme.panel })
-        titleX = 5
+        scene:button("back", 1, 2, 2, 1, "", { background = ui.theme.background, flash = false })
+        ui.text(target, 1, 2, "\17", accent)
+        titleX = 3
     end
     local subtitle = options.subtitle and tostring(options.subtitle) or ""
     local room = width - titleX - (#subtitle > 0 and #subtitle + 1 or 0)
     ui.text(target, titleX, 2, ui.truncate(title or "", math.max(1, room)), ui.theme.ink)
     if #subtitle > 0 and room > 4 then
-        ui.text(target, width - #subtitle + 1, 2, subtitle, ui.theme.muted)
+        ui.text(target, width - #subtitle, 2, subtitle, ui.theme.muted)
     end
     self:tabBar(scene, options.tab)
-    return 3, height - 1
+    return 4, height - 1
 end
 
 -- The tabs, FoxyOS 18.4: the whole bottom row, each tab an equal part of it,
@@ -147,19 +150,26 @@ end
 
 function block.heading(text)
     return { kind = "heading", height = 2, draw = function(app, _, y, width)
-        app.ui.text(app.target, 2, y + 1, app.ui.truncate(text:upper(), width - 2), app.accent)
+        app.ui.text(app.target, 2, y + 1, app.ui.truncate(text, width - 2), app.accent)
     end }
 end
 
-function block.button(id, label, run, primary)
-    return { kind = "button", height = 2, draw = function(app, scene, y, width)
+-- primary: the one thing a page is for, as a button. The rest are rows.
+function block.button(id, label, run, primary, detail)
+    return { kind = "button", height = primary and 3 or 1, draw = function(app, scene, y, width)
         local ui = app.ui
-        scene:button(id, 2, y, width - 2, 1, ui.truncate(label, width - 4), {
-            background = primary and app.accent or ui.theme.panel,
-            foreground = primary and app.colors.black or ui.theme.ink })
+        if primary then
+            scene:button(id, 2, y, width - 2, 2, ui.truncate(label, width - 4), {
+                background = app.accent, foreground = app.colors.black })
+        else
+            scene:row(id, 2, y, width - 2, { slim = true, title = label, mark = app.accent,
+                right = (detail and detail .. " " or "") .. "\16" })
+        end
         app.handlers[id] = run
     end }
 end
+
+function block.gap() return { kind = "gap", height = 1, draw = function() end } end
 
 -- A song on a line of its own: its title plays it (and what follows it in
 -- the list), its artist opens their profile.
@@ -183,8 +193,9 @@ function block.song(listId, index, tracks, playlistId)
         app.handlers["by:" .. id] = function() return app:credits(track) end
         for at, mark in ipairs(marks) do
             local markId = "mark:" .. mark.key .. ":" .. id
-            scene:button(markId, width - #marks * 2 + at * 2 - 1, y, 1, 1, mark.label,
-                { background = ui.theme.panel })
+            scene:button(markId, width - #marks * 2 + at * 2 - 2, y, 2, 1, "", { flash = false,
+                background = ui.theme.background })
+            ui.text(app.target, width - #marks * 2 + at * 2 - 1, y, mark.label, app.accent)
             app.handlers[markId] = function() return app.env.mark(mark.key, track, app) end
         end
     end }
@@ -194,8 +205,8 @@ function block.artist(artist)
     return { kind = "line", height = 1, draw = function(app, scene, y, width)
         local ui = app.ui
         local count = (artist.listeners_today or 0) .. " today"
-        ui.text(app.target, 2, y, ui.truncate(artist.name, width - #count - 3), ui.theme.ink)
-        ui.text(app.target, width - #count + 1, y, count, ui.theme.muted)
+        ui.text(app.target, 2, y, ui.truncate(artist.name, width - #count - 4), ui.theme.ink)
+        ui.text(app.target, width - #count, y, count, ui.theme.muted)
         local id = "artist:" .. artist.artist_id
         scene:hotspot(id, 1, y, width, 1)
         app.handlers[id] = function() return app:artistPage(artist.artist_id) end
@@ -205,26 +216,28 @@ end
 function block.genre(genre)
     return { kind = "line", height = 1, draw = function(app, scene, y, width)
         local ui = app.ui
-        local count = genre.songs .. " songs"
-        ui.text(app.target, 2, y, ui.truncate(genre.name, width - #count - 3), ui.theme.ink)
-        ui.text(app.target, width - #count + 1, y, count, ui.theme.muted)
+        local count = genre.songs .. (genre.songs == 1 and " song" or " songs")
+        ui.text(app.target, 2, y, ui.truncate(genre.name, width - #count - 4), ui.theme.ink)
+        ui.text(app.target, width - #count, y, count, ui.theme.muted)
         local id = "genre:" .. genre.genre_id
         scene:hotspot(id, 1, y, width, 1)
         app.handlers[id] = function() return app:genrePage(genre.genre_id) end
     end }
 end
 
+local function clip(value) return tostring(value or ""):sub(1, TILE) end
+
 -- A cover with its two lines: a song's title and artist, or a playlist's
 -- name and who made it.
 local function tile(app, scene, rowId, index, item, items, x, y, playlistId)
     local ui = app.ui
     ui.cover(app.target, x, y, item.cover)
-    ui.text(app.target, x, y + ui.COVER_HEIGHT, ui.truncate(item.title or item.name, TILE),
+    ui.text(app.target, x, y + ui.COVER_HEIGHT, clip(item.title or item.name),
         ui.theme.ink)
     local id = rowId .. ":" .. index
     scene:hotspot("tile:" .. id, x, y, TILE, ui.COVER_HEIGHT + 1)
     if item.track_id then
-        ui.text(app.target, x, y + ui.COVER_HEIGHT + 1, ui.truncate(item.artist or "", TILE),
+        ui.text(app.target, x, y + ui.COVER_HEIGHT + 1, clip(item.artist),
             ui.theme.muted)
         scene:hotspot("by:" .. id, x, y + ui.COVER_HEIGHT + 1, TILE, 1)
         app.handlers["tile:" .. id] = function()
@@ -232,7 +245,7 @@ local function tile(app, scene, rowId, index, item, items, x, y, playlistId)
         end
         app.handlers["by:" .. id] = function() return app:credits(item) end
     else
-        ui.text(app.target, x, y + ui.COVER_HEIGHT + 1, ui.truncate(item.owner_name or "", TILE),
+        ui.text(app.target, x, y + ui.COVER_HEIGHT + 1, clip(item.owner_name),
             ui.theme.muted)
         app.handlers["tile:" .. id] = function() return app:playlistPage(item.playlist_id) end
     end
@@ -250,7 +263,7 @@ function block.row(row)
     return { kind = "row", height = ROW, draw = function(app, scene, y, width)
         local ui = app.ui
         local count, left = across(width)
-        ui.text(app.target, 2, y, ui.truncate(row.title:upper(), width - 2), app.accent)
+        ui.text(app.target, 2, y, ui.truncate(row.title, width - 2), app.accent)
         local offset = math.max(0, math.min(app.offsets[row.id] or 0, #items - count))
         app.offsets[row.id] = offset
         for index = 1, math.min(count, #items - offset) do
@@ -258,14 +271,14 @@ function block.row(row)
                 left + (index - 1) * (TILE + 1), y + 1)
         end
         if offset > 0 then
-            scene:button("left:" .. row.id, 1, y + 1, 1, ui.COVER_HEIGHT, "<",
+            scene:button("left:" .. row.id, 1, y + 1, 1, ui.COVER_HEIGHT, "\17",
                 { background = ui.theme.panel })
             app.handlers["left:" .. row.id] = function()
                 app.offsets[row.id] = offset - count
             end
         end
         if offset + count < #items then
-            scene:button("right:" .. row.id, width, y + 1, 1, ui.COVER_HEIGHT, ">",
+            scene:button("right:" .. row.id, width, y + 1, 1, ui.COVER_HEIGHT, "\16",
                 { background = ui.theme.panel })
             app.handlers["right:" .. row.id] = function()
                 app.offsets[row.id] = offset + count
@@ -309,11 +322,19 @@ end
 
 -- A page of blocks. spec: title, subtitle, tab (lit in the bar), back (a <
 -- that returns "back"), build(app) -> blocks, err; more(app) -> more blocks,
--- for a page that goes on as it is scrolled; tick (seconds) to refresh.
+-- for a page that goes on as it is scrolled; tick (seconds) to refresh; field,
+-- a box to search in, kept above the blocks, which are built again for what is
+-- typed; over(), asked as time goes by, returns where to go when the page is
+-- no longer the one to show.
 function App:feed(spec)
     local ui, target = self.ui, self.target
-    local offset, blocks, err = 0, nil, nil
+    local offset, blocks, err, asked = 0, nil, nil, nil
     while self:running() do
+        local typed = spec.field and self.util.trim(spec.field.value)
+        -- Once the typing pauses: what is typed while the server answers is lost.
+        if typed and typed ~= asked and (asked == nil or ui.typingPause() < 1000) then
+            asked, blocks, offset = typed, nil, 0
+        end
         if not blocks then
             blocks, err = spec.build(self)
             blocks = blocks or {}
@@ -324,6 +345,10 @@ function App:feed(spec)
         self.handlers = {}
         local top, bottom = self:chrome(scene, spec.title, { tab = spec.tab, back = spec.back,
             subtitle = spec.subtitle })
+        if spec.field then
+            scene:field("search", spec.field, 2, top + 1, width - 2, 1, true)
+            top = top + 4
+        end
         offset = math.max(0, math.min(offset, #blocks - 1))
         local y, last = top, offset
         if err then
@@ -343,7 +368,11 @@ function App:feed(spec)
         if more and #more > 0 then
             for _, item in ipairs(more) do blocks[#blocks + 1] = item end
         else
-            local action = scene:wait({ scroll = true, tickRate = spec.tick or 2 })
+            local action = scene:wait({ scroll = true, tickRate = spec.field
+                and spec.field.focused and 0.5 or spec.tick or 2 })
+            if spec.field then
+                spec.field.clock = action == "__tick" and spec.field.clock + 1 or 0
+            end
             local step = blocks[offset + 1] and blocks[offset + 1].kind == "line" and 3 or 1
             if action == "__scrolldown" then
                 if last < #blocks then offset = offset + step end
@@ -356,6 +385,8 @@ function App:feed(spec)
                 if leaving(result) then return result end
             elseif action == "__tick" then
                 if self.env.refresh then self.env.refresh() end
+                local over = spec.over and spec.over()
+                if over then return over end
                 if spec.live then blocks = nil end
             elseif self.handlers[action] then
                 local result = self.handlers[action]()
@@ -403,9 +434,12 @@ function App:artistPage(artistId, name)
             { artist.listeners_today .. " today", app.accent },
             { artist.songs_count .. " songs", app.ui.theme.muted },
             { (artist.plays or 0) .. " plays", app.ui.theme.muted } }) }
-        if artist.bio and artist.bio ~= "" then list[#list + 1] = block.text(artist.bio) end
+        if artist.bio and artist.bio ~= "" then
+            list[#list + 1] = block.text(artist.bio)
+            list[#list + 1] = block.gap()
+        end
         if #(artist.songs or {}) > 0 then
-            list[#list + 1] = block.button("playall", "> Play", function()
+            list[#list + 1] = block.button("playall", "\16 Play", function()
                 return app:play(artist.songs[1].track_id, App.idsOf(artist.songs))
             end, true)
         end
@@ -431,7 +465,7 @@ function App:genrePage(genreId)
             { found.genre.name, app.ui.theme.ink },
             { found.genre.songs .. " songs", app.ui.theme.muted } }) }
         if found.mix then
-            list[#list + 1] = block.button("mix", "> Play the mix", function()
+            list[#list + 1] = block.button("mix", "\16 Play the mix", function()
                 return app:playPlaylist(found.mix.playlist_id)
             end, true)
         end
@@ -466,18 +500,22 @@ function App:playlistPage(playlistId)
             { list.songs_count .. " songs", app.ui.theme.muted },
             { list.auto and "New every day" or (list.public and "Public" or "Private"),
                 app.ui.theme.muted } }) }
-        if list.about then blocks[#blocks + 1] = block.text(list.about) end
+        if list.about then
+            blocks[#blocks + 1] = block.text(list.about)
+            blocks[#blocks + 1] = block.gap()
+        end
         if #list.tracks > 0 then
-            blocks[#blocks + 1] = block.button("playall", "> Play", function()
+            blocks[#blocks + 1] = block.button("playall", "\16 Play", function()
                 return app:play(list.tracks[1].track_id, App.idsOf(list.tracks), list.playlist_id)
             end, true)
         end
         if list.mine then
-            blocks[#blocks + 1] = block.button("edit", "Edit", function()
+            blocks[#blocks + 1] = block.button("edit", "Change it", function()
                 local edited = app:editPlaylist(list)
                 if not edited then return "back" end
                 return "refresh"
             end)
+            blocks[#blocks + 1] = block.gap()
         end
         for index in ipairs(list.tracks) do
             blocks[#blocks + 1] = block.song("playlist", index, list.tracks, list.playlist_id)
@@ -510,7 +548,10 @@ function App:musicPage()
                 if row.personal then personal = personal + 1 end
             end
         end
-        if personal == 0 then table.insert(list, 1, block.text(EMPTY)) end
+        if personal == 0 then 
+            table.insert(list, 1, block.gap())
+            table.insert(list, 1, block.text(EMPTY))
+        end
         list[#list + 1] = block.heading("Every song")
         return list
     end, more = function(app)
@@ -533,30 +574,26 @@ end
 -- Search -----------------------------------------------------------------------------------------------
 
 function App:searchPage()
-    return self:feed({ title = "Search", tab = "search", build = function(app)
-        local list = { block.button("search", app.query ~= "" and ("Search: " .. app.query)
-            or "Search songs, artists, genres", function()
-                local typed = app.ui.input(app.target, "Search", { initial = app.query,
-                    maxLength = 20, minLength = 0, allowSpace = true })
-                if typed then app.query = app.util.trim(typed) end
-                return "refresh"
-            end, true) }
+    self.box = self.box or self.ui.field({ maxLength = 20, mode = "text",
+        placeholder = "Songs, artists, genres" })
+    self.box.auto = true
+    return self:feed({ title = "Search", tab = "search", field = self.box, build = function(app)
+        app.query = app.util.trim(app.box.value)
+        local list = {}
         if app.query ~= "" then
-            list[#list + 1] = block.button("clear", "Clear", function()
-                app.query = ""
-                return "refresh"
-            end)
             local found, err = app:ask("MUSIC_SEARCH", { query = app.query })
             if not found then return list, err end
+            if #found.artists + #found.genres + #found.tracks == 0 then
+                return { block.text("Nothing matches. Try a shorter word.") }
+            end
             if #found.artists > 0 then list[#list + 1] = block.heading("Artists") end
             for _, artist in ipairs(found.artists) do list[#list + 1] = block.artist(artist) end
             if #found.genres > 0 then list[#list + 1] = block.heading("Genres") end
             for _, genre in ipairs(found.genres) do list[#list + 1] = block.genre(genre) end
-            list[#list + 1] = block.heading("Songs")
+            if #found.tracks > 0 then list[#list + 1] = block.heading("Songs") end
             for index in ipairs(found.tracks) do
                 list[#list + 1] = block.song("found", index, found.tracks)
             end
-            if #found.tracks == 0 then list[#list + 1] = block.text("No songs match.") end
             return list
         end
         local genres, err = app:ask("MUSIC_GENRES")
@@ -582,26 +619,41 @@ function App:mePage()
         if not profile then return nil, err end
         local me, ui = profile.me or {}, app.ui
         local width = app.target.getSize()
-        local list = { block.text(profile.name or "You", ui.theme.ink),
-            block.text(me.music_plus and "FoxyMusic+: unlimited songs" or me.plays_limit
-                and ("Free: " .. (me.plays or 0) .. " of " .. me.plays_limit .. " songs today")
-                or "Every song you like", me.music_plus and app.accent or ui.theme.muted),
-            block.text(profile.favorites .. " favorites, " .. profile.played .. " plays") }
+        local plan = me.music_plus and "FoxyMusic+" or me.plays_limit
+            and ((me.plays or 0) .. " of " .. me.plays_limit .. " today") or "Every song"
+        local list = { { kind = "top", height = 5, draw = function(_, _, y)
+            ui.portrait(app.target, 2, y, profile.name or "You")
+            local lines = { { profile.name or "You", ui.theme.ink },
+                { plan, me.music_plus and app.accent or ui.theme.muted },
+                { profile.favorites .. (profile.favorites == 1 and " favorite" or " favorites"),
+                    ui.theme.muted }, { profile.played .. (profile.played == 1 and " play"
+                        or " plays"), ui.theme.muted } }
+            for index, line in ipairs(lines) do
+                ui.text(app.target, 11, y + index - 1, ui.truncate(line[1], width - 11), line[2])
+            end
+        end } }
         if app.env.plusPage then
-            list[#list + 1] = block.button("plus", me.music_plus and "FoxyMusic+: yours"
+            list[#list + 1] = block.button("plus", me.music_plus and "FoxyMusic+"
                 or "Get FoxyMusic+", function()
                     local result = app.env.plusPage(app)
                     if leaving(result) then return result end
                     return "refresh"
-                end)
+                end, false, me.music_plus and "Yours" or nil)
         end
         if profile.artist then
-            list[#list + 1] = block.button("myartist", "Your Artist Profile: "
-                .. profile.artist.name, function()
+            list[#list + 1] = block.button("myartist", "Your artist profile", function()
                     return app:artistPage(profile.artist.artist_id)
                 end)
         end
+        for _, extra in ipairs(app.env.meButtons or {}) do
+            list[#list + 1] = block.button(extra.id, extra.label, function()
+                local result = extra.run(app)
+                if leaving(result) then return result end
+                return "refresh"
+            end)
+        end
         list[#list + 1] = block.heading("Your playlists")
+        list[#list + 1] = block.gap()
         list[#list + 1] = block.button("newlist", "+ New playlist", function()
             local made = app:newPlaylist()
             if made then
@@ -612,14 +664,6 @@ function App:mePage()
         end, true)
         for _, item in ipairs(block.grid("mine", profile.playlists, width)) do
             list[#list + 1] = item
-        end
-        if #profile.playlists == 0 then list[#list + 1] = block.text("None yet.") end
-        for _, extra in ipairs(app.env.meButtons or {}) do
-            list[#list + 1] = block.button(extra.id, extra.label, function()
-                local result = extra.run(app)
-                if leaving(result) then return result end
-                return "refresh"
-            end)
         end
         return list
     end })
@@ -632,57 +676,55 @@ end
 function App:chooseSongs(title, chosen)
     local ui, util, target, colors = self.ui, self.util, self.target, self.colors
     chosen = util.copy(chosen or {})
-    local page, query, listed, err = 1, "", nil, nil
+    local box = ui.field({ maxLength = 20, mode = "text", placeholder = "Search songs" })
+    box.auto = true
+    local tracks, page, pages, asked, err = {}, 0, 1, nil, nil
+    local state = { offset = 0 }
     local function has(id)
         for index, chosenId in ipairs(chosen) do if chosenId == id then return index end end
         return nil
     end
     while self:running() do
         local width, height = target.getSize()
-        local per = math.max(1, height - 6)
-        if not listed then
-            listed, err = self:ask("MUSIC_LIBRARY", { sort = "title", query = query, page = page,
-                per_page = per })
+        local query = util.trim(box.value)
+        if asked == nil or query ~= asked and ui.typingPause() < 1000 then
+            asked, tracks, page, pages, state.offset = query, {}, 0, 1, 0
+        end
+        local bottom = height - 2
+        local fits = math.max(1, bottom - 8)
+        -- The next page of songs, once the last one is nearly on the screen.
+        if page < pages and state.offset + fits * 2 > #tracks then
+            local listed
+            listed, err = self:ask("MUSIC_LIBRARY", { sort = "title", query = asked,
+                page = page + 1, per_page = 20 })
+            if listed then
+                page, pages = listed.page, listed.pages
+                for _, track in ipairs(listed.tracks) do tracks[#tracks + 1] = track end
+            end
         end
         ui.clear(target)
-        ui.header(target, ui.truncate(title, width - 10), #chosen .. " songs", util.formatClock())
+        ui.header(target, title, #chosen .. (#chosen == 1 and " song" or " songs")
+            .. " picked", util.formatClock())
         local scene = ui.scene(target)
-        scene:button("search", 2, 4, width - 2, 1, ui.truncate(query ~= "" and ("Search: " .. query)
-            or "Search", width - 4), { background = ui.theme.panel })
-        if not listed then
-            ui.wrappedText(target, 2, 6, tostring(err or "The Music Server is not running"),
-                width - 2, 3, ui.theme.warning)
-        else
-            page = listed.page
-            for index, track in ipairs(listed.tracks) do
-                local y = 4 + index
+        scene:action("done", "Done", { background = self.accent, foreground = colors.black })
+        scene:field("search", box, 2, 6, width - 2, 1, true)
+        scene:list({ items = tracks, top = 9, bottom = bottom, pitch = 1, state = state,
+            draw = function(track, _, y, room)
                 local on = has(track.track_id)
-                scene:hotspot("pick:" .. track.track_id, 1, y, width, 1)
-                ui.text(target, 2, y, on and "x" or "-", on and self.accent or ui.theme.muted)
-                ui.text(target, 4, y, ui.truncate(track.title .. " - " .. track.artist, width - 4),
+                ui.text(target, 2, y, on and "\7" or "+", on and self.accent or ui.theme.muted)
+                ui.text(target, 4, y, ui.truncate(track.title .. " - " .. track.artist, room - 4),
                     on and ui.theme.ink or ui.theme.muted)
-            end
-            if #listed.tracks == 0 then ui.text(target, 2, 6, "No songs match.", ui.theme.muted) end
-            if listed.pages > 1 then
-                scene:button("next", 10, height, 7, 1, listed.page .. "/" .. listed.pages,
-                    { background = ui.theme.panel })
-            end
+                scene:hotspot("pick:" .. track.track_id, 1, y, room, 1)
+            end })
+        if #tracks == 0 then
+            ui.empty(target, 9, bottom, err and "Offline" or "Nothing matches",
+                err and tostring(err) or nil)
         end
-        scene:button("cancel", 1, height, 8, 1, "< Back", { background = ui.theme.panel })
-        scene:button("done", width - 5, height, 6, 1, "Done", { background = self.accent,
-            foreground = colors.black })
-        local action = scene:wait({ scroll = true })
-        if action == "cancel" or action == "__terminate" then return nil end
+        scene:button("back", 1, height, 8, 1, "< Back", { background = ui.theme.background })
+        local action = scene:wait({ tickRate = box.focused and 0.5 or nil })
+        box.clock = action == "__tick" and box.clock + 1 or 0
+        if action == "back" or action == "__terminate" then return nil end
         if action == "done" then return chosen end
-        if action == "search" then
-            query = ui.input(target, "Search songs", { initial = query, maxLength = 20,
-                allowSpace = true, minLength = 0 }) or query
-            page, listed = 1, nil
-        elseif (action == "next" or action == "__scrolldown") and listed and listed.pages > 1 then
-            page, listed = page % listed.pages + 1, nil
-        elseif action == "__scrollup" and listed and page > 1 then
-            page, listed = page - 1, nil
-        end
         local id = action and action:match("^pick:(.+)$")
         if id then
             local at = has(id)
@@ -699,6 +741,7 @@ function App:newPlaylist()
         allowSpace = true, mode = "text" })
     if not name or util.trim(name) == "" then return nil end
     local cover = ui.iconCreator(self.target, nil, name, "cover")
+    if cover and not cover:find("[^f/]") then cover = nil end
     local songs = self:chooseSongs(name, {})
     if not songs then return nil end
     local saved, err = self:ask("MUSIC_PLAYLIST_SAVE", { name = name, cover = cover, tracks = songs })
@@ -715,17 +758,23 @@ function App:editPlaylist(list)
     local ui, util, target, colors = self.ui, self.util, self.target, self.colors
     local width, height = target.getSize()
     ui.clear(target)
-    ui.header(target, "Edit", ui.truncate(list.name, width - 3), util.formatClock())
+    ui.header(target, "Change it", "Your playlist", util.formatClock())
     local scene = ui.scene(target)
-    local options = { { "songs", "Songs" }, { "cover", "Cover" }, { "name", "Name" },
-        { "public", list.public and "Make it private" or "Make it public" },
-        { "delete", "Delete" } }
+    ui.cover(target, 2, 5, list.cover)
+    ui.text(target, 10, 5, ui.truncate(list.name, width - 10), ui.theme.ink)
+    ui.text(target, 10, 6, #list.tracks .. (#list.tracks == 1 and " song" or " songs"),
+        ui.theme.muted)
+    local options = { { "songs", "Its songs" }, { "cover", "Draw the cover" },
+        { "name", "Its name" }, { "delete", "Delete it" } }
+    scene:row("public", 2, 10, width - 2, { slim = true, title = "Public",
+        mark = self.accent, on = list.public == true })
     for index, option in ipairs(options) do
-        scene:button(option[1], 2, 2 + index * 2, width - 2, 1, option[2], {
-            background = option[1] == "delete" and colors.red or ui.theme.panel,
-            foreground = option[1] == "delete" and colors.white or ui.theme.ink })
+        local last = option[1] == "delete"
+        scene:row(option[1], 2, 10 + index * 2, width - 2, { slim = true, title = option[2],
+            mark = last and ui.theme.danger or self.accent, ink = last and ui.theme.danger or nil,
+            right = not last and "\16" or nil })
     end
-    scene:button("cancel", 1, height, 8, 1, "< Back", { background = ui.theme.panel })
+    scene:button("back", 1, height, 8, 1, "< Back", { background = ui.theme.background })
     local action = scene:wait()
     local payload = { playlist_id = list.playlist_id }
     if action == "songs" then

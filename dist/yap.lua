@@ -127,15 +127,6 @@ end
 end
 
 
-local function slideIn(y, width, text)
-for step = 4, 0, -1 do
-ui.fill(target, 2, y, width - 2, 1, ui.theme.background)
-ui.text(target, 2 + step, y, ui.truncate(text, width - 3 - step), CHAT)
-pause(0.03)
-end
-end
-
-
 local function ping()
 local width, height = target.getSize()
 local cx, cy = width / 2, height / 2
@@ -174,14 +165,15 @@ and api.login({ name = "Yap!", scopes = { "friends" } }) or nil
 while running() and not me do
 local width, height = target.getSize()
 ui.clear(target)
-ui.header(target, "Yap!", "Sign in", util.formatClock())
-ui.wrappedText(target, 2, 6, "Yap! uses your Foxy ID: your name on what you"
-.. " post, and your friends for Chat and Yap Map.", width - 2, 5,
-ui.theme.muted)
+ui.header(target, "Yap!", nil, util.formatClock())
+bubble(math.floor(width / 2) - 5, 5, 12, 3, FEED)
+ui.center(target, 6, "Yap!", colors.black, FEED)
+ui.empty(target, 10, height - 4, "Say it out loud", "Your Foxy name on what you post, and"
+.. " your friends for Chat and Yap Map.")
 local scene = ui.scene(target)
-scene:button("login", 2, 12, width - 2, 3, "Sign in with Foxy",
-{ background = colors.orange, foreground = colors.black, shadow = true })
-scene:button("back", 1, height, 8, 1, "< Back", { background = ui.theme.panel })
+scene:button("login", 2, height - 2, width - 2, 2, "Sign in with Foxy",
+{ background = colors.orange, foreground = colors.black })
+scene:button("back", 1, height, 8, 1, "< Back", { background = ui.theme.background })
 local action = scene:wait()
 if action == "back" or action == "__terminate" then return end
 me = api.login({ name = "Yap!", scopes = { "friends" } })
@@ -199,12 +191,12 @@ ui.header(target, "Yap!", "Sign up", util.formatClock())
 bubble(2, 5, width - 2, 3, FEED)
 ui.text(target, 4, 6, ui.truncate("Hi " .. tostring(me.name), width - 6),
 colors.black, FEED)
-ui.wrappedText(target, 2, 10, "To sign up, Foxy sends a 6 digit code to"
-.. " Messages. Tap Paste on it, or type it.", width - 2, 4, ui.theme.muted)
+ui.empty(target, 10, height - 4, "One code and you're in", "Foxy sends six digits to"
+.. " Messages. Tap Paste on it, or type it.")
 local scene = ui.scene(target)
-scene:button("send", 2, height - 4, width - 2, 2, "Send my code",
+scene:button("send", 2, height - 2, width - 2, 2, "Send my code",
 { background = FEED, foreground = colors.black })
-scene:button("back", 1, height, 8, 1, "< Back", { background = ui.theme.panel })
+scene:button("back", 1, height, 8, 1, "< Back", { background = ui.theme.background })
 local action = scene:wait()
 if action == "back" or action == "__terminate" then return end
 local ok, err = api.vercode.ask("Yap! code")
@@ -242,87 +234,142 @@ local function bodyOf(record)
 return tostring(record.data and record.data.body or "")
 end
 
+
 local function compose()
-local body = ui.input(target, "New yap", {
-hint = "Up to " .. MAX_POST .. " characters", maxLength = MAX_POST,
-allowSpace = true, minLength = 1, scrollToEnd = true,
-})
-if not body or util.trim(body) == "" then return false end
-local posted, err = ask("APP_DATA_PUT", { collection = "posts", data = { body = body } })
-if not posted then
-ui.message(target, "error", "Not posted", err, 1.6)
-return false
-end
+local field = ui.field({ maxLength = MAX_POST, placeholder = "What's happening?",
+mode = "text", focused = true })
+while running() do
+local width, height = target.getSize()
+local typed = util.trim(field.value) ~= ""
+ui.clear(target)
+ui.header(target, "New yap", nil, util.formatClock())
+local scene = ui.scene(target)
+scene:action("post", "Yap", { background = typed and FEED or ui.theme.panel,
+foreground = typed and colors.black or ui.theme.muted })
+ui.avatar(target, 2, 5, me.name)
+ui.text(target, 6, 5, ui.truncate(tostring(me.name), width - 7), ui.theme.ink)
+local tall = ui.fieldHeight(field, width - 5, height - 10)
+scene:field("body", field, 2, 7 + tall, width - 2, height - 10, true)
+local left = tostring(MAX_POST - #field.value)
+ui.text(target, width - #left, 5, left, #field.value > MAX_POST - 20
+and ui.theme.warning or ui.theme.muted)
+scene:button("back", 1, height, 8, 1, "< Back", { background = ui.theme.background })
+local action = scene:wait({ tickRate = 0.5 })
+field.clock = action == "__tick" and field.clock + 1 or 0
+if action == "back" or action == "__terminate" then return false end
+if (action == "post" or action == "submit:body") and typed then
+local body = util.trim(field.value)
+local posted, err = ask("APP_DATA_PUT", { collection = "posts",
+data = { body = body } })
+if posted then
 liftOff(body)
 return true
 end
+ui.message(target, "error", "Not posted", err, 1.6)
+end
+end
+return false
+end
+
+
+local function when(record)
+if record.created_day == util.ingameDay() then return tostring(record.created_time or "") end
+return "day " .. tostring(record.created_day or "?")
+end
+
+
+local function postLines(post, width, most)
+local lines = ui.wrap(bodyOf(post), width - 5)
+if #lines > most then
+while #lines > most do table.remove(lines) end
+lines[most] = lines[most]:sub(1, width - 7) .. ".."
+end
+return lines
+end
+
+
+local function drawPost(post, x, y, width, most)
+local mate = friendSet[post.author_id]
+local lines = postLines(post, width, most)
+local time = when(post)
+ui.avatar(target, x, y, post.author_name)
+ui.text(target, x + 4, y, ui.truncate(tostring(post.author_name), width - 6 - #time),
+mate and FRIEND or ui.theme.ink)
+ui.text(target, x + width - #time, y, time, ui.theme.muted)
+for index, line in ipairs(lines) do ui.text(target, x + 4, y + index, line, ui.theme.ink) end
+ui.text(target, x + 4, y + #lines + 1, "\3 " .. (post.reactions or 0),
+post.reacted and colors.red or ui.theme.muted)
+return #lines + 2
+end
 
 local function postScreen(post)
-local offset = 0
+local back, more = 0, false
+local field = ui.field({ maxLength = MAX_REPLY, placeholder = "Reply", mode = "text" })
+field.auto = true
+local replies, stale = {}, true
 while running() do
 local width, height = target.getSize()
+if stale then
 local listed = ask("APP_DATA_LIST",
 { collection = "comments", parent = post.id, limit = 40 })
-local replies = listed and listed.records or {}
+replies, stale = listed and listed.records or replies, false
+end
 ui.clear(target)
-ui.header(target, ui.truncate(tostring(post.author_name), width - 9),
-"Day " .. tostring(post.created_day) .. "  " .. tostring(post.created_time),
+ui.header(target, "Yap", tostring(post.author_name) .. ", " .. when(post),
 util.formatClock())
-local lines = ui.wrappedText(target, 2, 5, bodyOf(post), width - 2, 4, ui.theme.ink)
-local row = 5 + lines + 1
-ui.text(target, 2, row, plural(post.reactions or 0, "like", "likes") .. "   "
-.. plural(#replies, "reply", "replies"), ui.theme.muted)
-row = row + 2
 local scene = ui.scene(target)
-local per = math.max(1, math.floor((height - 4 - row) / 2))
-offset = math.max(0, math.min(offset, math.max(0, #replies - per)))
-for slot = 1, per do
-local reply = replies[offset + slot]
-if not reply then break end
-local y = row + (slot - 1) * 2
-ui.text(target, 2, y, ui.truncate(tostring(reply.author_name), width - 3),
-friendSet[reply.author_id] and FRIEND or FEED)
-ui.text(target, 2, y + 1, ui.truncate(bodyOf(reply), width - 3), ui.theme.muted)
-end
-if #replies == 0 then ui.text(target, 2, row, "No replies yet", ui.theme.muted) end
-local half = math.floor((width - 3) / 2)
-scene:button("like", 2, height - 2, half, 2, post.reacted and "Liked" or "Like",
-{ background = post.reacted and colors.red or ui.theme.panel })
-scene:button("reply", 3 + half, height - 2, width - 3 - half, 2, "Reply",
-{ background = FEED, foreground = colors.black })
-scene:button("back", 1, height, 8, 1, "< Feed", { background = ui.theme.panel })
-if #replies > per then
-scene:button("up", width - 7, height, 3, 1, "^",
-{ background = ui.theme.panel, disabled = offset <= 0 })
-scene:button("down", width - 3, height, 3, 1, "v",
-{ background = ui.theme.panel, disabled = offset + per >= #replies })
-end
 if post.mine then
-scene:button("delete", math.floor(width / 2) - 3, height, 8, 1, "Delete",
-{ background = ui.theme.danger })
+scene:action("delete", "Delete", { background = ui.theme.panel,
+foreground = ui.theme.danger })
 end
-local action = scene:wait({ tickRate = 5 })
+local tall = drawPost(post, 2, 5, width - 2, 5)
+scene:hotspot("like", 5, 5 + tall - 1, 8, 1)
+local count = plural(#replies, "reply", "replies")
+ui.text(target, width - #count, 5 + tall - 1, count, ui.theme.muted)
+local floor = scene:composer(field, { color = FEED, lines = 3 })
+local list = {}
+
+for index = #replies, 1, -1 do
+local reply = replies[index]
+list[#list + 1] = { mine = reply.mine, lines = ui.wrap(bodyOf(reply), width - 10),
+background = reply.mine and FEED or nil,
+by = not reply.mine and reply.author_name or nil,
+byInk = friendSet[reply.author_id] and FRIEND or nil }
+end
+if #list == 0 then
+ui.empty(target, 6 + tall, floor, "No replies yet", nil)
+else
+more = ui.bubbles(scene, list, 6 + tall, floor, back)
+end
+scene:button("back", 1, height, 8, 1, "< Feed", { background = ui.theme.background })
+local action = scene:wait({ tickRate = 0.5 })
+field.clock = action == "__tick" and field.clock + 1 or 0
 if action == "back" or action == "__terminate" then return end
-if action == "like" then
+if action == "__tick" and field.clock % 10 == 9 and ui.typingPause() == 0 then
+stale = true
+elseif action == "like" then
 local toggled = ask("APP_DATA_REACT",
 { collection = "posts", id = post.id, on = not post.reacted })
 if toggled then
-if not post.reacted then heart(2, height - 3) end
+if not post.reacted then heart(6, 5 + tall - 1) end
 post = toggled.record
 end
-elseif action == "reply" then
-local body = ui.input(target, "Reply", {
-hint = "To " .. tostring(post.author_name), maxLength = MAX_REPLY,
-allowSpace = true, minLength = 1, scrollToEnd = true,
-})
-if body and util.trim(body) ~= "" then
+elseif action == "send" or action == "submit:message" then
+local body = util.trim(field.value)
+if body ~= "" then
 local added, err = ask("APP_DATA_PUT", { collection = "comments",
 parent = post.id, data = { body = body } })
-if not added then ui.message(target, "error", "Not sent", err, 1.6) end
+if added then
+field.value, field.cursor, field.top = "", 0, 1
+back, stale = 0, true
+else
+ui.message(target, "error", "Not sent", err, 1.6)
 end
-elseif action == "up" then offset = offset - 1
-elseif action == "down" then offset = offset + 1
-elseif action == "delete" and ui.confirm(target, "Delete yap",
+end
+elseif action == "older" then
+if more then back = math.min(#replies - 1, back + 1) end
+elseif action == "newer" then back = math.max(0, back - 1)
+elseif action == "delete" and ui.confirm(target, "Delete this yap?",
 "It goes for everybody.", "Delete", "Keep") then
 ask("APP_DATA_DELETE", { collection = "posts", id = post.id })
 return
@@ -330,71 +377,41 @@ end
 end
 end
 
-local function drawPost(post, x, y, width)
-local mate = friendSet[post.author_id]
-ui.card(target, x, y, width, 3, mate and FRIEND or FEED)
-if width < 6 then return end
-ui.text(target, x + 2, y, ui.truncate(tostring(post.author_name), width - 9),
-mate and FRIEND or ui.theme.ink, ui.theme.panel)
-ui.text(target, x + width - 6, y, ui.truncate(tostring(post.created_time or ""), 5),
-ui.theme.muted, ui.theme.panel)
-ui.text(target, x + 2, y + 1, ui.truncate(bodyOf(post), width - 3),
-ui.theme.ink, ui.theme.panel)
-ui.text(target, x + 2, y + 2, ui.truncate((post.reacted and "<3 " or "") ..
-plural(post.reactions or 0, "like", "likes"), width - 3),
-post.reacted and colors.red or ui.theme.muted, ui.theme.panel)
-end
-
 local function feedPage(tabs)
 local feed, reached = loadFeed()
-local page, fresh = 1, true
+local first = 1
 sweep(FEED)
 while running() do
-local width, height = target.getSize()
-local per = math.max(1, math.floor((height - 6) / 4))
-local pages = math.max(1, math.ceil(#feed / per))
-page = math.max(1, math.min(page, pages))
-local function frame(offset)
+local width = target.getSize()
+local bottom = ui.contentBottom(target)
+first = math.max(1, math.min(first, math.max(1, #feed)))
 ui.clear(target)
 ui.header(target, "Yap!", reached and plural(#feed, "yap", "yaps")
 or "Offline", util.formatClock())
-for slot = 1, per do
-local post = feed[(page - 1) * per + slot]
-if not post then break end
-local x = 2 + offset
-drawPost(post, x, 4 + (slot - 1) * 4,
-math.max(1, math.min(width - 2, width - x + 1)))
-end
-end
-
-if fresh and #feed > 0 then
-for _, offset in ipairs({ 14, 7, 2 }) do
-frame(offset)
-pause(0.03)
-end
-end
-fresh = false
-frame(0)
 local scene = ui.scene(target)
-for slot = 1, per do
-local index = (page - 1) * per + slot
-if not feed[index] then break end
-scene:hotspot("post:" .. index, 2, 4 + (slot - 1) * 4, width - 2, 3)
+scene:action("new", "+ Yap", { background = FEED, foreground = colors.black })
+local y, last = 5, first - 1
+for index = first, #feed do
+local post = feed[index]
+local tall = #postLines(post, width - 2, 3) + 2
+if y + tall - 1 > bottom then break end
+drawPost(post, 2, y, width - 2, 3)
+scene:hotspot("post:" .. index, 2, y, width - 2, tall - 1)
+scene:hotspot("like:" .. index, 5, y + tall - 1, 8, 1)
+y, last = y + tall + 1, index
 end
 if #feed == 0 then
-ui.center(target, 8, reached and "Nothing here yet" or "Cannot reach the Bank",
-ui.theme.ink)
-ui.wrappedText(target, 2, 10, "Tap + Yap to say the first thing.",
-width - 2, 3, ui.theme.muted)
+ui.empty(target, 5, bottom, reached and "Nothing here yet"
+or "Cannot reach the Bank", reached and "Say the first thing." or nil)
 end
-local buttonWidth = pages > 1 and width - 11 or width - 2
-scene:button("new", 2, height - 2, buttonWidth, 1, "+ Yap",
-{ background = FEED, foreground = colors.black })
-if pages > 1 then
-scene:button("prev", width - 8, height - 2, 4, 1, "<",
-{ background = ui.theme.panel, disabled = page <= 1 })
-scene:button("next", width - 3, height - 2, 4, 1, ">",
-{ background = ui.theme.panel, disabled = page >= pages })
+
+if first > 1 then
+ui.text(target, width, 5, "\30", FEED)
+scene:hotspot("prev", width, 4, 1, 3)
+end
+if last < #feed then
+ui.text(target, width, bottom, "\31", FEED)
+scene:hotspot("next", width, bottom - 2, 1, 3)
 end
 ui.tabBar(scene, target, tabs.list, tabs.active, tabs.color)
 local action = scene:wait({ tickRate = 15 })
@@ -405,15 +422,20 @@ end
 if action == "new" then
 if compose() then
 feed, reached = loadFeed()
-page, fresh = 1, true
+first = 1
 end
-elseif action == "prev" then page, fresh = page - 1, true
-elseif action == "next" then page, fresh = page + 1, true
+elseif action == "prev" then first = first - 1
+elseif action == "next" then first = first + 1
 elseif action == "__tick" then
 feed, reached = loadFeed()
 else
+local liked = tonumber((action or ""):match("^like:(%d+)$"))
 local index = tonumber((action or ""):match("^post:(%d+)$"))
-if index and feed[index] then
+if liked and feed[liked] then
+local toggled = ask("APP_DATA_REACT", { collection = "posts",
+id = feed[liked].id, on = not feed[liked].reacted })
+if toggled then feed[liked] = toggled.record end
+elseif index and feed[index] then
 postScreen(feed[index])
 feed, reached = loadFeed()
 end
@@ -450,56 +472,46 @@ return true
 end
 
 local function conversation(friend)
-local offset, landed = nil, nil
+local back, more = 0, false
+local field = ui.field({ maxLength = MAX_MESSAGE, placeholder = "Message",
+mode = "text" })
+field.auto = true
+local messages, stale = {}, true
 while running() do
 local width, height = target.getSize()
-local messages = loadThread(friend.account_id)
-if markRead(friend.account_id, messages) then messages = loadThread(friend.account_id) end
-local top, bottom = 4, height - 5
-local per = math.max(1, bottom - top + 1)
-offset = offset or math.max(0, #messages - per)
-offset = math.max(0, math.min(offset, math.max(0, #messages - per)))
+if stale then
+messages, stale = loadThread(friend.account_id), false
+if markRead(friend.account_id, messages) then
+messages = loadThread(friend.account_id)
+end
+end
 ui.clear(target)
-ui.header(target, ui.truncate(tostring(friend.name), width - 9),
-#messages == 0 and "No messages" or (#messages .. " kept"), util.formatClock())
+ui.header(target, tostring(friend.name), "Gone a day later",
+util.formatClock())
 local scene = ui.scene(target)
-for slot = 1, per do
-local message = messages[offset + slot]
-if not message then break end
-local y = top + slot - 1
-local text = (message.mine and "> " or "< ") .. bodyOf(message)
-if landed and offset + slot == #messages then
-slideIn(y, width, text)
-landed = nil
+scene:action("call", "Call", { background = ui.theme.panel, foreground = CHAT })
+local floor = scene:composer(field, { color = CHAT })
+local list = {}
+for index, message in ipairs(messages) do
+list[index] = { mine = message.mine, lines = ui.wrap(bodyOf(message), width - 10),
+background = message.mine and CHAT or nil }
 end
-ui.text(target, 2, y, ui.truncate(text, width - 3),
-message.mine and CHAT or ui.theme.ink)
+if #list == 0 then
+ui.empty(target, 5, floor, "Nothing here", "Messages you have read disappear a"
+.. " day later, on both Pockets.")
+else
+more = ui.bubbles(scene, list, 5, floor, back)
 end
-if #messages == 0 then
-ui.center(target, 8, "Nothing here", ui.theme.ink)
-ui.wrappedText(target, 2, 10, "Messages you have read disappear a day"
-.. " later, on both Pockets.", width - 2, 4, ui.theme.muted)
-end
-local half = math.floor((width - 3) / 2)
-scene:button("send", 2, height - 4, half, 2, "Say",
-{ background = CHAT, foreground = colors.black })
-scene:button("call", 3 + half, height - 4, width - 3 - half, 2, "Call",
-{ background = ui.theme.danger })
-scene:button("back", 1, height, 10, 1, "< Chats", { background = ui.theme.panel })
-if #messages > per then
-scene:button("up", width - 7, height, 3, 1, "^",
-{ background = ui.theme.panel, disabled = offset <= 0 })
-scene:button("down", width - 3, height, 3, 1, "v",
-{ background = ui.theme.panel, disabled = offset + per >= #messages })
-end
-local action = scene:wait({ tickRate = 4 })
+scene:button("back", 1, height, 10, 1, "< Chats",
+{ background = ui.theme.background })
+local action = scene:wait({ tickRate = 0.5 })
+field.clock = action == "__tick" and field.clock + 1 or 0
 if action == "back" or action == "__terminate" then return end
-if action == "send" then
-local body = ui.input(target, "To " .. tostring(friend.name), {
-hint = "Gone a day after they read it", maxLength = MAX_MESSAGE,
-allowSpace = true, minLength = 1, scrollToEnd = true,
-})
-if body and util.trim(body) ~= "" then
+if action == "__tick" and field.clock % 8 == 7 and ui.typingPause() == 0 then
+stale = true
+elseif action == "send" or action == "submit:message" then
+local body = util.trim(field.value)
+if body ~= "" then
 local sent, err = ask("APP_DATA_PUT", {
 collection = threadFor(friend.account_id), data = { body = body },
 
@@ -508,7 +520,8 @@ audience = { me.account_id, friend.account_id },
 expire_after_days = KEEP_DAYS,
 })
 if sent then
-offset, landed = nil, true
+field.value, field.cursor, field.top = "", 0, 1
+back, stale = 0, true
 
 api.notifications.send({ account_id = friend.account_id,
 title = tostring(me.name), body = ui.truncate(body, 60) })
@@ -518,18 +531,11 @@ end
 end
 elseif action == "call" then
 api.call({ account_id = friend.account_id, name = friend.name })
-elseif action == "up" then offset = offset - per
-elseif action == "down" then offset = offset + per
+elseif action == "older" then
+if more then back = math.min(#messages - 1, back + 1) end
+elseif action == "newer" then back = math.max(0, back - 1)
 end
 end
-end
-
-local function unreadFrom(friendId)
-local unread = 0
-for _, message in ipairs(loadThread(friendId)) do
-if not message.mine and not message.read then unread = unread + 1 end
-end
-return unread
 end
 
 local unlocked = false
@@ -542,50 +548,40 @@ unlock()
 api.notifications.ask()
 end
 sweep(CHAT)
-local friends, page = me.friends or {}, 1
+local friends, state = me.friends or {}, { offset = 0 }
 while running() do
-local width, height = target.getSize()
-local per = math.max(1, math.floor((height - 6) / 3))
-local pages = math.max(1, math.ceil(#friends / per))
-page = math.max(1, math.min(page, pages))
+local width = target.getSize()
+local bottom = ui.contentBottom(target)
 ui.clear(target)
 ui.header(target, "Yap! Chat", plural(#friends, "friend", "friends"),
 util.formatClock())
 local scene = ui.scene(target)
 if #friends == 0 then
-ui.center(target, 8, "No friends yet", ui.theme.ink)
-ui.wrappedText(target, 2, 10, "Add friends in the Friends app and they"
-.. " turn up here.", width - 2, 4, ui.theme.muted)
+ui.empty(target, 5, bottom, "No friends yet", "Add some in the Friends app and"
+.. " they turn up here.")
 end
-for slot = 1, per do
-local friend = friends[(page - 1) * per + slot]
-if not friend then break end
-local unread = unreadFrom(friend.account_id)
-scene:button("open:" .. friend.account_id, 2, 4 + (slot - 1) * 3, width - 2, 2,
-tostring(friend.name) .. "\n"
-.. (unread > 0 and (unread .. " new") or "Tap to open"),
-{ background = unread > 0 and CHAT or ui.theme.panel,
-foreground = unread > 0 and colors.black or nil })
+scene:list({ items = friends, top = 5, bottom = bottom, pitch = 3, gap = 1,
+state = state, draw = function(friend, _, y, room)
+local thread = loadThread(friend.account_id)
+local last, unread = thread[#thread], 0
+for _, message in ipairs(thread) do
+if not message.mine and not message.read then unread = unread + 1 end
 end
-if pages > 1 then
-scene:button("prev", width - 8, height - 2, 4, 1, "<",
-{ background = ui.theme.panel, disabled = page <= 1 })
-scene:button("next", width - 3, height - 2, 4, 1, ">",
-{ background = ui.theme.panel, disabled = page >= pages })
-end
+scene:row("open:" .. friend.account_id, 2, y, room - 2, {
+avatar = friend.name, title = tostring(friend.name),
+detail = last and ((last.mine and "You: " or "") .. bodyOf(last))
+or "Say something", right = unread > 0 and (unread .. " new") or "",
+rightInk = CHAT })
+end })
 ui.tabBar(scene, target, tabs.list, tabs.active, tabs.color)
 local action = scene:wait({ tickRate = 8 })
 if action == "home" or action == "__terminate"
 or (action or ""):match("^tab:") then
 return action
 end
-if action == "prev" then page = page - 1
-elseif action == "next" then page = page + 1
-else
 local id = action and action:match("^open:(.+)$")
 for _, friend in ipairs(friends) do
 if friend.account_id == id then conversation(friend) end
-end
 end
 end
 end
@@ -598,7 +594,7 @@ end
 
 local function mapPage(tabs)
 sweep(MAP)
-local pinged, dropped, page = false, false, 1
+local pinged, dropped, state = false, false, { offset = 0 }
 while running() do
 local map, err = ask("YAP_MAP")
 local width, height = target.getSize()
@@ -617,64 +613,46 @@ ui.clear(target)
 ui.header(target, "Yap Map", map and (inZone .. " in a zone") or "Offline",
 util.formatClock())
 end
-
-local here = map and map.me
-ui.fill(target, 2, 4, width - 2, 2, here and MAP or ui.theme.panel)
-ui.text(target, 3, 4, map and map.hidden and "You (hidden)" or "You",
-here and colors.black or ui.theme.ink, here and MAP or ui.theme.panel)
-ui.text(target, 3, 5, ui.truncate(here and coords(here)
-or "Not in a zone", width - 4),
-here and colors.black or ui.theme.muted, here and MAP or ui.theme.panel)
 local scene = ui.scene(target)
-local per = math.max(1, math.floor((height - 10) / 2))
-local pages = math.max(1, math.ceil(#friends / per))
-page = math.max(1, math.min(page, pages))
+local bottom = ui.contentBottom(target)
+local here, hidden = map and map.me, map and map.hidden
+scene:action("hide", hidden and "Show me" or "Hide me", { background = hidden and MAP
+or ui.theme.panel, foreground = hidden and colors.black or ui.theme.ink,
+disabled = not map })
+
+local paint = here and MAP or ui.theme.panel
+ui.box(target, 2, 5, width - 2, 2, paint)
+ui.text(target, 4, 5, hidden and "You, hidden" or "You", ui.inkOn(paint), paint)
+ui.text(target, 4, 6, ui.truncate(here and coords(here) or "Not in a zone",
+width - 6), here and colors.black or ui.theme.muted, paint)
 if not map then
-ui.wrappedText(target, 2, 8, tostring(err or "Cannot reach the Bank"),
-width - 2, 3, ui.theme.muted)
+ui.empty(target, 8, bottom, "Offline", tostring(err or "Cannot reach the Bank"))
 elseif #friends == 0 then
-ui.wrappedText(target, 2, 8, "None of your friends use Yap! yet, or"
-.. " they chose Hide me.", width - 2, 4, ui.theme.muted)
+ui.empty(target, 8, bottom, "Nobody to show", "None of your friends use Yap!"
+.. " yet, or they hide.")
 end
-for slot = 1, per do
-local friend = friends[(page - 1) * per + slot]
-if not friend then break end
-local y = 7 + (slot - 1) * 2
-ui.text(target, 2, y, friend.in_zone and "o" or ".",
-friend.in_zone and MAP or ui.theme.muted)
-ui.text(target, 4, y, ui.truncate(tostring(friend.name), width - 5),
-friend.in_zone and ui.theme.ink or ui.theme.muted)
-local where = friend.in_zone and coords(friend) or "Not in a zone"
+scene:list({ items = friends, top = 9, bottom = bottom, pitch = 3, gap = 1,
+state = state, draw = function(friend, _, y, room)
+local away = ""
 if friend.in_zone and here then
 local dx, dz = friend.x - here.x, friend.z - here.z
-where = where .. "  " .. math.floor(math.sqrt(dx * dx + dz * dz)) .. "m"
+away = math.floor(math.sqrt(dx * dx + dz * dz)) .. "m"
 end
-ui.text(target, 4, y + 1, ui.truncate(where, width - 5),
-friend.in_zone and MAP or ui.theme.muted)
+scene:row(nil, 2, y, room - 2, { avatar = friend.name,
+title = tostring(friend.name), ink = not friend.in_zone
+and ui.theme.muted or nil, right = away, rightInk = MAP,
+detail = friend.in_zone and coords(friend) or "Not in a zone" })
 
 if not dropped then pause(0.04) end
-end
+end })
 dropped = true
-local hidden = map and map.hidden
-local buttonWidth = pages > 1 and width - 11 or width - 2
-scene:button("hide", 2, height - 2, buttonWidth, 1, hidden and "Show me" or "Hide me",
-{ background = hidden and MAP or ui.theme.panel,
-foreground = hidden and colors.black or nil, disabled = not map })
-if pages > 1 then
-scene:button("prev", width - 8, height - 2, 4, 1, "<",
-{ background = ui.theme.panel, disabled = page <= 1 })
-scene:button("next", width - 3, height - 2, 4, 1, ">",
-{ background = ui.theme.panel, disabled = page >= pages })
-end
 ui.tabBar(scene, target, tabs.list, tabs.active, tabs.color)
 local action = scene:wait({ tickRate = 10 })
 if action == "home" or action == "__terminate"
 or (action or ""):match("^tab:") then
 return action
 end
-if action == "prev" then page = page - 1
-elseif action == "next" then page = page + 1
-elseif action == "hide" and map then
+if action == "hide" and map then
 if hidden or ui.confirm(target, "Hide me", "Friends stop seeing your"
 .. " coordinates on Yap Map.", "Hide", "Back") then
 local changed, failed = ask("YAP_MAP_HIDE", { hidden = not hidden })

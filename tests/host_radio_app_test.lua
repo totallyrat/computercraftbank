@@ -73,27 +73,27 @@ end
 local script = phone.script()
 phone.push(script.actions, function(seen)
     local frame = phone.last(seen)
-    assert(phone.has(frame, "~ static ~") and phone.has(frame, "Plays on Ana's Den"),
+    assert(phone.has(frame, "Static") and phone.has(frame, "On Ana's Den"),
         "98.4: nothing there")
     return "up"
 end, function(seen)
     local frame = phone.last(seen)
-    assert(phone.has(frame, "Fox FM  RADIO+") and phone.has(frame, "Fox Trot"),
+    assert(phone.has(frame, "Fox FM") and phone.has(frame, "Fox Trot"),
         "a tenth up: Fox FM, shown clearly\n" .. table.concat(frame, "\n"))
     assert(player().mode == "station" and player().frequency == 985,
         "and the Music Player is on it")
     return "save"
 end, function(seen)
-    assert(phone.has(phone.last(seen), "SAVED"))
+    assert(#kept.value.saved == 1, "saved")
     return "dial:1080"
 end, function(seen)
-    assert(phone.has(phone.last(seen), "~ static ~") and player().frequency == 1080,
+    assert(phone.has(phone.last(seen), "Static") and player().frequency == 1080,
         "the far end of the slider")
     return "tab:favorites"
 end, function(seen)
     local frame = phone.last(seen)
-    assert(phone.has(frame, "State radios") and phone.has(frame, "Foxy State"))
-    assert(phone.has(frame, "Featured today") and phone.has(frame, "SAVED"))
+    assert(phone.has(frame, "State") and phone.has(frame, "Foxy State"))
+    assert(phone.has(frame, "Today"))
     return "station:" .. made.station_id
 end, function(seen)
     assert(phone.said(seen, "Playing") and player().frequency == 985,

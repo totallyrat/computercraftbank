@@ -135,7 +135,7 @@ parallel = { waitForAny = function() error("__BANK_STARTED__", 0) end }
 local function loadBank()
     drawn = {}
     -- The SOLO button on the launch screen, at the coordinates it is drawn.
-    scriptTaps({ { 40, 17 } })
+    scriptTaps({ { 26, 18 } })
     local ok, err = pcall(assert(loadfile("../bank_server.lua")))
     assert(not ok, "the Bank should have reached its main loop")
     assert(tostring(err) == "__BANK_STARTED__",
@@ -179,7 +179,7 @@ assert(#drawn > 0, "the Bank draws its boot screen")
 -- by itself -- so what has to be on screen is the cable.
 local screen = table.concat(drawn, " ")
 assert(screen:find("PAIR", 1, true) or screen:find("CABLE", 1, true)
-    or screen:find("WIRED", 1, true) or screen:find("Bank only", 1, true),
+    or screen:find("WIRED", 1, true) or screen:find("Cable a Vault", 1, true),
     "a Bank with no pairing file goes looking for a Vault before it starts")
 assert(files["/startup.lua"] and
     files["/startup.lua"]:find("installer.lua", 1, true),

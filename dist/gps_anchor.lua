@@ -12,7 +12,7 @@ package.path = package.path .. ";" .. fs.combine(ROOT, "?.lua")
 
 -- Stamped by tools/build_release_manifest.js. A program running beside a
 -- config.lua from a different release means a partial install.
-local PROGRAM_VERSION = "18.4.1"
+local PROGRAM_VERSION = "19.0.0"
 local config = require("config")
 local util = require("lib.util")
 local net = require("lib.net")
@@ -24,51 +24,26 @@ local device = util.loadTable(devicePath, { x = nil, y = nil, z = nil })
 local running = true
 local served = 0
 
-ui.usePhoneStyle(false)
 
 local function saveDevice()
     util.saveTable(devicePath, device)
 end
 
-local function askCoordinate(label, hint)
-    local raw = ui.input(target, label, {
-        hint = hint,
-        mode = "integer",
-        maxLength = 7,
-        minLength = 1,
-    })
-    if not raw then return nil end
-    return tonumber(raw)
-end
-
--- An anchor is only as good as the coordinates it is told. Read them from the
--- block's own position where a constellation already exists, otherwise ask.
+-- An anchor is only as good as the coordinates it is told: they come from
+-- the network where one is already up, and off F3 otherwise.
 local function setupAnchor()
-    local fix = net.locate(2)
-    if fix then
-        if ui.confirm(target, "USE THIS POSITION",
-            "Found " .. fix.x .. ", " .. fix.y .. ", " .. fix.z
-                .. " from the existing constellation. Use it?",
-            "USE", "TYPE IT") then
-            device.x, device.y, device.z = fix.x, fix.y, fix.z
-            saveDevice()
-            return true
-        end
+    local fix = net.locate(2) or {}
+    local found = fix.x ~= nil
+    local fields = {}
+    for index, axis in ipairs({ "x", "y", "z" }) do
+        fields[index] = { id = axis, label = axis:upper(), kind = "integer",
+            maxLength = 8, value = tostring(fix[axis] or device[axis] or "") }
     end
-    ui.clear(target)
-    ui.header(target, "ANCHOR POSITION", "Press F3 in game to read them")
-    ui.wrappedText(target, 2, 5,
-        "Enter this computer's own block coordinates. They must be exact, or"
-        .. " every device that trusts this anchor will be wrong too.",
-        select(1, target.getSize()) - 2, 6, ui.theme.muted)
-    sleep(1.4)
-    local x = askCoordinate("ANCHOR X", "Block X coordinate")
-    if not x then return false end
-    local y = askCoordinate("ANCHOR Y", "Block Y coordinate")
-    if not y then return false end
-    local z = askCoordinate("ANCHOR Z", "Block Z coordinate")
-    if not z then return false end
-    device.x, device.y, device.z = x, y, z
+    local values = ui.form(target, { title = "Where is this block?",
+        hint = found and "Found by the other anchors" or "Its Targeted Block, on F3",
+        submit = "Save", fields = fields })
+    if not values then return false end
+    device.x, device.y, device.z = tonumber(values.x), tonumber(values.y), tonumber(values.z)
     saveDevice()
     return true
 end
@@ -82,10 +57,10 @@ end
 local function screenLoop()
     ui.serverTabs({
         version = config.version,
-        target = target, title = "GPS ANCHOR", subtitle = "v" .. config.version,
+        target = target, title = "GPS Anchor", subtitle = "v" .. config.version,
         cards = function()
-            return { { "POSITION", device.x .. ", " .. device.y .. ", " .. device.z,
-                ui.theme.success }, { "ANSWERED", served, ui.theme.accent } }
+            return { { "Position", device.x .. ", " .. device.y .. ", " .. device.z,
+                ui.theme.success }, { "Answered", served, ui.theme.accent } }
         end,
         lines = function()
             return { { "Four anchors in range, spread apart and not all at", ui.theme.muted },
@@ -96,12 +71,12 @@ local function screenLoop()
             net.autoUpdate(config, "anchor", ROOT, nil, { programVersion = PROGRAM_VERSION })
         end,
         actions = {
-            { id = "move", label = "SET POSITION", hint = "Read it off F3", run = function()
+            { id = "move", label = "Set position", hint = "Read it off F3", run = function()
                 if setupAnchor() then
-                    ui.message(target, "success", "POSITION UPDATED", nil, 1)
+                    ui.message(target, "success", "Position updated", nil, 1)
                 end
             end },
-            { id = "stop", label = "SHUT DOWN", hint = "Stop answering", color = ui.theme.danger,
+            { id = "stop", label = "Shut down", hint = "Stop answering", color = ui.theme.danger,
                 run = function() running = false return true end },
         },
         running = function() return running end,
@@ -110,7 +85,7 @@ end
 
 -- 12.0: this anchor's main colour, orange unless its owner chose one.
 if type(ui.useMainColor) == "function" then ui.useMainColor(ROOT) end
-ui.boot(target, "GPS ANCHOR", (ui.osLabel and ui.osLabel(config) or "FoxyOS"))
+ui.boot(target, "GPS Anchor", (ui.osLabel and ui.osLabel(config) or "FoxyOS"))
 net.autoUpdate(config, "anchor", ROOT, nil,
     { force = true, programVersion = PROGRAM_VERSION })
 
@@ -122,8 +97,10 @@ for _, name in ipairs(peripheral.getNames()) do
     end
 end
 if not wireless then
-    ui.message(target, "error", "NEEDS A WIRELESS MODEM",
-        "GPS only works over wireless or Ender modems", 3)
+    ui.callout(target, { big = "GPS", color = ui.theme.warning, kicker = "GPS Anchor",
+        title = "No wireless modem", body = "GPS only works over a wireless or an ender modem."
+            .. " Put one on this computer and start it again.", yes = { "ok", "OK" } }):wait()
+    ui.clear(target)
     return
 end
 

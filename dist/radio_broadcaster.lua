@@ -5,7 +5,7 @@ package.path = package.path .. ";" .. fs.combine(ROOT, "?.lua")
 
 -- Stamped by tools/build_release_manifest.js. A program running beside a
 -- config.lua from a different release means a partial install.
-local PROGRAM_VERSION = "18.4.1"
+local PROGRAM_VERSION = "19.0.0"
 local config = require("config")
 local util = require("lib.util")
 local net = require("lib.net")
@@ -199,139 +199,114 @@ end
 
 local setup = {}
 
-function setup.pickColor(current)
-    while running do
-        local width, height = target.getSize()
-        ui.clear(target)
-        ui.header(target, "Colour", "Rings, and the band on listeners' screens", util.formatClock())
-        local scene = ui.scene(target)
-        local each = math.floor((width - 2) / 4)
-        for index, name in ipairs(music.COLORS) do
-            local column, row = (index - 1) % 4, math.floor((index - 1) / 4)
-            local color = colorOf(name)
-            scene:button("color:" .. name, 2 + column * each, 5 + row * 3, each - 1, 2,
-                (name == current and "> " or "") .. name, { background = color,
-                foreground = ui.inkOn(color) })
-        end
-        scene:button("back", 1, height, 8, 1, "< Back", { background = ui.theme.panel })
-        local action = scene:wait()
-        if action == "back" or action == "__terminate" then return nil end
-        local picked = action and action:match("^color:(.+)$")
-        if picked then return picked end
-    end
-end
-
--- The dial: a tenth at a time, or a whole one; whether it is free is the
--- Music Server's to say.
+-- The dial: tap along it, or step a tenth or a whole one at a time; whether
+-- it is free is the Music Server's to say.
 function setup.pickFrequency(current, mine)
     local frequency = current or 984
-    local width, height = target.getSize()
     while running do
+        local width, height = target.getSize()
         local tuned = server:request("MUSIC_TUNE", { frequency = frequency }, 3)
         local holder = tuned and tuned.station
         local free = tuned and (not holder or holder.station_id == mine)
         ui.clear(target)
-        ui.header(target, "Frequency", "87.5 to 108.0", util.formatClock())
-        local label = string.format("%d.%d", math.floor(frequency / 10), frequency % 10)
-        local scale = font.width(label, 2) <= width - 4 and 2 or 1
-        font.draw(target, math.floor((width - font.width(label, scale)) / 2) + 1, 5, label,
-            colorOf(device.color), scale)
-        ui.center(target, 6 + 5 * scale, not tuned and "The Music Server is not answering"
+        ui.header(target, "Frequency", "Where listeners find you", util.formatClock())
+        local tall = height >= 18 and 2 or 1
+        ui.centerBig(target, 5, string.format("%d.%d", math.floor(frequency / 10),
+            frequency % 10), colorOf(device.color), nil, tall)
+        ui.center(target, 6 + 2 * tall, not tuned and "The Music Server is not answering"
             or free and "Free" or ("Taken by " .. holder.name), free and ui.theme.success
             or ui.theme.danger)
         local scene = ui.scene(target)
-        local quarter = math.floor((width - 5) / 4)
-        local y = height - 4
-        scene:button("down10", 2, y, quarter, 2, "<< 1.0", { background = ui.theme.panel })
-        scene:button("down", 3 + quarter, y, quarter, 2, "< 0.1", { background = ui.theme.panel })
-        scene:button("up", 4 + quarter * 2, y, quarter, 2, "0.1 >", { background = ui.theme.panel })
-        scene:button("up10", 5 + quarter * 3, y, width - 4 - quarter * 3, 2, "1.0 >>",
-            { background = ui.theme.panel })
-        scene:button("pick", math.floor(width / 2) - 5, height - 1, 12, 1, "CHOOSE",
-            { background = free and ui.theme.success or ui.theme.panel, foreground = colors.black,
-              disabled = not free })
-        scene:button("back", 1, height, 8, 1, "< Back", { background = ui.theme.panel })
+        ui.dial(scene, 2, height - 7, width - 2, frequency, colorOf(device.color))
+        scene:button("pick", 2, height - 1, width - 2, 2, "Use this one", {
+            background = ui.theme.success, foreground = ui.inkOn(ui.theme.success),
+            disabled = not free })
+        scene:button("back", 1, height, 8, 1, "< Back", { background = ui.theme.background })
         local action = scene:wait()
         if action == "back" or action == "__terminate" then return nil end
         if action == "pick" then return frequency end
-        local steps = { down10 = -10, down = -1, up = 1, up10 = 10 }
-        if steps[action] then
-            frequency = frequency + steps[action]
-            if frequency < 875 then frequency = 1080 end
-            if frequency > 1080 then frequency = 875 end
-        end
+        frequency = ui.dialed(action, frequency) or frequency
     end
 end
 
 -- The company's owner signs in; this computer keeps the station, not them.
-function setup.signIn(name)
-    if not name then
-        name = ui.input(target, "Foxy Account", { hint = "The company's owner", maxLength = 20,
-            allowSpace = true })
-        if not name then return nil end
+-- `check(session)`, on a page of its own, may still say what is wrong.
+function setup.signIn(name, check)
+    if name then
+        local pin = ui.pin(target, "PIN for " .. ui.truncate(name, 14), true)
+        if not pin then return nil end
+        local signed, err = bank:request("LOGIN", { name = name, pin = pin }, 6)
+        if not signed then
+            say("error", "Not signed in", err, 1.6)
+            return nil
+        end
+        return signed.session_token, name
     end
-    local pin = ui.pin(target, "PIN for " .. ui.truncate(name, 14), true)
-    if not pin then return nil end
-    local signed, err = bank:request("LOGIN", { name = name, pin = pin }, 6)
-    if not signed then
-        say("error", "NOT SIGNED IN", err, 1.6)
-        return nil
-    end
-    return signed.session_token, name
+    local session
+    ui.form(target, { title = "Set up a station", hint = "Whoever owns the company",
+        submit = "Next", fields = {
+            { id = "name", label = "Foxy Account", mode = "text", maxLength = 20 },
+            { id = "pin", label = "PIN", kind = "integer", mask = true, minLength = 4,
+                maxLength = 4 },
+        }, check = function(values)
+            local signed, err = bank:request("LOGIN", { name = values.name, pin = values.pin }, 6)
+            if not signed then return err or "The Bank is not answering" end
+            local why = check and check(signed.session_token)
+            if why then
+                setup.signOut(signed.session_token)
+                return why
+            end
+            session, name = signed.session_token, values.name
+        end })
+    if not session then return nil end
+    return session, name
 end
 
 function setup.signOut(session)
     pcall(bank.request, bank, "LOGOUT", { session_token = session }, 2)
 end
 
+-- Its name, and its colour: the band on listeners' screens.
+function setup.look(name, color)
+    local options = {}
+    for index, id in ipairs(music.COLORS) do
+        options[index] = { id = id, label = id:sub(1, 1):upper() .. id:sub(2) }
+    end
+    return ui.form(target, { title = "The station", hint = "What listeners see",
+        submit = "Next", fields = {
+            { id = "name", label = "Name", mode = "text", maxLength = 20, minLength = 2,
+                value = name },
+            { id = "color", label = "Colour", kind = "choice", options = options, value = color },
+        } })
+end
+
 function setup.run()
-    local width, height = target.getSize()
-    ui.clear(target)
-    ui.header(target, "RADIO BROADCASTER", "Set up", util.formatClock())
-    ui.wrappedText(target, 2, 5, "A radio station for one of your companies, on a frequency"
-        .. " of its own. Listeners find it on the Radio app's dial. Sign in with the Foxy"
-        .. " Account that owns the company.", width - 2, 6, ui.theme.muted)
-    local scene = ui.scene(target)
-    scene:button("start", 2, height - 4, width - 2, 3, "SIGN IN WITH FOXY",
-        { background = ui.theme.accent, foreground = colors.black })
-    local action = scene:wait()
+    local action = ui.callout(target, { big = "Radio", kicker = "Radio Broadcaster",
+        title = "A station of your own", body = "For one of your companies, on a frequency of"
+            .. " its own. Listeners find it on the Radio app's dial.",
+        yes = { "start", "Set it up" } }):wait()
     if action == "__terminate" then running = false return end
     if action ~= "start" then return end
-    local session, name = setup.signIn()
+    local owned
+    local session, name = setup.signIn(nil, function(token)
+        local err
+        owned, err = server:request("STATION_COMPANIES", { session_token = token }, 6)
+        if not owned then return err or "The Music Server is not answering" end
+        if #owned.companies == 0 then return "Start a company in the Company app first" end
+    end)
     if not session then return end
-    local owned, err = server:request("STATION_COMPANIES", { session_token = session }, 6)
-    if not owned then
+    local company = #owned.companies == 1 and owned.companies[1]
+        or ui.choose(target, { title = "Which company?", hint = "The station is its",
+            items = owned.companies, row = function(entry)
+                return { title = entry.name, avatar = entry.name,
+                    right = entry.radio_plus and "Radio+ \16" or "\16" }
+            end })
+    if not company then
         setup.signOut(session)
-        say("error", "NO MUSIC SERVER", err, 2)
         return
     end
-    if #owned.companies == 0 then
-        setup.signOut(session)
-        say("warning", "NO COMPANY", "Start one in the Company app first", 2.4)
-        return
-    end
-    local company
-    while not company do
-        ui.clear(target)
-        ui.header(target, "RADIO BROADCASTER", "Which company?", util.formatClock())
-        local pick = ui.scene(target)
-        for index, entry in ipairs(owned.companies) do
-            if index > math.floor((height - 6) / 3) then break end
-            pick:button("company:" .. index, 2, 2 + index * 3, width - 2, 2,
-                ui.truncate(entry.name .. (entry.radio_plus and "  RADIO+" or ""), width - 4),
-                { background = ui.theme.panel })
-        end
-        pick:button("back", 1, height, 8, 1, "< Back", { background = ui.theme.panel })
-        local chosen = pick:wait()
-        if chosen == "back" or chosen == "__terminate" then
-            setup.signOut(session)
-            return
-        end
-        company = owned.companies[tonumber(chosen:match("^company:(%d+)$") or "")]
-    end
-    local stationName = ui.input(target, "Name the station", { initial = company.name,
-        maxLength = 20, minLength = 2, allowSpace = true })
-    local color = stationName and setup.pickColor("orange")
+    local values = setup.look(company.name, "orange")
+    local stationName, color = values and values.name, values and values.color
     device.color = color
     local frequency = color and setup.pickFrequency(984)
     if not frequency then
@@ -343,7 +318,7 @@ function setup.run()
         frequency = frequency }, 6)
     setup.signOut(session)
     if not made then
-        say("error", "NOT SET UP", madeError, 2.4)
+        say("error", "Not set up", madeError, 2.4)
         return
     end
     device = { station_id = made.station_id, station_token = made.station_token,
@@ -382,210 +357,215 @@ function shared.edit(op, extra)
         shared.view, shared.at = answer.station, util.nowMs()
         return true
     end
-    say("error", "NOT DONE", err, 1.6)
+    say("error", "Not done", err, 1.6)
     return false
 end
 
 -- The pages ------------------------------------------------------------------------------------------
 
-local pages = { per = 12, library = { kind = "song", query = "", page = 1, mode = "playlist",
-    picked = {} }, list_page = 1 }
-local TYPE_NAMES = { song = "SONG", ["break"] = "BREAK", ads = "ADS", giveaway = "GIVEAWAY",
-    clip = "UPLOAD" }
+local pages = { library = { kind = "song", field = ui.field({ maxLength = 20, mode = "text",
+    placeholder = "Search the library" }), mode = "playlist", picked = {},
+    list = { offset = 0 } }, queue = { offset = 0 }, settings = { offset = 0 } }
+pages.library.field.auto = true
+local TYPES = { song = { "Song", colors.orange }, ["break"] = { "Break", colors.lightBlue },
+    ads = { "Ads", colors.yellow }, giveaway = { "Giveaway", colors.lime },
+    clip = { "Upload", colors.pink } }
+pages.TABS = { { id = "air", label = "On air" }, { id = "list", label = "Playlist" },
+    { id = "add", label = "Add" }, { id = "station", label = "Station" } }
+pages.KINDS = { { id = "song", label = "Songs" }, { id = "host", label = "Breaks" },
+    { id = "ad", label = "Ads" }, { id = "giveaway", label = "Giveaways" } }
 
-function pages.tabs(scene)
-    local width = target.getSize()
+-- The name and the frequency along the top, the tabs along the bottom.
+function pages.frame(scene)
     local view = shared.view or {}
-    local band = colorOf(view.color)
-    ui.fill(target, 1, 1, width, 1, band)
-    ui.text(target, 2, 1, ui.truncate((view.name or "RADIO") .. "  " .. (view.label or ""),
-        width - 12), ui.inkOn(band), band)
-    local clock = util.formatClock()
-    ui.text(target, width - #clock, 1, clock, ui.inkOn(band), band)
-    local tabs = { { "air", "ON AIR" }, { "list", "PLAYLIST" }, { "add", "ADD" },
-        { "station", "STATION" } }
-    local each = math.floor(width / #tabs)
-    for index, tab in ipairs(tabs) do
-        local on = shared.page == tab[1]
-        scene:button("tab:" .. tab[1], 1 + (index - 1) * each, 2, index == #tabs
-            and (width - (index - 1) * each) or each, 1, tab[2],
-            { background = on and band or ui.theme.panel,
-              foreground = on and ui.inkOn(band) or ui.theme.ink })
-    end
+    ui.header(target, view.name or "Radio", (view.label or "") .. (device.company_name
+        and (", " .. device.company_name) or ""), util.formatClock())
+    ui.tabBar(scene, target, pages.TABS, shared.page, colorOf(view.color), { home = false })
 end
 
 function pages.air(scene)
-    local width, height = target.getSize()
+    local width = target.getSize()
+    local bottom = ui.contentBottom(target)
     local view = shared.view
     if not view then
-        ui.center(target, 8, shared.online and "..." or "Looking for the Music Server",
-            ui.theme.muted)
+        ui.empty(target, 5, bottom, shared.online and "One moment"
+            or "Looking for the Music Server")
         return
     end
-    -- Twice the size only where everything under it still fits.
-    local scale = font.width(view.label, 2) <= width - 4 and height >= 24 and 2 or 1
-    font.draw(target, math.floor((width - font.width(view.label, scale)) / 2) + 1, 4,
-        view.label, colorOf(view.color), scale)
-    local y = 5 + 5 * scale
-    local status = not view.on_air and "OFF AIR: switch this on, or get Radio+"
-        or view.static and "ON AIR: static. Queue something" or "ON AIR"
-    ui.center(target, y, ui.truncate(status, width - 2), view.on_air and not view.static
-        and ui.theme.success or ui.theme.warning)
-    local now = view.now
+    local tint, now = colorOf(view.color), view.now
+    local scale = width >= 40 and bottom >= 16 and 2 or 1
+    ui.cover(target, 2, 5, now and now.cover or view.cover, scale)
+    local x = 2 + ui.COVER_WIDTH * scale + 2
+    local room = width - x
+    local good = view.on_air and not view.static
+    local said = not view.on_air and "Off the air" or view.static and "Static" or "On air"
+    local color = good and ui.theme.success or ui.theme.warning
+    ui.box(target, x, 5, #said + 2, 2, color, { lip = ui.lipOf(color) })
+    ui.text(target, x + 1, 5, said, ui.inkOn(color), color)
+    local heard = view.listeners .. " listening"
+    if #said + #heard + 4 <= room then
+        ui.text(target, width - #heard, 5, heard, ui.theme.muted)
+    end
+    local line = 8
     if now then
-        ui.text(target, 2, y + 1, ui.truncate((now.label and (now.label .. "  ") or "")
-            .. now.title .. (now.artist and (" - " .. now.artist) or ""), width - 2), ui.theme.ink)
-        local left = math.max(0, (now.position_ms or 0) + (util.nowMs() - shared.at))
-        ui.progress(target, 2, y + 2, width - 2, math.min(left, now.length_ms), now.length_ms,
-            colorOf(view.color), ui.theme.panel)
+        if now.label then
+            ui.text(target, x, line - 1, ui.truncate(now.label, room), colors.yellow)
+        end
+        ui.text(target, x, line, ui.truncate(now.title, room), ui.theme.ink)
+        ui.text(target, x, line + 1, ui.truncate(now.artist or "", room), ui.theme.muted)
+    else
+        ui.wrappedText(target, x, line, view.on_air and "Queue something, or listeners hear static."
+            or "Switch this computer on to be on the air, or get Radio+.", room, 2,
+            ui.theme.muted)
     end
-    local facts = view.listeners .. " listening" .. (view.plus and "  RADIO+" or "")
-        .. (view.featured and "  FEATURED TODAY" or "")
-    if view.last_ad then
-        facts = facts .. "  Last ad break " .. util.money(view.last_ad.paid or 0, config.currency)
-            .. (view.last_ad.too_soon and " (too soon)" or "")
-    end
-    ui.text(target, 2, y + 3, ui.truncate(facts, width - 2), ui.theme.muted)
+    local plus = (view.plus and "Radio+" or "") .. (view.featured and (view.plus
+        and ", featured today" or "Featured today") or "")
+    local note, ink = plus, tint
     if view.giveaway then
-        ui.text(target, 2, y + 4, ui.truncate("GIVEAWAY: call " .. tostring(view.giveaway.number)
-            .. "  " .. music.clock(view.giveaway.closes_in_ms), width - 2), ui.theme.warning)
+        note, ink = "Giveaway! Call " .. tostring(view.giveaway.number) .. ", "
+            .. music.clock(view.giveaway.closes_in_ms), colors.yellow
     elseif view.winner and view.winner.name then
-        ui.text(target, 2, y + 4, ui.truncate(view.winner.name .. " won "
-            .. util.money(view.winner.prize or 0, config.currency), width - 2), ui.theme.success)
+        note, ink = view.winner.name .. " won " .. util.money(view.winner.prize or 0,
+            config.currency), ui.theme.success
+    elseif view.last_ad then
+        note, ink = "Last ads " .. util.money(view.last_ad.paid or 0, config.currency)
+            .. (view.last_ad.too_soon and ", too soon" or ""), ui.theme.muted
+    end
+    local under = 6 + ui.COVER_HEIGHT * scale
+    ui.text(target, x, 11, ui.truncate(note, room), ink)
+    if now then
+        local at = math.min(now.length_ms, math.max(0, (now.position_ms or 0)
+            + (util.nowMs() - shared.at)))
+        local total = music.clock(now.length_ms)
+        ui.text(target, 2, under, music.clock(at), ui.theme.muted)
+        ui.progress(target, 8, under, width - 14, at, now.length_ms, tint, ui.theme.panel)
+        ui.text(target, width - #total, under, total, ui.theme.muted)
     end
     local nextUp = view.playlist[1]
-    ui.text(target, 2, y + 5, ui.truncate(nextUp and ("Next: " .. TYPE_NAMES[nextUp.type]
-        .. "  " .. nextUp.title) or (view.plus and "Next: Radio+ picks" or "Next: nothing queued"),
-        width - 2), ui.theme.muted)
+    ui.text(target, x, 12, ui.truncate(nextUp and ("Next: " .. nextUp.title)
+        or (view.plus and "Next: what Radio+ picks" or "Next: nothing queued"), room),
+        ui.theme.muted)
     local third = math.floor((width - 4) / 3)
-    scene:button("skip", 2, height - 1, third, 2, "SKIP", { background = ui.theme.panel })
-    scene:button("loop", 3 + third, height - 1, third, 2, "LOOP " .. (view.loop and "ON" or "OFF"),
-        { background = view.loop and colorOf(view.color) or ui.theme.panel,
-          foreground = view.loop and ui.inkOn(colorOf(view.color)) or nil })
-    scene:button("tab:add", 4 + third * 2, height - 1, width - 3 - third * 2, 2, "+ ADD",
-        { background = ui.theme.success, foreground = colors.black })
+    scene:button("skip", 2, bottom - 1, third, 2, "Skip", { disabled = not now })
+    scene:button("loop", 3 + third, bottom - 1, third, 2, "Loop " .. (view.loop and "on"
+        or "off"), { background = view.loop and tint or ui.theme.panel,
+            foreground = view.loop and ui.inkOn(tint) or nil })
+    scene:button("tab:add", 4 + third * 2, bottom - 1, width - 4 - third * 2, 2, "Add",
+        { background = ui.theme.success, foreground = ui.inkOn(ui.theme.success) })
 end
 
+-- What is queued, in order. Beside each: play it next, up, down, away.
 function pages.list(scene)
-    local width, height = target.getSize()
+    local bottom = ui.contentBottom(target)
     local view = shared.view or { playlist = {} }
-    local per = height - 6
-    local items, page, count = util.page(view.playlist, pages.list_page, per)
-    pages.list_page = page
-    for index, entry in ipairs(items) do
-        local at = (page - 1) * per + index
-        local y = 3 + index
-        ui.text(target, 2, y, ui.truncate(at .. " " .. TYPE_NAMES[entry.type] .. "  " .. entry.title
-            .. (entry.prize and ("  " .. util.money(entry.prize, config.currency)) or ""),
-            width - 15), ui.theme.ink)
-        local id = entry.entry_id
-        scene:button("next:" .. id, width - 12, y, 3, 1, ">", { background = ui.theme.panel })
-        scene:button("up:" .. id, width - 9, y, 3, 1, "^", { background = ui.theme.panel })
-        scene:button("down:" .. id, width - 6, y, 3, 1, "v", { background = ui.theme.panel })
-        scene:button("remove:" .. id, width - 3, y, 3, 1, "x", { background = ui.theme.danger })
-    end
     if #view.playlist == 0 then
-        ui.wrappedText(target, 2, 5, "Nothing queued. ADD songs, breaks, ad breaks and"
-            .. " giveaways" .. (view.plus and ", or drop a .dfpwm file on this screen." or ".")
-            .. " With Radio+ the station plays on by itself when this runs out.",
-            width - 2, 5, ui.theme.muted)
+        ui.empty(target, 5, bottom, "Nothing queued", "Add songs, breaks, ads and giveaways"
+            .. (view.plus and ", or drop a .dfpwm file on this screen. Radio+ plays on by itself"
+                .. " when this runs out." or ". With Radio+ the station plays on by itself when"
+                .. " this runs out."))
+        return
     end
-    scene:button("clear", 2, height - 1, 10, 1, "CLEAR", { background = ui.theme.danger,
-        disabled = #view.playlist == 0 })
-    if count > 1 then
-        scene:button("listpage", width - 8, height - 1, 8, 1, page .. "/" .. count,
-            { background = ui.theme.panel })
-    end
+    scene:action("clear", "Clear", { background = ui.theme.panel, foreground = ui.theme.danger })
+    scene:list({ items = view.playlist, top = 5, bottom = bottom, pitch = 3, gap = 1,
+        state = pages.queue, draw = function(entry, index, y, room)
+            local kind = TYPES[entry.type] or { "?", ui.theme.muted }
+            ui.fill(target, 2, y, 1, 2, kind[2])
+            ui.text(target, 4, y, ui.truncate(entry.title, room - 20), ui.theme.ink)
+            ui.text(target, 4, y + 1, ui.truncate((index == 1 and "Next, " or "") .. kind[1]
+                .. (entry.prize and (", " .. util.money(entry.prize, config.currency)) or ""),
+                room - 20), ui.theme.muted)
+            for at, icon in ipairs({ { "next", "\16", ui.theme.success }, { "up", "\24" },
+                { "down", "\25" }, { "remove", "\215", ui.theme.danger } }) do
+                scene:button(icon[1] .. ":" .. entry.entry_id, room - 19 + at * 4, y, 3, 2,
+                    icon[2], { foreground = icon[3], flash = false })
+            end
+        end })
 end
 
 -- The Music Library, by kind, to add from -- or, with Radio+, to choose what
 -- the station picks from by itself.
 function pages.add(scene)
-    local width, height = target.getSize()
-    local state = pages.library
-    local view = shared.view or {}
-    local kinds = { { "song", "SONGS" }, { "host", "BREAKS" }, { "ad", "ADS" },
-        { "giveaway", "GIVEAWAYS" } }
-    local each = math.floor((width - 1) / #kinds)
-    for index, kind in ipairs(kinds) do
-        scene:button("kind:" .. kind[1], 2 + (index - 1) * each, 4, each - 1, 1, kind[2],
-            { background = state.kind == kind[1] and ui.theme.accent or ui.theme.panel,
-              foreground = state.kind == kind[1] and colors.black or nil })
-    end
-    local picks = state.mode == "pool" and state.kind ~= "giveaway"
-    scene:button("search", 2, 5, math.floor(width / 2) - 2, 1, state.query ~= ""
-        and ("Search: " .. state.query) or "Search", { background = ui.theme.panel })
-    if view.plus and state.kind ~= "giveaway" then
-        scene:button("mode", math.floor(width / 2) + 1, 5, width - math.floor(width / 2) - 1, 1,
-            picks and "ADDS TO: RADIO+ PICKS" or "ADDS TO: PLAYLIST",
-            { background = picks and colorOf(view.color) or ui.theme.panel })
-    end
-    local listed = shared.library
-    if not listed or listed.kind ~= state.kind or listed.query ~= state.query
-        or listed.page ~= state.page then
-        local answer = ask("STATION_LIBRARY", { kind = state.kind, query = state.query,
-            page = state.page, per_page = height - 9 }, 4)
-        listed = answer and { kind = state.kind, query = state.query, page = answer.page,
-            pages = answer.pages, tracks = answer.tracks } or { tracks = {}, pages = 1, page = 1 }
+    local width = target.getSize()
+    local bottom = ui.contentBottom(target)
+    local state, view = pages.library, shared.view or {}
+    local picks = view.plus and state.mode == "pool" and state.kind ~= "giveaway"
+    ui.filters(scene, 5, "kind", pages.KINDS, state.kind)
+    scene:field("search", state.field, 2, 8, width - 2, 1, true)
+    local query, listed = util.trim(state.field.value), shared.library
+    if not listed or listed.kind ~= state.kind
+        or (listed.query ~= query and ui.typingPause() < 1000) then
+        local answer = ask("STATION_LIBRARY", { kind = state.kind, query = query, page = 1,
+            per_page = 40 }, 4)
+        listed = { kind = state.kind, query = query, page = 1, pages = answer and answer.pages
+            or 1, tracks = answer and answer.tracks or {} }
         shared.library = listed
-        state.page = listed.page
+        state.list.offset = 0
     end
-    local pool = {}
-    for _, id in ipairs(((view.pools or {})[state.kind]) or {}) do pool[id] = true end
-    for index, track in ipairs(listed.tracks) do
-        local marked = (picks and pool[track.track_id]) or state.picked[track.track_id]
-        scene:button("track:" .. track.track_id, 2, 6 + index, width - 2, 1,
-            ui.truncate((marked and "* " or "") .. track.title .. " - " .. track.artist .. "  "
-                .. music.clock(track.length_ms), width - 4),
-            { background = marked and colorOf(view.color) or ui.theme.panel })
-    end
-    if #listed.tracks == 0 then
-        ui.center(target, 8, "Nothing like that in the Music Library", ui.theme.muted)
+    local top = 11
+    if view.plus and state.kind ~= "giveaway" then
+        scene:row("mode", 2, top, width - 2, { slim = true, title = "Radio+ picks from these",
+            on = picks, mark = colorOf(view.color) })
+        top = top + 2
     end
     local count = 0
     for _ in pairs(state.picked) do count = count + 1 end
-    if state.kind == "ad" and not picks then
-        scene:button("adbreak", 2, height - 1, 24, 1, "ADD AD BREAK (" .. count .. ")",
-            { background = ui.theme.success, foreground = colors.black, disabled = count == 0 })
+    if count > 0 and not picks then
+        scene:button("adbreak", 2, bottom - 1, width - 2, 2, "Add the ad break, " .. count
+            .. (count == 1 and " ad" or " ads"), { background = ui.theme.success,
+                foreground = ui.inkOn(ui.theme.success) })
+        bottom = bottom - 2
     end
-    if (listed.pages or 1) > 1 then
-        scene:button("libpage", width - 8, height - 1, 8, 1, listed.page .. "/" .. listed.pages,
-            { background = ui.theme.panel })
+    local pool = {}
+    for _, id in ipairs(((view.pools or {})[state.kind]) or {}) do pool[id] = true end
+    local fits = scene:list({ items = listed.tracks, top = top, bottom = bottom, pitch = 1,
+        state = state.list, draw = function(track, _, y, room)
+            local marked
+            if picks then marked = pool[track.track_id] == true
+            elseif state.kind == "ad" then marked = state.picked[track.track_id] == true end
+            local right = music.clock(track.length_ms)
+            local ink = marked and ui.theme.accent or ui.theme.ink
+            local half = math.floor((room - 12) * 0.6)
+            ui.text(target, 2, y, marked == nil and "+" or marked and "\7" or "\183",
+                marked == false and ui.theme.muted or ui.theme.accent)
+            ui.text(target, 4, y, ui.truncate(track.title, half - 1), ink)
+            ui.text(target, 4 + half, y, ui.truncate(track.artist or "", room - 12 - half),
+                ui.theme.muted)
+            ui.text(target, room - #right - 1, y, right, ui.theme.muted)
+            scene:hotspot("track:" .. track.track_id, 1, y, room - 1, 1)
+        end })
+    -- More of a long library, once the end of what is here is in sight.
+    if listed.page < listed.pages and state.list.offset + fits >= #listed.tracks - 2 then
+        local answer = ask("STATION_LIBRARY", { kind = state.kind, query = listed.query,
+            page = listed.page + 1, per_page = 40 }, 4)
+        listed.page = listed.page + 1
+        for _, track in ipairs(answer and answer.tracks or {}) do
+            listed.tracks[#listed.tracks + 1] = track
+        end
+    end
+    if #listed.tracks == 0 then
+        ui.center(target, top + 1, "Nothing like that in the Music Library", ui.theme.muted)
     end
 end
 
 function pages.station(scene)
-    local width, height = target.getSize()
     local view = shared.view or {}
-    local lines = {
-        { "Station", view.name or "-" }, { "Frequency", view.label or "-" },
-        { "Company", device.company_name or "-" },
-        { "Phone", view.number or "Not yet" },
-        { "Radio+", view.plus and "Yes: on round the clock, Quick Upload, saveable"
-            or "No: on while this is, static when the playlist ends" },
-        { "Cover", view.cover and "Yes: beside every Now Playing" or "None yet" },
-        { "Version", PROGRAM_VERSION },
-    }
-    for index, line in ipairs(lines) do
-        ui.text(target, 2, 3 + index, line[1], ui.theme.muted)
-        ui.text(target, 13, 3 + index, ui.truncate(tostring(line[2]), width - 14), ui.theme.ink)
-    end
-    local third = math.floor((width - 4) / 3)
-    -- FoxyOS 18.3: and its cover.
-    local quarter = math.floor((width - 5) / 4)
-    scene:button("rename", 2, 11, quarter, 1, "RENAME", { background = ui.theme.panel })
-    scene:button("color", 3 + quarter, 11, quarter, 1, "COLOUR", { background = ui.theme.panel })
-    scene:button("cover", 4 + quarter * 2, 11, quarter, 1, "COVER", { background = ui.theme.panel })
-    scene:button("frequency", 5 + quarter * 3, 11, width - 4 - quarter * 3, 1, "FREQUENCY",
-        { background = ui.theme.panel })
-    scene:button("plus", 2, 13, width - 2, 2, view.plus and "RADIO+: MANAGE"
-        or ("GET RADIO+  " .. util.money(tonumber(config.radio_plus_price) or 100, config.currency)
-            .. " / " .. (tonumber(config.radio_plus_days) or 15) .. " DAYS"),
-        { background = colorOf(view.color), foreground = ui.inkOn(colorOf(view.color)) })
-    scene:button("money", 2, 16, third, 1, "COMPANY MONEY", { background = ui.theme.panel })
-    scene:button("beta", 3 + third, 16, third, 1, "BETA", { background = ui.theme.panel })
-    scene:button("unlink", 4 + third * 2, 16, width - 3 - third * 2, 1, "OFF AIR FOR GOOD",
-        { background = ui.theme.danger })
+    scene:rows({
+        { id = "plus", title = "Radio+", strong = not view.plus, mark = colorOf(view.color),
+            detail = view.plus and "On round the clock, Quick Upload, saveable"
+                or "On round the clock, " .. util.money(tonumber(config.radio_plus_price) or 100,
+                    config.currency) .. " " .. util.everyText(tonumber(config.radio_plus_days)
+                    or 15), right = view.plus and "On" or nil },
+        { id = "look", title = "Name and colour", detail = view.name },
+        { id = "frequency", title = "Frequency", detail = view.label },
+        { id = "cover", title = "Cover", detail = view.cover
+            and "Beside every Now Playing" or "None yet" },
+        { id = "money", title = "Company money", detail = "What pays for prizes and Radio+" },
+        { title = "Phone number", detail = "For giveaways", right = view.number or "Not yet" },
+        { id = "beta", title = "Beta Updates", detail = "This is v" .. PROGRAM_VERSION,
+            right = util.betaJoined(ROOT) and "On" or "Off" },
+        { id = "unlink", title = "Off the air for good",
+            detail = "The station and its frequency go", danger = true },
+    }, { state = pages.settings })
 end
 
 -- Doing what was pressed ------------------------------------------------------------------------------
@@ -600,25 +580,25 @@ function act.asOwner(action, extra)
     extra.session_token, extra.company_id, extra.app_id = session, device.company_id, "RADIO"
     local answer, err = bank:request(action, extra, 6)
     setup.signOut(session)
-    if not answer then say("error", "NOT DONE", err, 2) end
+    if not answer then say("error", "Not done", err, 2) end
     return answer
 end
 
 function act.plus()
     local view = shared.view or {}
     if view.plus then
-        if ui.confirm(target, "RADIO+", "Stop Radio+ at the end of the days paid for?",
-            "STOP IT", "KEEP IT") then
+        if ui.confirm(target, "Radio+", "Stop Radio+ at the end of the days paid for?",
+            "Stop it", "Keep it") then
             if act.asOwner("RADIO_PLUS_CANCEL") then say("success", "Radio+", "Ends on its day") end
         end
         return
     end
-    if not ui.confirm(target, "RADIO+", util.money(tonumber(config.radio_plus_price) or 100,
+    if not ui.confirm(target, "Radio+", util.money(tonumber(config.radio_plus_price) or 100,
         config.currency) .. " every " .. (tonumber(config.radio_plus_days) or 15)
         .. " days, out of " .. tostring(device.company_name) .. "'s Company Money.",
-        "GET IT", "NOT NOW") then return end
+        "Get it", "Not now") then return end
     if act.asOwner("RADIO_PLUS_START") then
-        say("success", "RADIO+", "On round the clock", 1.6)
+        say("success", "Radio+", "On round the clock", 1.6)
         shared.refresh()
     end
 end
@@ -635,11 +615,19 @@ function act.track(trackId)
     elseif state.kind == "ad" then
         state.picked[trackId] = (not state.picked[trackId]) or nil
     elseif state.kind == "giveaway" then
-        local prize = tonumber(ui.input(target, "The prize", { hint = "Out of Company Money,"
-            .. " held until the draw", mode = "number", maxLength = 7 }) or "")
-        if prize and prize >= 1 and shared.edit("add", { type = "giveaway", track_id = trackId,
-            prize = math.floor(prize) }) then
-            say("success", "Giveaway queued", util.money(math.floor(prize), config.currency), 0.9)
+        local queued
+        ui.form(target, { title = "A giveaway", hint = "The first caller drawn wins it",
+            submit = "Queue it", fields = { { id = "prize", label = "Prize, out of Company Money",
+                kind = "integer", maxLength = 7 } }, check = function(values)
+                    local prize = tonumber(values.prize) or 0
+                    if prize < 1 then return "At least 1", "prize" end
+                    local answer, err = ask("STATION_EDIT", { op = "add", type = "giveaway",
+                        track_id = trackId, prize = prize }, 5)
+                    if not answer then return err or "The Music Server is not answering" end
+                    shared.view, shared.at, queued = answer.station, util.nowMs(), prize
+                end })
+        if queued then
+            say("success", "Giveaway queued", util.money(queued, config.currency), 0.9)
         end
     end
 end
@@ -657,21 +645,13 @@ function act.press(action)
         or action:match("^remove:") then
         shared.edit(action:match("^([a-z]+):"), { entry_id = id })
     elseif action == "clear" then
-        if ui.confirm(target, "CLEAR?", "Everything queued goes.", "CLEAR", "BACK") then
+        if ui.confirm(target, "Clear?", "Everything queued goes.", "Clear", "Back") then
             shared.edit("clear")
         end
-    elseif action == "listpage" then
-        pages.list_page = pages.list_page + 1
     elseif action:match("^kind:") then
-        pages.library.kind, pages.library.page, pages.library.picked = id, 1, {}
-    elseif action == "search" then
-        pages.library.query = ui.input(target, "Search", { initial = pages.library.query,
-            maxLength = 20, allowSpace = true }) or pages.library.query
-        pages.library.page = 1
+        pages.library.kind, pages.library.picked = id, {}
     elseif action == "mode" then
         pages.library.mode = pages.library.mode == "pool" and "playlist" or "pool"
-    elseif action == "libpage" then
-        pages.library.page = (pages.library.page % ((shared.library or {}).pages or 1)) + 1
     elseif action:match("^track:") then
         act.track(id)
     elseif action == "adbreak" then
@@ -682,13 +662,14 @@ function act.press(action)
             pages.library.picked = {}
             say("success", "Ad break queued", #ids .. " ads", 0.8)
         end
-    elseif action == "rename" then
-        local name = ui.input(target, "Station name", { initial = view.name, maxLength = 20,
-            minLength = 2, allowSpace = true })
-        if name then shared.edit("rename", { name = name }) end
-    elseif action == "color" then
-        local color = setup.pickColor(view.color)
-        if color and shared.edit("color", { color = color }) then device.color = color save() end
+    elseif action == "look" then
+        local values = setup.look(view.name, view.color)
+        if values and values.name ~= view.name then shared.edit("rename", { name = values.name }) end
+        if values and values.color ~= view.color
+            and shared.edit("color", { color = values.color }) then
+            device.color = values.color
+            save()
+        end
     elseif action == "cover" then
         local cover = ui.iconCreator(target, view.cover, view.name, "cover")
         if cover then shared.edit("cover", { cover = cover }) end
@@ -700,21 +681,21 @@ function act.press(action)
     elseif action == "money" then
         local money = act.asOwner("COMPANY_MONEY")
         if money then
-            say("info", "COMPANY MONEY", util.money(money.free, config.currency) .. " free of "
+            say("info", "Company money", util.money(money.free, config.currency) .. " free of "
                 .. util.money(money.balance, config.currency), 2.4)
         end
-    elseif action == "beta" and type(ui.betaUpdates) == "function" then
+    elseif action == "beta" then
         ui.betaUpdates(target, ROOT, { kind = "Radio Broadcaster", version = config.version })
     elseif action == "unlink" then
-        if ui.confirm(target, "OFF AIR FOR GOOD?", "The station, its playlist and its frequency"
-            .. " go. Listeners who saved it lose it.", "GO OFF AIR", "BACK") then
+        if ui.confirm(target, "Off air for good?", "The station, its playlist and its frequency"
+            .. " go. Listeners who saved it lose it.", "Go off air", "Back") then
             local done, err = ask("STATION_UNLINK", {}, 5)
             if done then
                 device = { music_server = device.music_server }
                 save()
                 shared.view = nil
             else
-                say("error", "STILL ON AIR", err, 1.6)
+                say("error", "Still on air", err, 1.6)
             end
         end
     end
@@ -757,21 +738,21 @@ function loops.screen()
         else
             local scene = ui.scene(target)
             ui.clear(target)
-            pages.tabs(scene)
+            pages.frame(scene)
             pages[shared.page](scene)
-            if shared.dropped then
-                local _, height = target.getSize()
-                ui.text(target, 2, height - 2, ui.truncate(shared.dropped, 49), ui.theme.success)
-            end
-            local action = scene:wait({ tickRate = 1, files = true })
+            local field = shared.page == "add" and pages.library.field or nil
+            local action = scene:wait({ tickRate = field and field.focused and 0.5 or 1,
+                files = true })
+            if field then field.clock = action == "__tick" and field.clock + 1 or 0 end
             if action == "__terminate" then
                 running = false
             elseif action == "__files" then
                 local ok, files = pcall(function() return scene.dropped.getFiles() end)
                 local done, said = pcall(act.dropped, ok and files or {})
                 for _, file in ipairs(ok and files or {}) do pcall(file.close) end
-                shared.dropped = done and said or tostring(said)
-            elseif action and action ~= "__tick" and action ~= "__wake" and action ~= "__idle" then
+                say(done and tostring(said):find("^Queued") and "success" or "warning",
+                    "Quick Upload", tostring(said), 1.8)
+            elseif action and not action:match("^__") then
                 act.press(action)
             end
         end

@@ -40,10 +40,9 @@ local ran
 local script = kiosk.script()
 kiosk.push(script.actions, function(seen)
     local frame = seen.frames[#seen.frames]
-    assert(kiosk.has(frame, "The Service Kiosk has merged with the Company app in the Pocket"),
+    assert(kiosk.has(frame, "merged with the Company app in the Pocket"),
         "it says so, in so many words")
-    assert(kiosk.has(frame, "WITHDRAW $25 FIRST"), "the money it holds is offered")
-    assert(kiosk.has(frame, "Download Pocket"))
+    assert(kiosk.has(frame, "Withdraw $25 first"), "the money it holds is offered")
     return "withdraw"
 end, function(seen)
     local code
@@ -55,7 +54,7 @@ end, function(seen)
     return "__tick"
 end, function(seen)
     assert(kiosk.said(seen, "Paid out"), "paid out")
-    assert(not kiosk.has(seen.frames[#seen.frames], "WITHDRAW"),
+    assert(not kiosk.has(seen.frames[#seen.frames], "Withdraw"),
         "and nothing left to withdraw")
     return "pocket"
 end)
@@ -79,7 +78,7 @@ local company = bank.request("COMPANY_CREATE", bank.as(ana, {
 bank.state.terminals[linked.terminal_id].company_id = company.company_id
 script = kiosk.script()
 kiosk.push(script.actions, function(seen)
-    assert(not kiosk.has(seen.frames[#seen.frames], "WITHDRAW"))
+    assert(not kiosk.has(seen.frames[#seen.frames], "Withdraw"))
     return "exit"
 end)
 kiosk.run({ file = "service_kiosk.lua", bank = real, script = script,

@@ -92,6 +92,14 @@ local hour, minute = util.clockParts()
 return string.format("%02d%s%02d", hour, blink == false and " " or ":", minute)
 end
 
+
+function util.clockTime(text)
+local hours, minutes = tostring(text or ""):match("^%s*(%d%d?)[:%.]?(%d%d)%s*$")
+hours, minutes = tonumber(hours), tonumber(minutes)
+if not hours or hours > 23 or minutes > 59 then return nil end
+return string.format("%02d:%02d", hours, minutes)
+end
+
 function util.parseEventTime(value)
 if type(value) == "number" then
 return math.max(0, math.min(1439, math.floor(value)))
@@ -153,6 +161,7 @@ end
 function util.money(value, symbol)
 value = tonumber(value) or 0
 symbol = symbol or "$"
+if value < 0 then return "-" .. util.money(-value, symbol) end
 if math.floor(value) == value then
 return symbol .. tostring(math.floor(value))
 end

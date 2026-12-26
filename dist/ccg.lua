@@ -14,16 +14,16 @@ package.path = package.path .. ";" .. fs.combine(ROOT, "?.lua")
 
 -- Stamped by tools/build_release_manifest.js. A program running beside a
 -- config.lua from a different release means a partial install.
-local PROGRAM_VERSION = "18.4.1"
+local PROGRAM_VERSION = "19.0.0"
 local config = require("config")
 local util = require("lib.util")
 local net = require("lib.net")
 local ui = require("lib.ui")
 
 local CHOICES = {
-    home = { role = "ccghome", file = "ccg_home.lua", title = "CCG HOME",
+    home = { role = "ccghome", file = "ccg_home.lua", title = "CCG Home",
         about = "Home Mode, as it was: free games, a Pocket as the controller." },
-    casino = { role = "ccgcasino", file = "ccg_casino.lua", title = "CCG CASINO",
+    casino = { role = "ccgcasino", file = "ccg_casino.lua", title = "CCG Casino",
         about = "Roulette, Blackjack, Heads or Tails and Poker, run by a company"
             .. " from the CCG app." },
 }
@@ -44,7 +44,6 @@ local function screen()
     return term.current()
 end
 local target = screen()
-ui.usePhoneStyle(false)
 
 -- Fetching the chosen program from the release this computer runs: the
 -- beta's manifest on a beta, the release's otherwise.
@@ -69,12 +68,12 @@ end
 local function become(choice)
     local body, err = fetchProgram(choice)
     if not body then
-        ui.message(target, "error", "NOT DOWNLOADED", err, 2.4)
+        ui.message(target, "error", "Not downloaded", err, 2.4)
         return false
     end
     local file = fs.open(fs.combine(ROOT, choice.file), "w")
     if not file then
-        ui.message(target, "error", "NO ROOM", "Free some space and try again", 2.4)
+        ui.message(target, "error", "No room", "Free some space and try again", 2.4)
         return false
     end
     file.write(body)
@@ -97,32 +96,15 @@ end
 
 local function chooser()
     while true do
-        local width, height = target.getSize()
-        ui.clear(target, colors.black)
-        ui.fill(target, 1, 1, width, 1, colors.magenta)
-        ui.center(target, 1, "CCG IS TWO NOW", colors.white, colors.magenta)
-        ui.wrappedText(target, 2, 3, "Choose what this CCG is. You can only"
-            .. " change it again by installing.", width - 2, 2, colors.lightGray,
-            colors.black)
-        local scene = ui.scene(target)
-        local tall = math.max(3, math.floor((height - 7) / 2))
-        local y = 6
-        for _, id in ipairs({ "casino", "home" }) do
-            local choice = CHOICES[id]
-            local color = id == "casino" and colors.red or colors.cyan
-            scene:button(id, 2, y, width - 2, tall, choice.title .. "\n"
-                .. ui.truncate(choice.about, (width - 4) * math.max(1, tall - 1)),
-                { background = color, foreground = id == "casino" and colors.white
-                    or colors.black })
-            y = y + tall + 1
-        end
-        local action = scene:wait({ keys = { [keys.h] = "home", [keys.c] = "casino" } })
-        if action == "__terminate" then return end
-        local choice = CHOICES[action]
-        if choice and ui.confirm(target, choice.title .. "?", choice.about,
-            "YES", "BACK") then
-            if become(choice) then return end
-        end
+        local choice = ui.choose(target, { title = "CCG is two now",
+            hint = "Choose what this one is", items = { CHOICES.casino, CHOICES.home },
+            row = function(entry)
+                return { title = entry.title, detail = entry.about, right = "\16",
+                    mark = entry == CHOICES.casino and colors.red or colors.cyan }
+            end })
+        if not choice then return end
+        if ui.confirm(target, choice.title .. "?", choice.about, "Yes", "Back")
+            and become(choice) then return end
     end
 end
 
